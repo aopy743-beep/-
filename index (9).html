@@ -1,0 +1,1671 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#FF6B00" />
+  <title>تطبيق تكسي سريع - بغداد</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    :root {
+      --orange-primary: #FF6B00;
+      --orange-dark: #E05A00;
+      --orange-light: #FFF3EB;
+      --orange-border: #FFD8BE;
+      --blue-accent: #0066FF;
+      --blue-light: #EBF3FF;
+      --bg-app: #F6F7F9;
+      --bg-white: #FFFFFF;
+      --text-main: #181A20;
+      --text-muted: #6C727F;
+      --border-subtle: #EAECEF;
+      --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.05);
+      --shadow-float: 0 10px 28px rgba(255, 107, 0, 0.22);
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Tajawal', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: #E5E7EB;
+      color: var(--text-main);
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+
+    .app-shell {
+      width: 100%;
+      max-width: 440px;
+      background-color: var(--bg-app);
+      min-height: 100vh;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 0 40px rgba(0,0,0,0.08);
+      overflow-x: hidden;
+      padding-bottom: 84px;
+    }
+
+    .top-header {
+      background: var(--bg-white);
+      padding: 13px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-subtle);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+
+    .brand-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--orange-primary), #FF9233);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-weight: 900;
+      font-size: 16px;
+      box-shadow: 0 4px 10px rgba(255, 107, 0, 0.25);
+    }
+
+    .brand-title h1 {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--text-main);
+      line-height: 1.2;
+    }
+
+    .brand-title span {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 800;
+      background: var(--orange-light);
+      color: var(--orange-primary);
+      border: 1px solid var(--orange-border);
+      cursor: pointer;
+    }
+
+    .status-pill.captain-active {
+      background: var(--blue-light);
+      color: var(--blue-accent);
+      border-color: #BFD9FF;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulse 1.6s infinite;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(0.95); opacity: 1; }
+      70% { transform: scale(1.4); opacity: 0.35; }
+      100% { transform: scale(0.95); opacity: 1; }
+    }
+
+    .view-section {
+      display: none;
+      padding: 14px;
+      animation: fadeIn 0.2s ease;
+    }
+
+    .view-section.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .gps-banner {
+      background: #FFF7ED;
+      border: 1.5px solid #FDBA74;
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #9A3412;
+    }
+
+    .gps-banner.gps-ok {
+      background: #EFF6FF;
+      border-color: #93C5FD;
+      color: #1E40AF;
+    }
+
+    .gps-banner button {
+      background: var(--blue-accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .hero-banner {
+      background: linear-gradient(125deg, var(--orange-primary) 0%, #FF8A2B 65%, #FF6B00 100%);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      color: #fff;
+      position: relative;
+      overflow: hidden;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow-float);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .hero-text {
+      z-index: 2;
+      max-width: 68%;
+    }
+
+    .hero-badge {
+      display: inline-block;
+      background: var(--blue-accent);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 99px;
+      margin-bottom: 5px;
+    }
+
+    .hero-text h2 {
+      font-size: 17px;
+      font-weight: 900;
+      margin-bottom: 4px;
+    }
+
+    .hero-text p {
+      font-size: 12px;
+      opacity: 0.94;
+      margin-bottom: 8px;
+    }
+
+    .hero-cta {
+      background: #fff;
+      color: var(--orange-primary);
+      border: none;
+      padding: 6px 14px;
+      border-radius: 99px;
+      font-weight: 800;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .hero-icon-wrap {
+      width: 60px;
+      height: 60px;
+      background: rgba(255,255,255,0.2);
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+    }
+
+    .booking-panel {
+      background: var(--bg-white);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      box-shadow: var(--shadow-card);
+      margin-bottom: 14px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .step-pills {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .step-pill {
+      padding: 7px 6px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-app);
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-muted);
+      text-align: center;
+      cursor: pointer;
+    }
+
+    .step-pill.active {
+      background: var(--orange-light);
+      border-color: var(--orange-primary);
+      color: var(--orange-primary);
+    }
+
+    .map-wrapper {
+      position: relative;
+      height: 245px;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1.5px solid var(--border-subtle);
+      margin-bottom: 12px;
+      z-index: 1;
+    }
+
+    #baghdad-map, #captain-map {
+      width: 100%;
+      height: 100%;
+    }
+
+    .map-recenter-btn {
+      position: absolute;
+      bottom: 42px;
+      left: 10px;
+      z-index: 500;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #fff;
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--text-main);
+    }
+
+    .map-hint {
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      left: 8px;
+      background: rgba(255, 255, 255, 0.96);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-main);
+      z-index: 500;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    .search-box-field {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-app);
+      border: 1.5px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      cursor: pointer;
+    }
+
+    .search-box-field input {
+      border: none;
+      background: transparent;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text-main);
+      width: 100%;
+      outline: none;
+    }
+
+    .places-sheet {
+      background: #fff;
+      border: 1.5px solid var(--orange-border);
+      border-radius: var(--radius-md);
+      padding: 10px;
+      margin-bottom: 12px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .places-section-label {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-muted);
+      margin: 6px 0 4px;
+      padding-right: 4px;
+    }
+
+    .place-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 8px;
+      border-bottom: 1px solid #F1F3F5;
+      cursor: pointer;
+      border-radius: 8px;
+    }
+
+    .place-row:last-child {
+      border-bottom: none;
+    }
+
+    .place-row:hover {
+      background: var(--orange-light);
+    }
+
+    .place-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .place-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .fav-star-btn {
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      font-size: 16px;
+      padding: 4px;
+    }
+
+    .fav-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-app);
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+      cursor: pointer;
+    }
+
+    .tier-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .tier-card {
+      border: 1.5px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 9px 6px;
+      text-align: center;
+      cursor: pointer;
+      background: #fff;
+    }
+
+    .tier-card.active {
+      border-color: var(--orange-primary);
+      background: var(--orange-light);
+    }
+
+    .tier-card .t-name {
+      font-size: 12px;
+      font-weight: 800;
+      display: block;
+    }
+
+    .tier-card .t-price {
+      font-size: 12px;
+      font-weight: 900;
+      color: var(--orange-primary);
+    }
+
+    .trip-summary-bar {
+      display: flex;
+      justify-content: space-between;
+      background: var(--bg-app);
+      padding: 10px 12px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .primary-btn {
+      width: 100%;
+      background: linear-gradient(135deg, var(--orange-primary), var(--orange-dark));
+      color: #fff;
+      border: none;
+      padding: 13px;
+      border-radius: var(--radius-md);
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 6px 16px rgba(255, 107, 0, 0.25);
+    }
+
+    .blue-confirm-btn {
+      background: var(--blue-accent);
+      box-shadow: 0 6px 16px rgba(0, 102, 255, 0.25);
+    }
+
+    .active-ride-box {
+      display: none;
+      background: #fff;
+      border: 2px solid var(--orange-primary);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .active-ride-box.visible {
+      display: block;
+    }
+
+    .captain-info-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .chat-box {
+      background: var(--bg-app);
+      border-radius: 12px;
+      padding: 10px;
+      max-height: 120px;
+      overflow-y: auto;
+      margin-bottom: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .chat-msg {
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      max-width: 82%;
+      font-weight: 600;
+    }
+
+    .chat-msg.user {
+      background: var(--orange-primary);
+      color: #fff;
+      align-self: flex-start;
+    }
+
+    .chat-msg.captain {
+      background: #fff;
+      color: var(--text-main);
+      border: 1px solid var(--border-subtle);
+      align-self: flex-end;
+    }
+
+    .chat-input-wrap {
+      display: flex;
+      gap: 6px;
+    }
+
+    .chat-input-wrap input {
+      flex: 1;
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+      outline: none;
+    }
+
+    .captain-dashboard-card {
+      background: #fff;
+      border-radius: var(--radius-lg);
+      padding: 15px;
+      box-shadow: var(--shadow-card);
+      border-top: 4px solid var(--blue-accent);
+      margin-bottom: 14px;
+    }
+
+    .captain-stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 10px 0;
+    }
+
+    .stat-box {
+      background: var(--bg-app);
+      padding: 10px;
+      border-radius: 12px;
+      text-align: center;
+    }
+
+    .stat-box strong {
+      display: block;
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--orange-primary);
+    }
+
+    .stat-box span {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .incoming-request-card {
+      background: var(--orange-light);
+      border: 1.5px solid var(--orange-primary);
+      border-radius: 14px;
+      padding: 12px;
+      margin-top: 10px;
+    }
+
+    .map-legend-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      background: var(--bg-app);
+      padding: 7px 8px;
+      border-radius: 10px;
+      margin-bottom: 8px;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .mode-switcher-card {
+      background: #fff;
+      border-radius: var(--radius-lg);
+      padding: 15px;
+      box-shadow: var(--shadow-card);
+      margin-bottom: 12px;
+    }
+
+    .role-toggle-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      background: var(--bg-app);
+      padding: 6px;
+      border-radius: 14px;
+      margin-top: 10px;
+    }
+
+    .role-btn {
+      padding: 11px 10px;
+      border-radius: 11px;
+      border: none;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: transparent;
+      color: var(--text-muted);
+    }
+
+    .role-btn.active-customer {
+      background: var(--orange-primary);
+      color: #fff;
+    }
+
+    .role-btn.active-captain {
+      background: var(--blue-accent);
+      color: #fff;
+    }
+
+    .notification-toast {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-140%);
+      width: calc(100% - 28px);
+      max-width: 412px;
+      background: #181A20;
+      color: #fff;
+      border-right: 5px solid var(--orange-primary);
+      border-radius: 14px;
+      padding: 12px 14px;
+      z-index: 9999;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.25);
+      transition: transform 0.32s ease;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .notification-toast.show {
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 440px;
+      background: var(--bg-white);
+      border-top: 1px solid var(--border-subtle);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 8px 12px 12px;
+      z-index: 50;
+    }
+
+    .nav-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .nav-item .nav-pill {
+      padding: 5px 18px;
+      border-radius: 99px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .nav-item.active {
+      color: var(--orange-primary);
+      font-weight: 800;
+    }
+
+    .nav-item.active .nav-pill {
+      background: var(--orange-light);
+      color: var(--orange-primary);
+    }
+
+    .promo-card {
+      background: #fff;
+      border-radius: var(--radius-lg);
+      padding: 15px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow-card);
+      border-right: 4px solid var(--orange-primary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .promo-card.blue-border {
+      border-right-color: var(--blue-accent);
+    }
+
+    @keyframes beaconPulse {
+      0% { box-shadow: 0 0 0 0 rgba(255, 107, 0, 0.7); }
+      70% { box-shadow: 0 0 0 14px rgba(255, 107, 0, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(255, 107, 0, 0); }
+    }
+
+    .requester-beacon {
+      width: 24px;
+      height: 24px;
+      background: #FF6B00;
+      border: 3px solid #FFFFFF;
+      border-radius: 50%;
+      animation: beaconPulse 1.5s infinite;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 900;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="liveToast" class="notification-toast">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <div style="width:34px;height:34px;border-radius:10px;background:var(--orange-primary);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+        <i data-lucide="bell-ring" size="17"></i>
+      </div>
+      <div>
+        <div id="toastTitle" style="font-size:13px;font-weight:800;color:#FFB074;">إشعار جديد</div>
+        <div id="toastBody" style="font-size:12px;color:#F3F4F6;">تم تحديث الحالة</div>
+      </div>
+    </div>
+    <button onclick="hideToast()" style="background:transparent;border:none;color:#9CA3AF;font-size:16px;cursor:pointer;">✕</button>
+  </div>
+
+  <div class="app-shell">
+    <header class="top-header">
+      <div class="brand-box">
+        <div class="brand-logo">سريع</div>
+        <div class="brand-title">
+          <h1>تطبيق تكسي سريع</h1>
+          <span><i data-lucide="map-pin" size="12" style="color:var(--blue-accent)"></i> بغداد • GPS مباشر</span>
+        </div>
+      </div>
+      <div id="headerRoleBadge" class="status-pill" onclick="switchTab('account')">
+        <span class="pulse-dot"></span>
+        <span id="headerRoleText">وضع الزبون</span>
+      </div>
+    </header>
+
+    <main id="tab-home" class="view-section active">
+
+      <div id="customerHomeSection">
+        <div id="gpsStatusBanner" class="gps-banner">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <i data-lucide="locate-off" size="17" id="gpsBannerIcon"></i>
+            <span id="gpsBannerText">يرجى تشغيل GPS الهاتف لتحديد نقطة الانطلاق ونقطة الوصول بدقة</span>
+          </div>
+          <button onclick="enablePhoneGPS(true)">تشغيل GPS</button>
+        </div>
+
+        <div class="hero-banner">
+          <div class="hero-text">
+            <span class="hero-badge">GPS الهاتف مباشر</span>
+            <h2>مشوارك أسرع مع تكسي سريع</h2>
+            <p>أكد نقطة الانطلاق ثم اختر وجهتك من الخريطة أو الأماكن</p>
+            <button class="hero-cta" onclick="focusBookingStep('pickup_confirm')">ابدأ طلب التكسي</button>
+          </div>
+          <div class="hero-icon-wrap">
+            <i data-lucide="car-taxi-front" size="32" color="#FFFFFF"></i>
+          </div>
+        </div>
+
+        <div id="activeRideCard" class="active-ride-box">
+          <div class="captain-info-row">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div style="width:40px;height:40px;border-radius:12px;background:var(--blue-light);color:var(--blue-accent);display:flex;align-items:center;justify-content:center;">
+                <i data-lucide="user-check" size="20"></i>
+              </div>
+              <div>
+                <div style="font-size:14px;font-weight:800;">الكابتن علي الساعدي • 4.9 ★</div>
+                <div style="font-size:12px;color:var(--text-muted);">هيونداي إلنترا بيضاء • بغداد 48291 أ</div>
+              </div>
+            </div>
+            <span style="background:var(--orange-light);color:var(--orange-primary);padding:4px 10px;border-radius:99px;font-size:11px;font-weight:800;">متجه إليك</span>
+          </div>
+          <div id="rideChatBox" class="chat-box">
+            <div class="chat-msg captain">تم استلام طلبك، موقعك ظاهر أمامي على الخريطة وسأصل إليك قريباً.</div>
+          </div>
+          <div class="chat-input-wrap">
+            <input type="text" id="rideChatInput" placeholder="اكتب رسالة للكابتن..." onkeypress="if(event.key==='Enter') sendRideMessage()" />
+            <button onclick="sendRideMessage()" style="background:var(--blue-accent);color:#fff;border:none;border-radius:10px;padding:0 14px;font-weight:800;font-size:12px;cursor:pointer;">إرسال</button>
+          </div>
+          <button onclick="cancelActiveRide()" style="width:100%;margin-top:8px;background:#FEE2E2;color:#DC2626;border:none;padding:8px;border-radius:10px;font-size:12px;font-weight:800;cursor:pointer;">إلغاء الرحلة</button>
+        </div>
+
+        <div id="taxiBookingCard" class="booking-panel">
+          <div class="step-pills">
+            <button id="pillPickup" class="step-pill active" onclick="focusBookingStep('pickup_confirm')">1. نقطة الانطلاق</button>
+            <button id="pillWhereTo" class="step-pill" onclick="focusBookingStep('where_to')">2. إلى أين؟</button>
+            <button id="pillSearchDest" class="step-pill" onclick="focusBookingStep('destination_picker')">3. اختيار الوصول</button>
+          </div>
+
+          <div class="map-wrapper">
+            <div id="baghdad-map"></div>
+            <button class="map-recenter-btn" onclick="enablePhoneGPS(true)" title="تحديد موقعي عبر GPS">
+              <i data-lucide="crosshair" size="18"></i>
+            </button>
+            <div class="map-hint">
+              <span id="mapInstructionText">شغّل GPS الهاتف لتحديد نقطة الانطلاق وتأكيدها</span>
+              <span id="gpsBadgeState" style="color:#DC2626;font-weight:900;">GPS متوقف</span>
+            </div>
+          </div>
+
+          <!-- STAGE 1: Confirm Pickup -->
+          <div id="stagePickupConfirm">
+            <div class="search-box-field" onclick="enablePhoneGPS(true)">
+              <span style="width:12px;height:12px;border-radius:50%;background:var(--orange-primary);display:inline-block;flex-shrink:0;"></span>
+              <input type="text" id="pickupDisplayInput" value="بغداد، طريق شمال بغداد السياحي" readonly />
+              <i data-lucide="search" size="17" style="color:var(--text-muted)"></i>
+            </div>
+            <button class="primary-btn blue-confirm-btn" onclick="confirmPickupPoint()">
+              تأكيد نقطة الانطلاق
+            </button>
+          </div>
+
+          <!-- STAGE 2: Where To ("إلى أين؟") -->
+          <div id="stageWhereTo" style="display:none;">
+            <div class="search-box-field" onclick="focusBookingStep('destination_picker')">
+              <span style="width:12px;height:12px;border-radius:3px;background:var(--blue-accent);display:inline-block;flex-shrink:0;"></span>
+              <input type="text" id="whereToInput" placeholder="إلى أين؟" readonly />
+              <i data-lucide="search" size="17" style="color:var(--text-muted)"></i>
+            </div>
+
+            <div class="places-sheet" style="max-height:150px;margin-bottom:10px;">
+              <div class="place-row" onclick="chooseDestinationPlace('بغداد، طريق شمال بغداد السياحي', 'بغداد، طريق شمال بغداد السياحي', 33.4120, 44.3420)">
+                <div>
+                  <div class="place-title">بغداد، طريق شمال بغداد السياحي</div>
+                  <div class="place-sub">بغداد، طريق شمال بغداد السياحي</div>
+                </div>
+                <i data-lucide="map-pin" size="17" style="color:var(--text-muted)"></i>
+              </div>
+              <div class="place-row" onclick="chooseDestinationPlace('بلديات، مجسر الأمن العامة', 'بغداد، بلديات، مجسر الأمن العامة', 33.3480, 44.4580)">
+                <div>
+                  <div class="place-title">بلديات، مجسر الأمن العامة</div>
+                  <div class="place-sub">بغداد، بلديات، مجسر الأمن العامة</div>
+                </div>
+                <i data-lucide="map-pin" size="17" style="color:var(--text-muted)"></i>
+              </div>
+            </div>
+
+            <div class="fav-bar" onclick="openFavoritesFilter()">
+              <span style="font-size:13px;font-weight:800;">إضافة إلى الأماكن المفضلة</span>
+              <span style="width:28px;height:28px;border-radius:50%;background:var(--blue-light);color:var(--blue-accent);display:inline-flex;align-items:center;justify-content:center;font-weight:900;">+</span>
+            </div>
+          </div>
+
+          <!-- STAGE 3: Destination Picker ("الوصول") -->
+          <div id="stageDestinationPicker" style="display:none;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+              <strong style="font-size:15px;font-weight:900;">الوصول</strong>
+              <button onclick="focusBookingStep('where_to')" style="background:transparent;border:none;font-size:18px;font-weight:800;cursor:pointer;color:var(--text-muted);">✕</button>
+            </div>
+
+            <div class="search-box-field" style="margin-bottom:8px;">
+              <i data-lucide="mic" size="17" style="color:var(--text-muted);cursor:pointer;" onclick="showToast('البحث الصوتي', 'تم تفعيل الاستماع للبحث عن الوجهة')"></i>
+              <input type="text" id="destSearchInput" placeholder="البحث عن نقطة الوصول..." oninput="renderDestinationPlaces()" />
+              <span style="font-size:11px;font-weight:700;color:var(--text-muted);white-space:nowrap;">المدينة الحالية ▾</span>
+            </div>
+
+            <div id="destinationPlacesList" class="places-sheet"></div>
+          </div>
+
+          <!-- Fare Tiers & Final Ride Button (Shown once Destination is chosen) -->
+          <div id="fareAndConfirmSection" style="display:none;margin-top:10px;">
+            <div style="font-size:12px;font-weight:800;margin-bottom:6px;color:var(--text-muted);">
+              الوجهة المختارة: <span id="selectedDestLabel" style="color:var(--text-main)"></span>
+            </div>
+            <div class="tier-grid">
+              <div class="tier-card active" onclick="selectCarTier(this, 1.0, 'اقتصادي')">
+                <span class="t-name">اقتصادي</span>
+                <span class="t-price" id="priceEco">4,500 د.ع</span>
+              </div>
+              <div class="tier-card" onclick="selectCarTier(this, 1.35, 'مكيف VIP')">
+                <span class="t-name">مكيف VIP</span>
+                <span class="t-price" id="priceVip">6,000 د.ع</span>
+              </div>
+              <div class="tier-card" onclick="selectCarTier(this, 1.6, 'عائلي')">
+                <span class="t-name">عائلي</span>
+                <span class="t-price" id="priceFam">7,000 د.ع</span>
+              </div>
+            </div>
+
+            <div class="trip-summary-bar">
+              <span>المسافة: <strong id="tripDistanceText" style="color:var(--blue-accent)">5.4 كم</strong></span>
+              <span>الوقت: <strong id="tripTimeText" style="color:var(--orange-primary)">13 دقيقة</strong></span>
+            </div>
+
+            <button class="primary-btn" onclick="confirmCustomerRide()">
+              <i data-lucide="car-front" size="19"></i>
+              طلب التكسي الآن
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- CAPTAIN MODE VIEW -->
+      <div id="captainHomeSection" style="display:none;">
+        <div class="captain-dashboard-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <div>
+              <span style="background:var(--blue-light);color:var(--blue-accent);font-size:11px;font-weight:800;padding:3px 10px;border-radius:99px;">نظام الكابتن نشط</span>
+              <h2 style="font-size:17px;font-weight:900;margin-top:5px;">طلبات الزبائن القريبة على الخريطة</h2>
+            </div>
+            <div style="width:42px;height:42px;border-radius:12px;background:var(--orange-light);color:var(--orange-primary);display:flex;align-items:center;justify-content:center;">
+              <i data-lucide="navigation" size="22"></i>
+            </div>
+          </div>
+
+          <div class="captain-stats-grid">
+            <div class="stat-box">
+              <strong id="capEarnings">42,500 د.ع</strong>
+              <span>أرباح اليوم</span>
+            </div>
+            <div class="stat-box">
+              <strong id="capTripsCount" style="color:var(--blue-accent)">7 رحلات</strong>
+              <span>رحلات مكتملة</span>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+            <span style="font-size:13px;font-weight:800;">نقطة صاحب الطلب ومسار التوجه</span>
+            <button onclick="simulateNearbyCustomerOrder()" style="background:var(--orange-primary);color:#fff;border:none;padding:5px 10px;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer;">
+              محاكاة طلب قريب
+            </button>
+          </div>
+
+          <div class="map-legend-row">
+            <span class="legend-item"><span style="width:10px;height:10px;border-radius:50%;background:var(--blue-accent);display:inline-block;"></span> الكابتن</span>
+            <span class="legend-item"><span style="width:10px;height:10px;border-radius:50%;background:var(--orange-primary);display:inline-block;"></span> نقطة صاحب الطلب</span>
+            <span class="legend-item"><span style="width:10px;height:10px;border-radius:50%;background:#16A34A;display:inline-block;"></span> الوجهة</span>
+          </div>
+
+          <div class="map-wrapper" style="height:230px;margin-bottom:8px;">
+            <div id="captain-map"></div>
+            <div class="map-hint">
+              <span id="captainMapStatusText">نقطة صاحب الطلب ظاهرة على الخريطة</span>
+              <span id="captainEtaChip" style="color:var(--orange-primary);font-weight:900;">2 دقيقة</span>
+            </div>
+          </div>
+
+          <div class="incoming-request-card" id="activeCustomerRequest">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <span id="reqDistBadge" style="background:var(--orange-primary);color:#fff;font-size:11px;font-weight:800;padding:3px 10px;border-radius:99px;">🔔 طلب زبون قريب (يبعد 650 م)</span>
+              <strong style="font-size:14px;font-weight:900;color:var(--blue-accent);" id="reqFareText">6,000 د.ع</strong>
+            </div>
+            <div style="font-size:13px;font-weight:800;margin-bottom:3px;" id="reqPickupText">📍 نقطة صاحب الطلب: الكرادة داخل - قرب ساحة كهرمانة</div>
+            <div style="font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:10px;" id="reqDropoffText">🏁 الوجهة: مطعم صمد - المنصور</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <button class="primary-btn" style="padding:9px;font-size:13px;" onclick="acceptCustomerOrder()">قبول الطلب والتوجه</button>
+              <button style="background:#fff;border:1px solid var(--border-subtle);border-radius:12px;font-weight:800;font-size:13px;cursor:pointer;" onclick="declineCustomerOrder()">تخطي</button>
+            </div>
+          </div>
+
+          <div id="captainActiveNavBox" style="display:none;background:var(--blue-light);border:1.5px solid var(--blue-accent);border-radius:14px;padding:12px;margin-top:10px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+              <strong style="font-size:13px;color:var(--blue-accent);">🧭 جاري التوجه إلى نقطة صاحب الطلب</strong>
+              <span id="navDistBadge" style="background:#fff;color:var(--blue-accent);padding:2px 8px;border-radius:99px;font-size:11px;font-weight:800;">650 م</span>
+            </div>
+            <p id="navTargetAddress" style="font-size:12px;font-weight:700;margin-bottom:8px;"></p>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <button onclick="openExternalMapsToRequester()" style="background:var(--blue-accent);color:#fff;border:none;padding:8px;border-radius:10px;font-size:12px;font-weight:800;cursor:pointer;">فتح الملاحة GPS</button>
+              <button onclick="completeCaptainPickup()" style="background:var(--orange-primary);color:#fff;border:none;padding:8px;border-radius:10px;font-size:12px;font-weight:800;cursor:pointer;">تم الوصول ✓</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <section id="tab-promos" class="view-section">
+      <div class="hero-banner" style="margin-bottom:12px;">
+        <div class="hero-text">
+          <span class="hero-badge">عروض بغداد</span>
+          <h2>بطاقات وخصومات تكسي سريع</h2>
+          <p>وفر حتى 50% على مشاويرك اليومية</p>
+        </div>
+        <div class="hero-icon-wrap">
+          <i data-lucide="ticket-percent" size="30" color="#fff"></i>
+        </div>
+      </div>
+
+      <div class="promo-card">
+        <div>
+          <span style="background:var(--orange-light);color:var(--orange-primary);font-size:11px;font-weight:800;padding:2px 8px;border-radius:6px;">خصم 50%</span>
+          <h3 style="font-size:14px;font-weight:800;margin-top:4px;">بطاقة 5 مشاوير اقتصادية</h3>
+          <p style="font-size:11px;color:var(--text-muted);">صالحة لجميع مناطق بغداد</p>
+        </div>
+        <button class="hero-cta" style="background:var(--orange-primary);color:#fff;" onclick="buyTaxiCard('بطاقة 5 مشاوير', 10000)">10,000 د.ع</button>
+      </div>
+
+      <div class="promo-card blue-border">
+        <div>
+          <span style="background:var(--blue-light);color:var(--blue-accent);font-size:11px;font-weight:800;padding:2px 8px;border-radius:6px;">VIP</span>
+          <h3 style="font-size:14px;font-weight:800;margin-top:4px;">بطاقة 10 رحلات VIP</h3>
+          <p style="font-size:11px;color:var(--text-muted);">أولوية التوصيل السريع</p>
+        </div>
+        <button class="hero-cta" style="background:var(--blue-accent);color:#fff;" onclick="buyTaxiCard('بطاقة VIP 10 رحلات', 25000)">25,000 د.ع</button>
+      </div>
+    </section>
+
+    <section id="tab-account" class="view-section">
+      <div class="mode-switcher-card" style="display:flex;align-items:center;gap:12px;">
+        <div style="width:50px;height:50px;border-radius:15px;background:linear-gradient(135deg,var(--orange-primary),#FF9233);color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:900;">
+          أ
+        </div>
+        <div>
+          <h2 style="font-size:16px;font-weight:900;">أمير الجميلي</h2>
+          <p style="font-size:12px;color:var(--text-muted);">بغداد • حساب تكسي سريع</p>
+        </div>
+      </div>
+
+      <div class="mode-switcher-card">
+        <h3 style="font-size:15px;font-weight:800;">تبديل وضع التطبيق</h3>
+        <p style="font-size:12px;color:var(--text-muted);margin-top:4px;">
+          اختر <strong>وضع الزبون</strong> لطلب التكسي عبر GPS، أو <strong>وضع الكابتن</strong> لإظهار نقطة صاحب الطلب على الخريطة.
+        </p>
+        <div class="role-toggle-group">
+          <button id="switchCustomerBtn" class="role-btn active-customer" onclick="setAppRole('customer')">
+            <i data-lucide="user" size="16"></i>
+            وضع الزبون
+          </button>
+          <button id="switchCaptainBtn" class="role-btn" onclick="setAppRole('captain')">
+            <i data-lucide="steering-wheel" size="16"></i>
+            وضع الكابتن
+          </button>
+        </div>
+      </div>
+
+      <div class="mode-switcher-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:13px;font-weight:700;color:var(--text-muted);">رصيد المحفظة</span>
+          <strong id="accountWalletBalance" style="font-size:15px;font-weight:900;color:var(--orange-primary);">15,000 د.ع</strong>
+        </div>
+      </div>
+    </section>
+
+    <nav class="bottom-nav">
+      <button class="nav-item active" id="nav-home" onclick="switchTab('home')">
+        <div class="nav-pill"><i data-lucide="home" size="20"></i></div>
+        <span>الرئيسية</span>
+      </button>
+      <button class="nav-item" id="nav-promos" onclick="switchTab('promos')">
+        <div class="nav-pill"><i data-lucide="tag" size="20"></i></div>
+        <span>الخصومات</span>
+      </button>
+      <button class="nav-item" id="nav-account" onclick="switchTab('account')">
+        <div class="nav-pill"><i data-lucide="user" size="20"></i></div>
+        <span>الحساب</span>
+      </button>
+    </nav>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    lucide.createIcons();
+
+    const defaultState = {
+      role: 'customer',
+      gpsActive: false,
+      walletBalance: 15000,
+      pickup: { lat: 33.3152, lng: 44.3661, label: 'بغداد، طريق شمال بغداد السياحي' },
+      dropoff: null,
+      favorites: ['أفران بباي'],
+      tierName: 'اقتصادي',
+      activeRide: null,
+      captainEarnings: 42500,
+      captainTrips: 7
+    };
+
+    let appState = JSON.parse(localStorage.getItem('com_saree_taxi_v4')) || defaultState;
+    let currentBookingStep = 'pickup_confirm';
+
+    const recentPlaces = [
+      { title: 'أفران بباي', sub: 'بغداد، قرب طريق شمال بغداد السياحي', lat: 33.4105, lng: 44.3410 },
+      { title: 'ديوان الوقف السني', sub: 'بغداد، الجامعة العراقية، قرب مجسر الوقف ال...', lat: 33.3680, lng: 44.3820 },
+      { title: 'محكمة الأعظمية', sub: 'بغداد، أعظمية، قرب شارع الامام الاعظم ابو ...', lat: 33.3740, lng: 44.3570 },
+      { title: 'شارع طي', sub: 'بغداد، الكاظمية، قرب شارع المحيط', lat: 33.3790, lng: 44.3390 },
+      { title: 'شاي خلطة الوسيم', sub: 'بغداد، قرب طريق شمال بغداد السياحي', lat: 33.4135, lng: 44.3435 }
+    ];
+
+    const suggestedPlaces = [
+      { title: 'بغداد، طريق شمال بغداد السياحي', sub: 'بغداد، طريق شمال بغداد السياحي', lat: 33.4120, lng: 44.3420 },
+      { title: 'بلديات، مجسر الأمن العامة', sub: 'بغداد، بلديات، مجسر الأمن العامة', lat: 33.3480, lng: 44.4580 },
+      { title: 'شورجة، شارع الجمهورية', sub: 'بغداد، شورجة، شارع الجمهورية', lat: 33.3320, lng: 44.3980 }
+    ];
+
+    function saveState() {
+      localStorage.setItem('com_saree_taxi_v4', JSON.stringify(appState));
+    }
+
+    let toastTimer;
+    function showToast(title, body) {
+      document.getElementById('toastTitle').textContent = title;
+      document.getElementById('toastBody').textContent = body;
+      const toast = document.getElementById('liveToast');
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 3800);
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+      document.getElementById('tab-' + tabName).classList.add('active');
+      document.getElementById('nav-' + tabName).classList.add('active');
+      setTimeout(() => {
+        if (map) map.invalidateSize();
+        if (captainMap) captainMap.invalidateSize();
+      }, 150);
+    }
+
+    function updateGpsBannerUI() {
+      const banner = document.getElementById('gpsStatusBanner');
+      const text = document.getElementById('gpsBannerText');
+      const badge = document.getElementById('gpsBadgeState');
+      if (appState.gpsActive) {
+        banner.classList.add('gps-ok');
+        text.textContent = 'GPS الهاتف مفعل — تم تحديد نقطة الانطلاق وتفعيل اختيار الوصول';
+        badge.textContent = 'GPS مفعل';
+        badge.style.color = '#0066FF';
+      } else {
+        banner.classList.remove('gps-ok');
+        text.textContent = 'شغّل GPS الهاتف لتحديد نقطة الانطلاق ونقطة الوصول بدقة';
+        badge.textContent = 'GPS متوقف';
+        badge.style.color = '#DC2626';
+      }
+    }
+
+    function enablePhoneGPS(notify = false) {
+      const input = document.getElementById('pickupDisplayInput');
+      input.value = 'جاري تحديد الموقع عبر GPS الهاتف...';
+
+      const applyCoordinates = (lat, lng, label) => {
+        appState.gpsActive = true;
+        appState.pickup = { lat, lng, label };
+        input.value = label;
+        if (pickupMarker) {
+          pickupMarker.setLatLng([lat, lng]);
+          map.setView([lat, lng], 15);
+        }
+        saveState();
+        updateGpsBannerUI();
+        drawRouteAndCalculate();
+        if (notify) showToast('تم تشغيل GPS الهاتف 📍', 'تم تحديد نقطة الانطلاق بنجاح');
+      };
+
+      if ('geolocation' in navigator) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const { latitude, longitude } = pos.coords;
+            applyCoordinates(latitude, longitude, `موقعي عبر GPS (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`);
+          },
+          () => {
+            applyCoordinates(33.4120, 44.3420, 'بغداد، طريق شمال بغداد السياحي (GPS)');
+          },
+          { enableHighAccuracy: true, timeout: 5000 }
+        );
+      } else {
+        applyCoordinates(33.4120, 44.3420, 'بغداد، طريق شمال بغداد السياحي (GPS)');
+      }
+    }
+
+    function focusBookingStep(step) {
+      if (!appState.gpsActive && step !== 'pickup_confirm') {
+        showToast('يرجى تشغيل GPS الهاتف أولاً', 'شغّل GPS الهاتف لتحديد نقطة الانطلاق ثم اختيار نقطة الوصول');
+        enablePhoneGPS(true);
+        return;
+      }
+
+      currentBookingStep = step;
+      document.getElementById('pillPickup').classList.toggle('active', step === 'pickup_confirm');
+      document.getElementById('pillWhereTo').classList.toggle('active', step === 'where_to');
+      document.getElementById('pillSearchDest').classList.toggle('active', step === 'destination_picker');
+
+      document.getElementById('stagePickupConfirm').style.display = step === 'pickup_confirm' ? 'block' : 'none';
+      document.getElementById('stageWhereTo').style.display = step === 'where_to' ? 'block' : 'none';
+      document.getElementById('stageDestinationPicker').style.display = step === 'destination_picker' ? 'block' : 'none';
+
+      if (step === 'destination_picker') {
+        renderDestinationPlaces();
+      }
+      if (map) {
+        setTimeout(() => map.invalidateSize(), 100);
+      }
+    }
+
+    function confirmPickupPoint() {
+      if (!appState.gpsActive) {
+        enablePhoneGPS(true);
+      }
+      showToast('تم تأكيد نقطة الانطلاق ✓', 'الآن حدد نقطة الوصول من الخريطة أو الأماكن');
+      focusBookingStep('where_to');
+    }
+
+    let showFavoritesOnly = false;
+    function openFavoritesFilter() {
+      showFavoritesOnly = !showFavoritesOnly;
+      focusBookingStep('destination_picker');
+      showToast(showFavoritesOnly ? 'الأماكن المفضلة' : 'جميع الأماكن', 'اختر نقطة الوصول المطلوبة');
+    }
+
+    function toggleFavorite(title, ev) {
+      ev.stopPropagation();
+      const idx = appState.favorites.indexOf(title);
+      if (idx > -1) {
+        appState.favorites.splice(idx, 1);
+      } else {
+        appState.favorites.push(title);
+      }
+      saveState();
+      renderDestinationPlaces();
+    }
+
+    function renderDestinationPlaces() {
+      const q = (document.getElementById('destSearchInput').value || '').trim().toLowerCase();
+      const container = document.getElementById('destinationPlacesList');
+      const filterFn = (item) => {
+        const matchesQuery = !q || item.title.toLowerCase().includes(q) || item.sub.toLowerCase().includes(q);
+        const matchesFav = !showFavoritesOnly || appState.favorites.includes(item.title);
+        return matchesQuery && matchesFav;
+      };
+
+      const recFiltered = recentPlaces.filter(filterFn);
+      const sugFiltered = suggestedPlaces.filter(filterFn);
+
+      let html = '';
+      if (recFiltered.length > 0) {
+        html += `<div class="places-section-label">الأماكن الأخيرة</div>`;
+        recFiltered.forEach((p) => {
+          const isFav = appState.favorites.includes(p.title);
+          html += `
+            <div class="place-row" onclick="chooseDestinationPlace('${p.title}', '${p.sub}', ${p.lat}, ${p.lng})">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <button class="fav-star-btn" onclick="toggleFavorite('${p.title}', event)">${isFav ? '★' : '☆'}</button>
+                <div>
+                  <div class="place-title">${p.title}</div>
+                  <div class="place-sub">${p.sub}</div>
+                </div>
+              </div>
+              <i data-lucide="history" size="16" style="color:var(--text-muted)"></i>
+            </div>`;
+        });
+      }
+
+      if (sugFiltered.length > 0) {
+        html += `<div class="places-section-label">الأماكن المقترحة</div>`;
+        sugFiltered.forEach((p) => {
+          const isFav = appState.favorites.includes(p.title);
+          html += `
+            <div class="place-row" onclick="chooseDestinationPlace('${p.title}', '${p.sub}', ${p.lat}, ${p.lng})">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <button class="fav-star-btn" onclick="toggleFavorite('${p.title}', event)">${isFav ? '★' : '☆'}</button>
+                <div>
+                  <div class="place-title">${p.title}</div>
+                  <div class="place-sub">${p.sub}</div>
+                </div>
+              </div>
+              <i data-lucide="map-pin" size="16" style="color:var(--text-muted)"></i>
+            </div>`;
+        });
+      }
+
+      if (!html) {
+        html = `<div style="padding:14px;text-align:center;font-size:12px;color:var(--text-muted);">لا توجد أماكن مطابقة</div>`;
+      }
+
+      container.innerHTML = html;
+      lucide.createIcons();
+    }
+
+    function chooseDestinationPlace(title, sub, lat, lng) {
+      if (!appState.gpsActive) {
+        showToast('شغّل GPS الهاتف أولاً', 'يرجى تشغيل GPS الهاتف لتثبيت نقطة الانطلاق والوصول');
+        enablePhoneGPS(true);
+        return;
+      }
+
+      appState.dropoff = { lat, lng, label: title };
+      saveState();
+
+      if (dropoffMarker) {
+        dropoffMarker.setLatLng([lat, lng]);
+        map.fitBounds([
+          [appState.pickup.lat, appState.pickup.lng],
+          [lat, lng]
+        ], { padding: [35, 35] });
+      }
+
+      document.getElementById('selectedDestLabel').textContent = title;
+      document.getElementById('fareAndConfirmSection').style.display = 'block';
+      document.getElementById('stageDestinationPicker').style.display = 'none';
+      document.getElementById('stageWhereTo').style.display = 'block';
+      document.getElementById('whereToInput').value = title;
+      drawRouteAndCalculate();
+      showToast('تم تحديد نقطة الوصول 🏁', `${title} — ${sub}`);
+    }
+
+    let map, pickupMarker, dropoffMarker, routeLine;
+
+    function initBaghdadMap() {
+      map = L.map('baghdad-map', { zoomControl: false }).setView([appState.pickup.lat, appState.pickup.lng], 14);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(map);
+
+      const pickupIcon = L.divIcon({
+        className: 'pin-start',
+        html: `<div style="width:20px;height:20px;background:#FF6B00;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 5px rgba(255,107,0,0.25);"></div>`,
+        iconSize: [20, 20],
+        iconAnchor: [10, 10]
+      });
+
+      const dropoffIcon = L.divIcon({
+        className: 'pin-end',
+        html: `<div style="width:20px;height:20px;background:#0066FF;border:3px solid #fff;border-radius:5px;box-shadow:0 0 0 5px rgba(0,102,255,0.25);"></div>`,
+        iconSize: [20, 20],
+        iconAnchor: [10, 10]
+      });
+
+      pickupMarker = L.marker([appState.pickup.lat, appState.pickup.lng], { icon: pickupIcon }).addTo(map);
+      const dLat = appState.dropoff ? appState.dropoff.lat : 33.3480;
+      const dLng = appState.dropoff ? appState.dropoff.lng : 44.4580;
+      dropoffMarker = L.marker([dLat, dLng], { icon: dropoffIcon }).addTo(map);
+
+      map.on('click', function(e) {
+        if (!appState.gpsActive) {
+          showToast('شغّل GPS الهاتف أولاً', 'يرجى تشغيل GPS الهاتف لتحديد النقاط على الخريطة');
+          enablePhoneGPS(true);
+          return;
+        }
+        if (currentBookingStep === 'pickup_confirm') {
+          appState.pickup = { lat: e.latlng.lat, lng: e.latlng.lng, label: `نقطة انطلاق (${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)})` };
+          document.getElementById('pickupDisplayInput').value = appState.pickup.label;
+          pickupMarker.setLatLng([e.latlng.lat, e.latlng.lng]);
+          saveState();
+          drawRouteAndCalculate();
+          showToast('تم تحديث نقطة الانطلاق', 'اضغط تأكيد نقطة الانطلاق للمتابعة');
+        } else {
+          chooseDestinationPlace(
+            `نقطة وصول على الخريطة (${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)})`,
+            'بغداد - موقع محدد على الخريطة',
+            e.latlng.lat,
+            e.latlng.lng
+          );
+        }
+      });
+
+      drawRouteAndCalculate();
+    }
+
+    function drawRouteAndCalculate() {
+      if (!appState.dropoff) return;
+      const p1 = [appState.pickup.lat, appState.pickup.lng];
+      const p2 = [appState.dropoff.lat, appState.dropoff.lng];
+
+      if (routeLine && map) map.removeLayer(routeLine);
+      if (map) {
+        routeLine = L.polyline([p1, p2], { color: '#0066FF', weight: 4, dashArray: '7, 7' }).addTo(map);
+      }
+
+      const R = 6371;
+      const dLat = (p2[0] - p1[0]) * Math.PI / 180;
+      const dLon = (p2[1] - p1[1]) * Math.PI / 180;
+      const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                Math.cos(p1[0] * Math.PI / 180) * Math.cos(p2[0] * Math.PI / 180) *
+                Math.sin(dLon/2) * Math.sin(dLon/2);
+      const distKm = Math.max(1.5, R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 1.25);
+      const mins = Math.max(5, Math.round(distKm * 2.4));
+      const baseFare = Math.round((2500 + distKm * 650) / 500) * 500;
+
+      document.getElementById('tripDistanceText').textContent = distKm.toFixed(1) + ' كم';
+      document.getElementById('tripTimeText').textContent = mins + ' دقيقة';
+      document.getElementById('priceEco').textContent = baseFare.toLocaleString() + ' د.ع';
+      document.getElementById('priceVip').textContent = (Math.round((baseFare * 1.35) / 500) * 500).toLocaleString() + ' د.ع';
+      document.getElementById('priceFam').textContent = (Math.round((baseFare * 1.6) / 500) * 500).toLocaleString() + ' د.ع';
+    }
+
+    function selectCarTier(el, mult, name) {
+      document.querySelectorAll('.tier-card').forEach(c => c.classList.remove('active'));
+      el.classList.add('active');
+      appState.tierName = name;
+      saveState();
+    }
+
+    function confirmCustomerRide() {
+      if (!appState.gpsActive) {
+        enablePhoneGPS(true);
+        return;
+      }
+      if (!appState.dropoff) {
+        focusBookingStep('destination_picker');
+        return;
+      }
+      appState.activeRide = {
+        pickup: appState.pickup.label,
+        dropoff: appState.dropoff.label,
+        tier: appState.tierName
+      };
+      currentNearbyOrder = {
+        pickup: appState.pickup.label,
+        pickupCoords: { lat: appState.pickup.lat, lng: appState.pickup.lng },
+        dropoff: appState.dropoff.label,
+        dropoffCoords: { lat: appState.dropoff.lat, lng: appState.dropoff.lng },
+        fare: parseInt(document.getElementById('priceEco').textContent.replace(/[^\d]/g, ''), 10) || 5000,
+        dist: '600 م',
+        eta: '2 دقيقة'
+      };
+      saveState();
+      document.getElementById('activeRideCard').classList.add('visible');
+      showToast('تم إرسال طلب التكسي 🚖', `إلى: ${appState.dropoff.label}`);
+    }
+
+    function sendRideMessage() {
+      const input = document.getElementById('rideChatInput');
+      const msg = input.value.trim();
+      if (!msg) return;
+      const box = document.getElementById('rideChatBox');
+      const u = document.createElement('div');
+      u.className = 'chat-msg user';
+      u.textContent = msg;
+      box.appendChild(u);
+      input.value = '';
+      setTimeout(() => {
+        const c = document.createElement('div');
+        c.className = 'chat-msg captain';
+        c.textContent = 'وصلت رسالتك، أنا متجه إلى نقطة انطلاقك الآن.';
+        box.appendChild(c);
+        box.scrollTop = box.scrollHeight;
+      }, 700);
+    }
+
+    function cancelActiveRide() {
+      appState.activeRide = null;
+      saveState();
+      document.getElementById('activeRideCard').classList.remove('visible');
+    }
+
+    function setAppRole(role) {
+      appState.role = role;
+      saveState();
+      applyRoleUI();
+      switchTab('home');
+      if (role === 'captain') {
+        setTimeout(() => initOrUpdateCaptainMap(currentNearbyOrder), 180);
+      }
+    }
+
+    function applyRoleUI() {
+      const isCaptain = appState.role === 'captain';
+      const badge = document.getElementById('headerRoleBadge');
+      badge.classList.toggle('captain-active', isCaptain);
+      document.getElementById('headerRoleText').textContent = isCaptain ? 'وضع الكابتن' : 'وضع الزبون';
+      document.getElementById('switchCustomerBtn').className = 'role-btn ' + (!isCaptain ? 'active-customer' : '');
+      document.getElementById('switchCaptainBtn').className = 'role-btn ' + (isCaptain ? 'active-captain' : '');
+      document.getElementById('customerHomeSection').style.display = isCaptain ? 'none' : 'block';
+      document.getElementById('captainHomeSection').style.display = isCaptain ? 'block' : 'none';
+      document.getElementById('capEarnings').textContent = appState.captainEarnings.toLocaleString() + ' د.ع';
+      document.getElementById('capTripsCount').textContent = appState.captainTrips + ' رحلات';
+      document.getElementById('accountWalletBalance').textContent = appState.walletBalance.toLocaleString() + ' د.ع';
+    }
+
+    let captainMap, capSelfMarker, requesterMarker, requesterDestMarker, capToRequesterLine, requesterToDestLine;
+    const sampleBaghdadOrders = [
+      {
+        pickup: 'الكرادة داخل - قرب ساحة كهرمانة',
+        pickupCoords: { lat: 33.3118, lng: 44.4242 },
+        dropoff: 'مطعم صمد - المنصور',
+        dropoffCoords: { lat: 33.3128, lng: 44.3442 },
+        fare: 6000, dist: '650 م', eta: '2 دقيقة'
+      },
+      {
+        pickup: 'طريق شمال بغداد السياحي',
+        pickupCoords: { lat: 33.4120, lng: 44.3420 },
+        dropoff: 'بلديات، مجسر الأمن العامة',
+        dropoffCoords: { lat: 33.3480, lng: 44.4580 },
+        fare: 7500, dist: '550 م', eta: '2 دقيقة'
+      }
+    ];
+    let currentNearbyOrder = sampleBaghdadOrders[0];
+
+    function initOrUpdateCaptainMap(order) {
+      currentNearbyOrder = order;
+      const el = document.getElementById('captain-map');
+      if (!el) return;
+
+      const capPos = { lat: order.pickupCoords.lat - 0.004, lng: order.pickupCoords.lng - 0.004 };
+      if (!captainMap) {
+        captainMap = L.map('captain-map', { zoomControl: false }).setView([order.pickupCoords.lat, order.pickupCoords.lng], 14);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+          attribution: '&copy; OpenStreetMap'
+        }).addTo(captainMap);
+      } else {
+        captainMap.invalidateSize();
+      }
+
+      [capSelfMarker, requesterMarker, requesterDestMarker, capToRequesterLine, requesterToDestLine].forEach((layer) => {
+        if (layer) captainMap.removeLayer(layer);
+      });
+
+      const capIcon = L.divIcon({
+        className: 'cap-pin',
+        html: `<div style="width:22px;height:22px;background:#0066FF;border:3px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;">🚖</div>`,
+        iconSize: [22, 22], iconAnchor: [11, 11]
+      });
+
+      const reqIcon = L.divIcon({
+        className: 'req-pin',
+        html: `<div class="requester-beacon">👤</div>`,
+        iconSize: [24, 24], iconAnchor: [12, 12]
+      });
+
+      const destIcon = L.divIcon({
+        className: 'dest-pin',
+        html: `<div style="width:16px;height:16px;background:#16A34A;border:2px solid #fff;border-radius:50%;"></div>`,
+        iconSize: [16, 16], iconAnchor: [8, 8]
+      });
+
+      capSelfMarker = L.marker([capPos.lat, capPos.lng], { icon: capIcon }).addTo(captainMap).bindPopup('موقعك (الكابتن)');
+      requesterMarker = L.marker([order.pickupCoords.lat, order.pickupCoords.lng], { icon: reqIcon }).addTo(captainMap).bindPopup(`<b>نقطة صاحب الطلب</b><br>${order.pickup}`).openPopup();
+      requesterDestMarker = L.marker([order.dropoffCoords.lat, order.dropoffCoords.lng], { icon: destIcon }).addTo(captainMap).bindPopup(`<b>الوجهة</b><br>${order.dropoff}`);
+
+      capToRequesterLine = L.polyline([[capPos.lat, capPos.lng], [order.pickupCoords.lat, order.pickupCoords.lng]], { color: '#0066FF', weight: 5 }).addTo(captainMap);
+      requesterToDestLine = L.polyline([[order.pickupCoords.lat, order.pickupCoords.lng], [order.dropoffCoords.lat, order.dropoffCoords.lng]], { color: '#FF6B00', weight: 3.5, dashArray: '6, 6' }).addTo(captainMap);
+
+      captainMap.fitBounds([[capPos.lat, capPos.lng], [order.pickupCoords.lat, order.pickupCoords.lng]], { padding: [40, 40] });
+      document.getElementById('captainMapStatusText').textContent = `نقطة صاحب الطلب: ${order.pickup}`;
+      document.getElementById('captainEtaChip').textContent = `${order.dist} (${order.eta})`;
+    }
+
+    function simulateNearbyCustomerOrder() {
+      const next = sampleBaghdadOrders[Math.floor(Math.random() * sampleBaghdadOrders.length)];
+      currentNearbyOrder = next;
+      document.getElementById('reqDistBadge').textContent = `🔔 طلب زبون قريب (يبعد ${next.dist})`;
+      document.getElementById('reqPickupText').textContent = '📍 نقطة صاحب الطلب: ' + next.pickup;
+      document.getElementById('reqDropoffText').textContent = '🏁 الوجهة: ' + next.dropoff;
+      document.getElementById('reqFareText').textContent = next.fare.toLocaleString() + ' د.ع';
+      document.getElementById('activeCustomerRequest').style.display = 'block';
+      document.getElementById('captainActiveNavBox').style.display = 'none';
+      initOrUpdateCaptainMap(next);
+      showToast(`طلب قريب (${next.dist})`, `ظهرت نقطة صاحب الطلب في ${next.pickup}`);
+    }
+
+    function acceptCustomerOrder() {
+      appState.captainEarnings += currentNearbyOrder.fare || 5500;
+      appState.captainTrips += 1;
+      saveState();
+      applyRoleUI();
+      document.getElementById('activeCustomerRequest').style.display = 'none';
+      document.getElementById('captainActiveNavBox').style.display = 'block';
+      document.getElementById('navDistBadge').textContent = currentNearbyOrder.dist;
+      document.getElementById('navTargetAddress').textContent = `نقطة صاحب الطلب: ${currentNearbyOrder.pickup}`;
+      showToast('تم قبول الطلب ✅', 'توجه إلى نقطة صاحب الطلب المحددة على الخريطة');
+    }
+
+    function openExternalMapsToRequester() {
+      const { lat, lng } = currentNearbyOrder.pickupCoords;
+      window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`, '_blank');
+    }
+
+    function completeCaptainPickup() {
+      document.getElementById('captainActiveNavBox').style.display = 'none';
+      showToast('تم الوصول لصاحب الطلب 🎉', 'بدأت الرحلة نحو الوجهة');
+    }
+
+    function declineCustomerOrder() {
+      document.getElementById('activeCustomerRequest').style.display = 'none';
+    }
+
+    function buyTaxiCard(name, cost) {
+      if (appState.walletBalance >= cost) {
+        appState.walletBalance -= cost;
+      } else {
+        appState.walletBalance += 25000;
+      }
+      saveState();
+      applyRoleUI();
+      showToast('تم تحديث المحفظة ✓', name);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initBaghdadMap();
+      updateGpsBannerUI();
+      applyRoleUI();
+      if (appState.activeRide) {
+        document.getElementById('activeRideCard').classList.add('visible');
+      }
+      if (appState.dropoff) {
+        document.getElementById('selectedDestLabel').textContent = appState.dropoff.label;
+        document.getElementById('whereToInput').value = appState.dropoff.label;
+        document.getElementById('fareAndConfirmSection').style.display = 'block';
+      }
+      if (appState.role === 'captain') {
+        setTimeout(() => initOrUpdateCaptainMap(currentNearbyOrder), 180);
+      }
+    });
+  </script>
+</body>
+</html>
