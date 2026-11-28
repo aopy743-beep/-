@@ -1,4 +1,4 @@
-const CACHE_NAME = 'saree-taxi-v1';
+const CACHE_NAME = 'saree-taxi-v2';
 const urlsToCache = [
   './',
   './index.html',
