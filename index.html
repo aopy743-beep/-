@@ -1,830 +1,329 @@
+
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#FF6B00" />
-<meta name="description" content="تطبيق تكسي سريع في بغداد لحجز سيارات الأجرة وتحديد نقطة الانطلاق ونقطة الوصول عبر GPS المباشر." />
-<link rel="manifest" href="./manifest.json" />
-<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-<link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
-<meta name="mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="default" />
-<meta name="apple-mobile-web-app-title" content="تكسي سريع" />
-<title>تطبيق تكسي سريع - بغداد</title>
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
-
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <script src="https://unpkg.com/lucide@latest"></script>
-
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>تطبيق تكسي سريع - بغداد</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link href="https://googleapis.com" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com" />
+  <script src="https://unpkg.com"></script>
+  <script src="https://unpkg.com"></script>
   <style>
     :root {
       --orange-primary: #FF6B00;
-      --orange-dark: #E05A00;
       --orange-light: #FFF3EB;
-      --orange-border: #FFD8BE;
-      --blue-accent: #0066FF;
-      --blue-light: #EBF3FF;
-      --bg-app: #F6F7F9;
-      --bg-white: #FFFFFF;
-      --text-main: #181A20;
-      --text-muted: #6C727F;
-      --border-subtle: #EAECEF;
-      --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.05);
-      --shadow-float: 0 10px 28px rgba(255, 107, 0, 0.22);
-      --radius-lg: 20px;
-      --radius-md: 14px;
-      --radius-sm: 10px;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      font-family: 'Tajawal', sans-serif;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    body {
-      background-color: #E5E7EB;
-      color: var(--text-main);
-      display: flex;
-      justify-content: center;
-      min-height: 100vh;
-    }
-
-    .app-shell {
-      width: 100%;
-      max-width: 440px;
-      background-color: var(--bg-app);
-      min-height: 100vh;
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      box-shadow: 0 0 40px rgba(0,0,0,0.08);
-      overflow-x: hidden;
-      padding-bottom: 84px;
-    }
-
-    .top-header {
-      background: var(--bg-white);
-      padding: 13px 16px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      border-bottom: 1px solid var(--border-subtle);
-      position: sticky;
-      top: 0;
-      z-index: 40;
-    }
-
-    .brand-box {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .brand-logo {
-      width: 38px;
-      height: 38px;
-      border-radius: 12px;
-      background: linear-gradient(135deg, var(--orange-primary), #FF9233);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #fff;
-      font-weight: 900;
-      font-size: 16px;
-      box-shadow: 0 4px 10px rgba(255, 107, 0, 0.25);
-    }
-
-    .brand-title h1 {
-      font-size: 16px;
-      font-weight: 800;
-      color: var(--text-main);
-      line-height: 1.2;
-    }
-
-    .brand-title span {
-      font-size: 11px;
-      color: var(--text-muted);
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-
-    .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 12px;
-      border-radius: 99px;
-      font-size: 12px;
-      font-weight: 800;
-      background: var(--orange-light);
-      color: var(--orange-primary);
-      border: 1px solid var(--orange-border);
-      cursor: pointer;
-    }
-
-    .status-pill.captain-active {
-      background: var(--blue-light);
-      color: var(--blue-accent);
-      border-color: #BFD9FF;
-    }
-
-    .pulse-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: currentColor;
-      animation: pulse 1.6s infinite;
-    }
-
-    @keyframes pulse {
-      0% { transform: scale(0.95); opacity: 1; }
-      70% { transform: scale(1.4); opacity: 0.35; }
-      100% { transform: scale(0.95); opacity: 1; }
-    }
-
-    .view-section {
-      display: none;
-      padding: 14px;
-      animation: fadeIn 0.2s ease;
-    }
-
-    .view-section.active {
-      display: block;
-    }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(4px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .gps-banner {
-      background: #FFF7ED;
-      border: 1.5px solid #FDBA74;
-      border-radius: var(--radius-md);
-      padding: 10px 12px;
-      margin-bottom: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 12px;
-      font-weight: 700;
-      color: #9A3412;
-    }
-
-    .gps-banner.gps-ok {
-      background: #EFF6FF;
-      border-color: #93C5FD;
-      color: #1E40AF;
-    }
-
-    .gps-banner button {
-      background: var(--blue-accent);
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 11px;
-      font-weight: 800;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    .hero-banner {
-      background: linear-gradient(125deg, var(--orange-primary) 0%, #FF8A2B 65%, #FF6B00 100%);
-      border-radius: var(--radius-lg);
-      padding: 16px;
-      color: #fff;
-      position: relative;
-      overflow: hidden;
-      margin-bottom: 14px;
-      box-shadow: var(--shadow-float);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .hero-text {
-      z-index: 2;
-      max-width: 68%;
-    }
-
-    .hero-badge {
-      display: inline-block;
-      background: var(--blue-accent);
-      color: #fff;
-      font-size: 10px;
-      font-weight: 800;
-      padding: 3px 9px;
-      border-radius: 99px;
-      margin-bottom: 5px;
-    }
-
-    .hero-text h2 {
-      font-size: 17px;
-      font-weight: 900;
-      margin-bottom: 4px;
-    }
-
-    .hero-text p {
-      font-size: 12px;
-      opacity: 0.94;
-      margin-bottom: 8px;
-    }
-
-    .hero-cta {
-      background: #fff;
-      color: var(--orange-primary);
-      border: none;
-      padding: 6px 14px;
-      border-radius: 99px;
-      font-weight: 800;
-      font-size: 12px;
-      cursor: pointer;
-    }
-
-    .hero-icon-wrap {
-      width: 60px;
-      height: 60px;
-      background: rgba(255,255,255,0.2);
-      border-radius: 16px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 2;
-    }
-
-    .booking-panel {
-      background: var(--bg-white);
-      border-radius: var(--radius-lg);
-      padding: 14px;
-      box-shadow: var(--shadow-card);
-      margin-bottom: 14px;
-      border: 1px solid var(--border-subtle);
-    }
-
-    .step-pills {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      margin-bottom: 12px;
-    }
-
-    .step-pill {
-      padding: 7px 6px;
-      border-radius: 10px;
-      border: 1px solid var(--border-subtle);
-      background: var(--bg-app);
-      font-size: 11px;
-      font-weight: 800;
-      color: var(--text-muted);
-      text-align: center;
-      cursor: pointer;
-    }
-
-    .step-pill.active {
-      background: var(--orange-light);
-      border-color: var(--orange-primary);
-      color: var(--orange-primary);
-    }
-
-    .map-wrapper {
-      position: relative;
-      height: 245px;
-      border-radius: var(--radius-md);
-      overflow: hidden;
-      border: 1.5px solid var(--border-subtle);
-      margin-bottom: 12px;
-      z-index: 1;
-    }
-
-    #baghdad-map, #captain-map {
-      width: 100%;
-      height: 100%;
-    }
-
-    .map-recenter-btn {
-      position: absolute;
-      bottom: 42px;
-      left: 10px;
-      z-index: 500;
-      width: 38px;
-      height: 38px;
-      border-radius: 50%;
-      background: #fff;
-      border: 1px solid var(--border-subtle);
-      box-shadow: 0 4px 12px rgba(0,0,0,0.14);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      color: var(--text-main);
-    }
-
-    .map-hint {
-      position: absolute;
-      bottom: 8px;
-      right: 8px;
-      left: 8px;
-      background: rgba(255, 255, 255, 0.96);
-      padding: 6px 10px;
-      border-radius: 8px;
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--text-main);
-      z-index: 500;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-    }
-
-    .search-box-field {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      background: var(--bg-app);
-      border: 1.5px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      padding: 10px 12px;
-      margin-bottom: 10px;
-      cursor: pointer;
-    }
-
-    .search-box-field input {
-      border: none;
-      background: transparent;
-      font-size: 13px;
-      font-weight: 800;
-      color: var(--text-main);
-      width: 100%;
-      outline: none;
-    }
-
-    .places-sheet {
-      background: #fff;
-      border: 1.5px solid var(--orange-border);
-      border-radius: var(--radius-md);
-      padding: 10px;
-      margin-bottom: 12px;
-      max-height: 220px;
-      overflow-y: auto;
-    }
-
-    .places-section-label {
-      font-size: 11px;
-      font-weight: 800;
-      color: var(--text-muted);
-      margin: 6px 0 4px;
-      padding-right: 4px;
-    }
-
-    .place-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 9px 8px;
-      border-bottom: 1px solid #F1F3F5;
-      cursor: pointer;
-      border-radius: 8px;
-    }
-
-    .place-row:last-child {
-      border-bottom: none;
-    }
-
-    .place-row:hover {
-      background: var(--orange-light);
-    }
-
-    .place-title {
-      font-size: 13px;
-      font-weight: 800;
-      color: var(--text-main);
-    }
-
-    .place-sub {
-      font-size: 11px;
-      color: var(--text-muted);
-    }
-
-    .fav-star-btn {
-      background: transparent;
-      border: none;
-      cursor: pointer;
-      font-size: 16px;
-      padding: 4px;
-    }
-
-    .fav-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: var(--bg-app);
-      padding: 10px 12px;
-      border-radius: var(--radius-md);
-      margin-bottom: 12px;
-      cursor: pointer;
-    }
-
-    .tier-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-
-    .tier-card {
-      border: 1.5px solid var(--border-subtle);
-      border-radius: 12px;
-      padding: 9px 6px;
-      text-align: center;
-      cursor: pointer;
-      background: #fff;
-    }
-
-    .tier-card.active {
-      border-color: var(--orange-primary);
-      background: var(--orange-light);
-    }
-
-    .tier-card .t-name {
-      font-size: 12px;
-      font-weight: 800;
-      display: block;
-    }
-
-    .tier-card .t-price {
-      font-size: 12px;
-      font-weight: 900;
-      color: var(--orange-primary);
-    }
-
-    .trip-summary-bar {
-      display: flex;
-      justify-content: space-between;
-      background: var(--bg-app);
-      padding: 10px 12px;
-      border-radius: 10px;
-      margin-bottom: 12px;
-      font-size: 12px;
-      font-weight: 700;
-    }
-
-    .primary-btn {
-      width: 100%;
-      background: linear-gradient(135deg, var(--orange-primary), var(--orange-dark));
-      color: #fff;
-      border: none;
-      padding: 13px;
-      border-radius: var(--radius-md);
-      font-size: 15px;
-      font-weight: 800;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      box-shadow: 0 6px 16px rgba(255, 107, 0, 0.25);
-    }
-
-    .blue-confirm-btn {
-      background: var(--blue-accent);
-      box-shadow: 0 6px 16px rgba(0, 102, 255, 0.25);
-    }
-
-    .active-ride-box {
-      display: none;
-      background: #fff;
-      border: 2px solid var(--orange-primary);
-      border-radius: var(--radius-lg);
-      padding: 14px;
-      margin-bottom: 14px;
-      box-shadow: var(--shadow-card);
-    }
-
-    .active-ride-box.visible {
-      display: block;
-    }
-
-    .captain-info-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 10px;
-      padding-bottom: 10px;
-      border-bottom: 1px solid var(--border-subtle);
-    }
-
-    .chat-box {
-      background: var(--bg-app);
-      border-radius: 12px;
-      padding: 10px;
-      max-height: 120px;
-      overflow-y: auto;
-      margin-bottom: 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .chat-msg {
-      padding: 6px 10px;
-      border-radius: 10px;
-      font-size: 12px;
-      max-width: 82%;
-      font-weight: 600;
-    }
-
-    .chat-msg.user {
-      background: var(--orange-primary);
-      color: #fff;
-      align-self: flex-start;
-    }
-
-    .chat-msg.captain {
-      background: #fff;
-      color: var(--text-main);
-      border: 1px solid var(--border-subtle);
-      align-self: flex-end;
-    }
-
-    .chat-input-wrap {
-      display: flex;
-      gap: 6px;
-    }
-
-    .chat-input-wrap input {
-      flex: 1;
-      border: 1px solid var(--border-subtle);
-      border-radius: 10px;
-      padding: 8px 10px;
-      font-size: 12px;
-      outline: none;
-    }
-
-    .captain-dashboard-card {
-      background: #fff;
-      border-radius: var(--radius-lg);
-      padding: 15px;
-      box-shadow: var(--shadow-card);
-      border-top: 4px solid var(--blue-accent);
-      margin-bottom: 14px;
-    }
-
-    .captain-stats-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin: 10px 0;
-    }
-
-    .stat-box {
-      background: var(--bg-app);
-      padding: 10px;
-      border-radius: 12px;
-      text-align: center;
-    }
-
-    .stat-box strong {
-      display: block;
-      font-size: 16px;
-      font-weight: 900;
-      color: var(--orange-primary);
-    }
-
-    .stat-box span {
-      font-size: 11px;
-      color: var(--text-muted);
-      font-weight: 700;
-    }
-
-    .incoming-request-card {
-      background: var(--orange-light);
-      border: 1.5px solid var(--orange-primary);
-      border-radius: 14px;
-      padding: 12px;
-      margin-top: 10px;
-    }
-
-    .map-legend-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-around;
-      background: var(--bg-app);
-      padding: 7px 8px;
-      border-radius: 10px;
-      margin-bottom: 8px;
-      font-size: 11px;
-      font-weight: 800;
-    }
-
-    .legend-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
-
-    .mode-switcher-card {
-      background: #fff;
-      border-radius: var(--radius-lg);
-      padding: 15px;
-      box-shadow: var(--shadow-card);
-      margin-bottom: 12px;
-    }
-
-    .role-toggle-group {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      background: var(--bg-app);
-      padding: 6px;
-      border-radius: 14px;
-      margin-top: 10px;
-    }
-
-    .role-btn {
-      padding: 11px 10px;
-      border-radius: 11px;
-      border: none;
-      font-size: 13px;
-      font-weight: 800;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      background: transparent;
-      color: var(--text-muted);
-    }
-
-    .role-btn.active-customer {
-      background: var(--orange-primary);
-      color: #fff;
-    }
-
-    .role-btn.active-captain {
-      background: var(--blue-accent);
-      color: #fff;
-    }
-
-    .notification-toast {
-      position: fixed;
-      top: 14px;
-      left: 50%;
-      transform: translateX(-50%) translateY(-140%);
-      width: calc(100% - 28px);
-      max-width: 412px;
-      background: #181A20;
-      color: #fff;
-      border-right: 5px solid var(--orange-primary);
-      border-radius: 14px;
-      padding: 12px 14px;
-      z-index: 9999;
-      box-shadow: 0 12px 30px rgba(0,0,0,0.25);
-      transition: transform 0.32s ease;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .notification-toast.show {
-      transform: translateX(-50%) translateY(0);
-    }
-
-    .bottom-nav {
-      position: fixed;
-      bottom: 0;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 100%;
-      max-width: 440px;
-      background: var(--bg-white);
-      border-top: 1px solid var(--border-subtle);
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      padding: 8px 12px 12px;
-      z-index: 50;
-    }
-
-    .nav-item {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-      border: none;
-      background: transparent;
-      color: var(--text-muted);
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-
-    .nav-item .nav-pill {
-      padding: 5px 18px;
-      border-radius: 99px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .nav-item.active {
-      color: var(--orange-primary);
-      font-weight: 800;
-    }
-
-    .nav-item.active .nav-pill {
-      background: var(--orange-light);
-      color: var(--orange-primary);
-    }
-
-    .promo-card {
-      background: #fff;
-      border-radius: var(--radius-lg);
-      padding: 15px;
-      margin-bottom: 12px;
-      box-shadow: var(--shadow-card);
-      border-right: 4px solid var(--orange-primary);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .promo-card.blue-border {
-      border-right-color: var(--blue-accent);
-    }
-
-    @keyframes beaconPulse {
-      0% { box-shadow: 0 0 0 0 rgba(255, 107, 0, 0.7); }
-      70% { box-shadow: 0 0 0 14px rgba(255, 107, 0, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(255, 107, 0, 0); }
-    }
-
-    .requester-beacon {
-      width: 24px;
-      height: 24px;
-      background: #FF6B00;
-      border: 3px solid #FFFFFF;
-      border-radius: 50%;
-      animation: beaconPulse 1.5s infinite;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #fff;
-      font-size: 11px;
-      font-weight: 900;
-    }
+      --blue-accent: #1D4ED8;
+      --blue-light: #EFF6FF;
+      --bg-page: #F3F4F6;
+      --text-main: #111827;
+      --text-muted: #6B7280;
+    }
+    * { box-sizing: border-box; font-family: 'Tajawal', sans-serif; margin: 0; padding: 0; }
+    body { background: var(--bg-page); color: var(--text-main); padding-bottom: 80px; }
+    .app-shell { max-width: 480px; margin: 0 auto; background: #fff; min-height: 100vh; position: relative; box-shadow: 0 0 20px rgba(0,0,0,0.06); }
+    .top-header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; background: #fff; border-bottom: 1px solid #E5E7EB; position: sticky; top: 0; z-index: 1000; }
+    .brand-box { display: flex; align-items: center; gap: 10px; }
+    .brand-logo { width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, #FF6B00, #FF8E3C); color: #fff; font-weight: 900; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+    .brand-title h1 { font-size: 16px; font-weight: 900; }
+    .brand-title span { font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 4px; }
+    .status-pill { background: var(--orange-light); color: var(--orange-primary); padding: 6px 12px; border-radius: 99px; font-size: 12px; font-weight: 800; display: flex; align-items: center; gap: 6px; cursor: pointer; border: 1px solid #FFD8BF; }
+    .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--orange-primary); }
+    .gps-banner { margin: 12px 16px; padding: 10px 12px; background: #FFF7ED; border: 1px solid #FED7AA; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
+    .gps-banner button { background: var(--blue-accent); color: #fff; border: none; padding: 7px 12px; border-radius: 8px; font-weight: 800; font-size: 12px; cursor: pointer; white-space: nowrap; }
+    .map-wrapper { margin: 0 16px 12px; border-radius: 16px; overflow: hidden; border: 1px solid #E5E7EB; position: relative; }
+    #baghdad-map { width: 100%; height: 270px; z-index: 1; }
+    .map-recenter-btn { position: absolute; bottom: 42px; left: 12px; z-index: 500; background: #fff; border: none; width: 38px; height: 38px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .map-hint { background: #F9FAFB; padding: 8px 12px; font-size: 11px; font-weight: 700; display: flex; justify-content: space-between; border-top: 1px solid #E5E7EB; }
+    .booking-panel { padding: 0 16px 16px; }
+    .input-card { background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+    .input-label { font-size: 11px; color: var(--text-muted); font-weight: 700; margin-bottom: 4px; display: block; }
+    .input-row { display: flex; align-items: center; gap: 8px; }
+    .input-row input, .input-row select { width: 100%; border: none; background: transparent; font-size: 14px; font-weight: 800; color: var(--text-main); outline: none; }
+    .places-list { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 12px; }
+    .place-chip { background: #F3F4F6; border: 1px solid #E5E7EB; padding: 6px 12px; border-radius: 99px; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+    .place-chip.active { background: var(--orange-primary); color: #fff; border-color: var(--orange-primary); }
+    .fare-box { background: var(--blue-light); border: 1px solid #BFDBFE; border-radius: 12px; padding: 12px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .primary-btn { width: 100%; padding: 14px; border: none; border-radius: 14px; background: var(--orange-primary); color: #fff; font-size: 15px; font-weight: 900; cursor: pointer; }
+    .primary-btn.blue { background: var(--blue-accent); }
+    .view-section { display: none; }
+    .view-section.active { display: block; }
+    .driver-card { margin: 16px; padding: 16px; border-radius: 16px; border: 1px solid #E5E7EB; background: #F9FAFB; }
+    .ride-req { background: #fff; border: 1px solid #E5E7EB; border-radius: 12px; padding: 12px; margin-top: 12px; }
+    .bottom-nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; background: #fff; border-top: 1px solid #E5E7EB; display: flex; justify-content: space-around; padding: 10px 0; z-index: 1000; }
+    .nav-btn { background: none; border: none; color: var(--text-muted); font-size: 12px; font-weight: 800; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
+    .nav-btn.active { color: var(--orange-primary); }
+    .toast { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); background: #111827; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 13px; font-weight: 700; z-index: 2000; display: none; }
   </style>
 </head>
 <body>
 
-  <div id="liveToast" class="notification-toast">
-    <div style="display:flex;align-items:center;gap:10px;">
-      <div style="width:34px;height:34px;border-radius:10px;background:var(--orange-primary);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-        <i data-lucide="bell-ring" size="17"></i>
-      </div>
-      <div>
-        <div id="toastTitle" style="font-size:13px;font-weight:800;color:#FFB074;">إشعار جديد</div>
-        <div id="toastBody" style="font-size:12px;color:#F3F4F6;">تم تحديث الحالة</div>
+<div id="toast" class="toast"></div>
+
+<div class="app-shell">
+  <header class="top-header">
+    <div class="brand-box">
+      <div class="brand-logo">سريع</div>
+      <div class="brand-title">
+        <h1>تطبيق تكسي سريع</h1>
+        <span><i data-lucide="map-pin" size="12"></i> بغداد • GPS مباشر</span>
       </div>
     </div>
-    <button onclick="hideToast()" style="background:transparent;border:none;color:#9CA3AF;font-size:16px;cursor:pointer;">✕</button>
-  </div>
+    <div class="status-pill" onclick="toggleRole()">
+      <span class="pulse-dot"></span>
+      <span id="roleLabel">وضع الزبون (تبديل)</span>
+    </div>
+  </header>
 
-  <div class="app-shell">
-    <header class="top-header">
-      <div class="brand-box">
-        <div class="brand-logo">سريع</div>
-        <div class="brand-title">
-          <h1>تطبيق تكسي سريع</h1>
-          <span><i data-lucide="map-pin" size="12" style="color:var(--blue-accent)"></i> بغداد • GPS مباشر</span>
+  <!-- شاشة الزبون -->
+  <div id="customerView" class="view-section active">
+    <div class="gps-banner">
+      <span id="gpsText">اضغط لتحديد موقعك الحالي عبر GPS</span>
+      <button onclick="locateUser()">تحديد موقعي</button>
+    </div>
+
+    <div class="map-wrapper">
+      <div id="baghdad-map"></div>
+      <button class="map-recenter-btn" onclick="locateUser()">
+        <i data-lucide="crosshair" size="18"></i>
+      </button>
+      <div class="map-hint">
+        <span>اضغط على الخريطة لتحديد الوجهة</span>
+        <span id="gpsStatus" style="color:#DC2626;">GPS جاهز</span>
+      </div>
+    </div>
+
+    <div class="booking-panel">
+      <div class="input-card">
+        <span class="input-label">نقطة الانطلاق</span>
+        <div class="input-row">
+          <span style="width:10px;height:10px;border-radius:50%;background:#FF6B00;"></span>
+          <input type="text" id="pickupInput" value="بغداد - التاجي / موقعي الحالي" />
         </div>
       </div>
-      <div id="headerRoleBadge" class="status-pill" onclick="switchTab('account')">
-        <span class="pulse-dot"></span>
-        <span id="headerRoleText">وضع الزبون</span>
+
+      <div class="input-card">
+        <span class="input-label">إلى أين؟ (اختر وجهة أو اضغط على الخريطة)</span>
+        <div class="input-row">
+          <span style="width:10px;height:10px;border-radius:3px;background:#1D4ED8;"></span>
+          <input type="text" id="dropoffInput" placeholder="حدد وجهتك في بغداد..." oninput="calculateFare()" />
+        </div>
       </div>
-    </header>
 
-    <main id="tab-home" class="view-section active">
+      <div class="places-list">
+        <div class="place-chip" onclick="selectPlace('الكاظمية المقدسة', 33.3789, 44.3396)">الكاظمية</div>
+        <div class="place-chip" onclick="selectPlace('المنصور - مول المنصور', 33.3152, 44.3414)">المنصور</div>
+        <div class="place-chip" onclick="selectPlace('الكرادة داخل', 33.2981, 44.4258)">الكرادة</div>
+        <div class="place-chip" onclick="selectPlace('زيونة - مول النخيل', 33.3344, 44.4533)">زيونة</div>
+        <div class="place-chip" onclick="selectPlace('مطار بغداد الدولي', 33.2625, 44.2346)">مطار بغداد</div>
+      </div>
 
-      <div id="customerHomeSection">
-        <div id="gpsStatusBanner" class="gps-banner">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <i data-lucide="locate-off" size="17" id="gpsBannerIcon"></i>
-            <span id="gpsBannerText">يرجى تشغيل GPS الهاتف لتحديد نقطة الانطلاق ونقطة الوصول بدقة</span>
-          </div>
-          <button onclick="enablePhoneGPS(true)">تشغيل GPS</button>
-   
+      <div class="fare-box">
+        <div>
+          <div style="font-size:12px;color:#1E40AF;font-weight:700;">الأجرة التقديرية</div>
+          <div id="fareAmount" style="font-size:18px;font-weight:900;color:#1D4ED8;">5,000 د.ع</div>
+        </div>
+        <div style="text-align:left;">
+          <div style="font-size:12px;color:#1E40AF;font-weight:700;">الوصول المتوقع</div>
+          <div id="etaText" style="font-size:14px;font-weight:800;">5 دقائق</div>
+        </div>
+      </div>
+
+      <button id="requestBtn" class="primary-btn" onclick="bookRide()">اطلب تكسي الآن</button>
+
+      <div id="activeTripCard" style="display:none;margin-top:12px;padding:14px;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:14px;">
+        <div style="font-weight:900;color:#065F46;font-size:15px;">✓ الكابتن علي الساعدي في الطريق إليك</div>
+        <div style="font-size:12px;color:#047857;margin:4px 0 10px;">هيونداي إلنترا بيضاء • بغداد 48291 أ</div>
+        <button onclick="cancelRide()" style="background:#DC2626;color:#fff;border:none;padding:8px 14px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;">إلغاء الرحلة</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- شاشة السائق -->
+  <div id="driverView" class="view-section">
+    <div class="driver-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <h2 style="font-size:17px;font-weight:900;">لوحة الكابتن (السائق)</h2>
+          <span style="font-size:12px;color:var(--text-muted);">الحالة: متصل وجاهز لاستقبال الطلبات</span>
+        </div>
+        <span style="background:#DCFCE7;color:#166534;padding:5px 10px;border-radius:99px;font-size:12px;font-weight:800;">متاح</span>
+      </div>
+
+      <div style="display:flex;gap:10px;margin-top:14px;">
+        <div style="flex:1;background:#fff;padding:10px;border-radius:12px;text-align:center;border:1px solid #E5E7EB;">
+          <div style="font-size:11px;color:var(--text-muted);">أرباح اليوم</div>
+          <div id="driverEarnings" style="font-size:16px;font-weight:900;color:var(--orange-primary);">35,000 د.ع</div>
+        </div>
+        <div style="flex:1;background:#fff;padding:10px;border-radius:12px;text-align:center;border:1px solid #E5E7EB;">
+          <div style="font-size:11px;color:var(--text-muted);">الرحلات</div>
+          <div id="driverTrips" style="font-size:16px;font-weight:900;color:var(--blue-accent);">6</div>
+        </div>
+      </div>
+
+      <h3 style="font-size:14px;font-weight:800;margin-top:18px;">طلبات الزبائن القريبة:</h3>
+      <div id="incomingRideBox" class="ride-req">
+        <div style="display:flex;justify-content:space-between;font-weight:800;font-size:14px;">
+          <span>طلب جديد • زبون قريب (1.2 كم)</span>
+          <span style="color:var(--orange-primary);">7,000 د.ع</span>
+        </div>
+        <div style="font-size:12px;color:var(--text-muted);margin:6px 0;">
+          من: التاجي - الشارع العام <br> إلى: الكاظمية - ساحة عدن
+        </div>
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          <button class="primary-btn blue" style="padding:10px;font-size:13px;" onclick="acceptCustomerRide()">قبول الرحلة</button>
+          <button style="padding:10px 14px;border-radius:12px;border:1px solid #E5E7EB;background:#fff;font-weight:800;cursor:pointer;" onclick="showToast('تم تخطي الطلب')">تخطي</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- شريط التنقل السفلي -->
+  <nav class="bottom-nav">
+    <button id="navCustomer" class="nav-btn active" onclick="switchMode('customer')">
+      <i data-lucide="car" size="20"></i>
+      <span>وضع الزبون</span>
+    </button>
+    <button id="navDriver" class="nav-btn" onclick="switchMode('driver')">
+      <i data-lucide="steering-wheel" size="20"></i>
+      <span>وضع السائق</span>
+    </button>
+  </nav>
+</div>
+
+<script>
+  let currentMode = 'customer';
+  let pickupCoords = [33.4280, 44.2850];
+  let dropoffCoords = [33.3789, 44.3396];
+  let map, pickupMarker, dropoffMarker;
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.display = 'block';
+    setTimeout(() => { t.style.display = 'none'; }, 3000);
+  }
+
+  function initMap() {
+    map = L.map('baghdad-map').setView(pickupCoords, 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap'
+    }).addTo(map);
+
+    pickupMarker = L.marker(pickupCoords).addTo(map).bindPopup('نقطة الانطلاق').openPopup();
+
+    map.on('click', function(e) {
+      dropoffCoords = [e.latlng.lat, e.latlng.lng];
+      if (dropoffMarker) map.removeLayer(dropoffMarker);
+      dropoffMarker = L.marker(dropoffCoords).addTo(map).bindPopup('نقطة الوصول').openPopup();
+      document.getElementById('dropoffInput').value = `موقع محدد (${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)})`;
+      calculateFare();
+      showToast('تم تحديد الوجهة على الخريطة');
+    });
+  }
+
+  function locateUser() {
+    if (!navigator.geolocation) {
+      showToast('المتصفح لا يدعم GPS');
+      return;
+    }
+    document.getElementById('gpsText').textContent = 'جاري تحديد موقعك...';
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        pickupCoords = [pos.coords.latitude, pos.coords.longitude];
+        map.setView(pickupCoords, 15);
+        pickupMarker.setLatLng(pickupCoords).bindPopup('موقعك الحالي (GPS)').openPopup();
+        document.getElementById('pickupInput').value = 'موقعي الحالي (GPS مباشر)';
+        document.getElementById('gpsText').textContent = 'تم تحديد موقعك بدقة عبر GPS';
+        document.getElementById('gpsStatus').textContent = 'GPS متصل ✓';
+        document.getElementById('gpsStatus').style.color = '#16A34A';
+        calculateFare();
+      },
+      () => {
+        showToast('تعذر الوصول إلى GPS، تأكد من تفعيل الموقع');
+        document.getElementById('gpsText').textContent = 'تعذر تحديد GPS - تم استخدام موقع بغداد';
+      }
+    );
+  }
+
+  function selectPlace(name, lat, lng) {
+    document.getElementById('dropoffInput').value = name;
+    dropoffCoords = [lat, lng];
+    if (dropoffMarker) map.removeLayer(dropoffMarker);
+    dropoffMarker = L.marker(dropoffCoords).addTo(map).bindPopup(name).openPopup();
+    map.fitBounds([pickupCoords, dropoffCoords], { padding: [30, 30] });
+    calculateFare();
+  }
+
+  function calculateFare() {
+    const dLat = (dropoffCoords[0] - pickupCoords[0]) * 111;
+    const dLng = (dropoffCoords[1] - pickupCoords[1]) * 92;
+    const dist = Math.max(2, Math.sqrt(dLat * dLat + dLng * dLng));
+    const fare = Math.round((3000 + dist * 500) / 500) * 500;
+    document.getElementById('fareAmount').textContent = fare.toLocaleString() + ' د.ع';
+    document.getElementById('etaText').textContent = Math.max(4, Math.round(dist * 1.8)) + ' دقيقة';
+  }
+
+  function bookRide() {
+    const dest = document.getElementById('dropoffInput').value.trim();
+    if (!dest) {
+      showToast('يرجى اختيار الوجهة أولاً');
+      return;
+    }
+    document.getElementById('requestBtn').style.display = 'none';
+    document.getElementById('activeTripCard').style.display = 'block';
+    showToast('تم إرسال طلبك لأقرب كابتن!');
+  }
+
+  function cancelRide() {
+    document.getElementById('requestBtn').style.display = 'block';
+    document.getElementById('activeTripCard').style.display = 'none';
+    showToast('تم إلغاء الرحلة');
+  }
+
+  function switchMode(mode) {
+    currentMode = mode;
+    document.getElementById('customerView').classList.toggle('active', mode === 'customer');
+    document.getElementById('driverView').classList.toggle('active', mode === 'driver');
+    document.getElementById('navCustomer').classList.toggle('active', mode === 'customer');
+    document.getElementById('navDriver').classList.toggle('active', mode === 'driver');
+    document.getElementById('roleLabel').textContent = mode === 'customer' ? 'وضع الزبون (تبديل)' : 'وضع السائق (تبديل)';
+    if (mode === 'customer' && map) {
+      setTimeout(() => map.invalidateSize(), 200);
+    }
+  }
+
+  function toggleRole() {
+    switchMode(currentMode === 'customer' ? 'driver' : 'customer');
+  }
+
+  function acceptCustomerRide() {
+    document.getElementById('incomingRideBox').innerHTML = `
+      <div style="color:#166534;font-weight:900;font-size:14px;">✓ تم قبول الرحلة بنجاح!</div>
+      <div style="font-size:12px;margin:6px 0;">توجه الآن إلى نقطة انطلاق الزبون في التاجي.</div>
+      <button class="primary-btn" style="padding:10px;font-size:13px;" onclick="completeDriverRide()">إنهاء الرحلة واستلام الأجرة (7,000 د.ع)</button>
+    `;
+    showToast('تم قبول طلب الزبون');
+  }
+
+  function completeDriverRide() {
+    document.getElementById('driverEarnings').textContent = '42,000 د.ع';
+    document.getElementById('driverTrips').textContent = '7';
+    document.getElementById('incomingRideBox').innerHTML = '<div style="text-align:center;color:#6B7280;font-weight:700;padding:10px;">لا توجد طلبات جديدة حالياً، بانتظار الطلبات...</div>';
+    showToast('تم إنهاء الرحلة وإضافة الأجرة إلى رصيدك');
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    lucide.createIcons();
+    initMap();
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  });
+</script>
+</body>
+</html>
