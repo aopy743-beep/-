@@ -1,0 +1,30 @@
+/* تنسيقات الواجهة المحدثة والخيارات الجديدة */
+.home-wrapper { padding: 18px 16px; }
+.group-title { font-size: 13px; font-weight: 800; color: #6B7280; margin-bottom: 12px; }
+.main-services-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+.option-card-lg { background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 16px; padding: 24px 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; cursor: pointer; transition: 0.15s; }
+.option-card-lg:active { transform: scale(0.97); border-color: #FF6B00; background: #FFF3EB; }
+.option-icon-lg { width: 54px; height: 54px; border-radius: 14px; background: #fff; border: 1px solid #E5E7EB; color: #111827; display: flex; align-items: center; justify-content: center; }
+.option-card-lg span { font-size: 16px; font-weight: 900; color: #111827; }
+
+.sub-services-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.option-card-sm { background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 14px; padding: 16px 8px; display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: pointer; text-align: center; }
+.option-card-sm:active { transform: scale(0.96); border-color: #FF6B00; }
+.option-icon-sm { width: 42px; height: 42px; border-radius: 12px; background: #fff; border: 1px solid #E5E7EB; color: #111827; display: flex; align-items: center; justify-content: center; }
+.option-card-sm span { font-size: 13px; font-weight: 800; color: #111827; }
+
+.gps-mini-btn { background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; padding: 5px 8px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.secondary-btn { width: 100%; padding: 10px; border: 1px solid #E5E7EB; border-radius: 12px; background: #fff; color: #6B7280; font-size: 13px; font-weight: 800; cursor: pointer; margin-top: 8px; }
+
+/* الفئات الثلاث: توفير / بلس / سوبر */
+.tiers-container { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.tier-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; border: 1.5px solid #E5E7EB; border-radius: 12px; background: #F9FAFB; cursor: pointer; }
+.tier-item.active { border-color: #FF6B00; background: #FFF3EB; }
+.tier-left { display: flex; align-items: center; gap: 10px; }
+.tier-badge-icon { width: 38px; height: 38px; border-radius: 10px; background: #fff; border: 1px solid #E5E7EB; display: flex; align-items: center; justify-content: center; color: #111827; }
+.tier-item.active .tier-badge-icon { color: #FF6B00; border-color: #FFD8BF; }
+
+/* استمارة تسجيل الكابتن */
+.form-field { margin-bottom: 10px; }
+.form-field label { display: block; font-size: 12px; font-weight: 700; color: #6B7280; margin-bottom: 4px; }
+.form-field input { width: 100%; padding: 10px 12px; border: 1px solid #E5E7EB; border-radius: 10px; background: #fff; font-size: 14px; font-weight: 700; outline: none; }
