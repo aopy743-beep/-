@@ -22,72 +22,34 @@
       --text-main: #111827;
       --text-muted: #6B7280;
     }
-    * { box-sizing: border-box; font-family: 'Tajawal', sans-serif; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-    body { background: var(--bg-page); color: var(--text-main); }
-    .app-shell { max-width: 480px; margin: 0 auto; background: #fff; min-height: 100vh; position: relative; box-shadow: 0 0 20px rgba(0,0,0,0.06); display: flex; flex-direction: column; }
-    
-    /* الشريط العلوي الأصلي */
+    * { box-sizing: border-box; font-family: 'Tajawal', sans-serif; margin: 0; padding: 0; }
+    body { background: var(--bg-page); color: var(--text-main); padding-bottom: 24px; }
+    .app-shell { max-width: 480px; margin: 0 auto; background: #fff; min-height: 100vh; position: relative; box-shadow: 0 0 20px rgba(0,0,0,0.06); }
     .top-header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; background: #fff; border-bottom: 1px solid #E5E7EB; position: sticky; top: 0; z-index: 1000; }
-    .brand-box { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+    .brand-box { display: flex; align-items: center; gap: 10px; }
     .brand-logo { width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, #FF6B00, #FF8E3C); color: #fff; font-weight: 900; font-size: 16px; display: flex; align-items: center; justify-content: center; }
     .brand-title h1 { font-size: 16px; font-weight: 900; }
     .status-pill { background: var(--orange-light); color: var(--orange-primary); padding: 6px 12px; border-radius: 99px; font-size: 12px; font-weight: 800; display: flex; align-items: center; gap: 6px; cursor: pointer; border: 1px solid #FFD8BF; }
     .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--orange-primary); }
-
-    .view-section { display: none; flex: 1; flex-direction: column; }
-    .view-section.active { display: flex; }
-
-    /* الشاشة الرئيسية (الخيارات النظيفة بدون إعلانات) */
-    .home-wrapper { padding: 18px 16px; }
-    .group-title { font-size: 13px; font-weight: 800; color: var(--text-muted); margin-bottom: 12px; }
-    .main-services-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
-    .option-card-lg { background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 16px; padding: 24px 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; cursor: pointer; transition: 0.15s; }
-    .option-card-lg:active { transform: scale(0.97); border-color: var(--orange-primary); background: var(--orange-light); }
-    .option-icon-lg { width: 54px; height: 54px; border-radius: 14px; background: #fff; border: 1px solid #E5E7EB; color: var(--text-main); display: flex; align-items: center; justify-content: center; }
-    .option-card-lg span { font-size: 16px; font-weight: 900; color: var(--text-main); }
-
-    .sub-services-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-    .option-card-sm { background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 14px; padding: 16px 8px; display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: pointer; text-align: center; }
-    .option-card-sm:active { transform: scale(0.96); border-color: var(--orange-primary); }
-    .option-icon-sm { width: 42px; height: 42px; border-radius: 12px; background: #fff; border: 1px solid #E5E7EB; color: var(--text-main); display: flex; align-items: center; justify-content: center; }
-    .option-card-sm span { font-size: 13px; font-weight: 800; color: var(--text-main); }
-
-    /* الخريطة وشريط GPS */
     .gps-banner { margin: 12px 16px; padding: 10px 12px; background: #FFF7ED; border: 1px solid #FED7AA; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
     .gps-banner button { background: var(--blue-accent); color: #fff; border: none; padding: 7px 12px; border-radius: 8px; font-weight: 800; font-size: 12px; cursor: pointer; white-space: nowrap; }
     .map-wrapper { margin: 0 16px 12px; border-radius: 16px; overflow: hidden; border: 1px solid #E5E7EB; position: relative; }
     #baghdad-map { width: 100%; height: 270px; z-index: 1; }
     .map-recenter-btn { position: absolute; bottom: 42px; left: 12px; z-index: 500; background: #fff; border: none; width: 38px; height: 38px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); display: flex; align-items: center; justify-content: center; cursor: pointer; }
-    .map-back-btn { position: absolute; top: 12px; right: 12px; z-index: 500; background: #fff; border: none; width: 38px; height: 38px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); display: flex; align-items: center; justify-content: center; cursor: pointer; }
     .map-hint { background: #F9FAFB; padding: 8px 12px; font-size: 11px; font-weight: 700; display: flex; justify-content: space-between; border-top: 1px solid #E5E7EB; }
-
-    /* لوحة الحجز والخطوات */
-    .booking-panel { padding: 0 16px 20px; }
+    .booking-panel { padding: 0 16px 16px; }
     .input-card { background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
     .input-label { font-size: 11px; color: var(--text-muted); font-weight: 700; margin-bottom: 4px; display: block; }
     .input-row { display: flex; align-items: center; gap: 8px; }
     .input-row input { width: 100%; border: none; background: transparent; font-size: 14px; font-weight: 800; color: var(--text-main); outline: none; }
-    .gps-mini-btn { background: #EFF6FF; color: var(--blue-accent); border: 1px solid #BFDBFE; padding: 5px 8px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer; white-space: nowrap; }
-
-    /* قائمة الخيارات الثلاث (توفير / بلس / سوبر) */
-    .tiers-container { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
-    .tier-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; border: 1.5px solid #E5E7EB; border-radius: 12px; background: #F9FAFB; cursor: pointer; }
-    .tier-item.active { border-color: var(--orange-primary); background: var(--orange-light); }
-    .tier-left { display: flex; align-items: center; gap: 10px; }
-    .tier-badge-icon { width: 38px; height: 38px; border-radius: 10px; background: #fff; border: 1px solid #E5E7EB; display: flex; align-items: center; justify-content: center; color: var(--text-main); }
-    .tier-item.active .tier-badge-icon { color: var(--orange-primary); border-color: #FFD8BF; }
-
+    .fare-box { background: var(--blue-light); border: 1px solid #BFDBFE; border-radius: 12px; padding: 12px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
     .primary-btn { width: 100%; padding: 14px; border: none; border-radius: 14px; background: var(--orange-primary); color: #fff; font-size: 15px; font-weight: 900; cursor: pointer; }
     .primary-btn.blue { background: var(--blue-accent); }
-    .secondary-btn { width: 100%; padding: 10px; border: 1px solid #E5E7EB; border-radius: 12px; background: #fff; color: var(--text-muted); font-size: 13px; font-weight: 800; cursor: pointer; margin-top: 8px; }
-
-    /* بطاقة الكابتن والتسجيل */
+    .view-section { display: none; }
+    .view-section.active { display: block; }
     .driver-card { margin: 16px; padding: 16px; border-radius: 16px; border: 1px solid #E5E7EB; background: #F9FAFB; }
-    .form-field { margin-bottom: 10px; }
-    .form-field label { display: block; font-size: 12px; font-weight: 700; color: var(--text-muted); margin-bottom: 4px; }
-    .form-field input { width: 100%; padding: 10px 12px; border: 1px solid #E5E7EB; border-radius: 10px; background: #fff; font-size: 14px; font-weight: 700; outline: none; }
     .ride-req { background: #fff; border: 1px solid #E5E7EB; border-radius: 12px; padding: 12px; margin-top: 12px; }
-    .toast { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); background: #111827; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 13px; font-weight: 700; z-index: 2000; display: none; white-space: nowrap; }
+    .toast { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); background: #111827; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 13px; font-weight: 700; z-index: 2000; display: none; }
   </style>
 </head>
 <body>
@@ -95,9 +57,8 @@
 <div id="toast" class="toast"></div>
 
 <div class="app-shell">
-  <!-- الشريط العلوي الأصلي -->
   <header class="top-header">
-    <div class="brand-box" onclick="goHome()">
+    <div class="brand-box">
       <div class="brand-logo">سريع</div>
       <div class="brand-title">
         <h1>تطبيق تكسي سريع</h1>
@@ -105,176 +66,80 @@
     </div>
     <div class="status-pill" onclick="toggleRole()">
       <span class="pulse-dot"></span>
-      <span id="roleLabel">وضع الزبون</span>
+      <span id="roleLabel">وضع الزبون (تبديل)</span>
     </div>
   </header>
 
-  <!-- 1. الشاشة الرئيسية بالخيارات فقط -->
-  <div id="homeView" class="view-section active">
-    <div class="home-wrapper">
-      <div class="group-title">الخدمات</div>
-      <div class="main-services-grid">
-        <div class="option-card-lg" onclick="openTaxiBooking()">
-          <div class="option-icon-lg"><i data-lucide="car" size="28"></i></div>
-          <span>تكسي</span>
-        </div>
-        <div class="option-card-lg" onclick="showToast('خدمة الطعام ستتوفر قريباً')">
-          <div class="option-icon-lg"><i data-lucide="utensils" size="28"></i></div>
-          <span>طعام</span>
-        </div>
-      </div>
-
-      <div class="group-title">المزيد</div>
-      <div class="sub-services-grid">
-        <div class="option-card-sm" onclick="openCaptainFlow()">
-          <div class="option-icon-sm"><i data-lucide="compass" size="22"></i></div>
-          <span>سجل كابتن</span>
-        </div>
-        <div class="option-card-sm" onclick="showToast('لا توجد بطاقات مضافة حالياً')">
-          <div class="option-icon-sm"><i data-lucide="credit-card" size="22"></i></div>
-          <span>بطاقات</span>
-        </div>
-        <div class="option-card-sm" onclick="showToast('خدمة ادفع بعدين قيد التفعيل')">
-          <div class="option-icon-sm"><i data-lucide="wallet" size="22"></i></div>
-          <span>ادفع بعدين</span>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 2. شاشة الزبون (الخريطة وتأكيد الانطلاق والوصول والفئات الثلاث) -->
-  <div id="customerView" class="view-section">
+  <!-- شاشة الزبون -->
+  <div id="customerView" class="view-section active">
     <div class="gps-banner">
-      <span id="gpsText">تحديد الموقع الفعلي عبر GPS</span>
-      <button onclick="locateUser('current')">تشغيل GPS</button>
+      <span id="gpsText">اضغط لتحديد موقعك الحالي عبر GPS</span>
+      <button onclick="locateUser()">تحديد موقعي</button>
     </div>
 
     <div class="map-wrapper">
-      <button class="map-back-btn" onclick="goHome()" title="رجوع"><i data-lucide="arrow-right" size="18"></i></button>
       <div id="baghdad-map"></div>
-      <button class="map-recenter-btn" onclick="locateUser('current')">
+      <button class="map-recenter-btn" onclick="locateUser()">
         <i data-lucide="crosshair" size="18"></i>
       </button>
       <div class="map-hint">
-        <span id="mapInstruction">اضغط على الخريطة لتحديد نقطة الانطلاق</span>
+        <span>اضغط على الخريطة لتحديد الوجهة</span>
         <span id="gpsStatus" style="color:#DC2626;">GPS جاهز</span>
       </div>
     </div>
 
     <div class="booking-panel">
-      <!-- الخطوة 1: تأكيد نقطة الانطلاق -->
-      <div id="pickupStepBox">
-        <div class="input-card">
-          <span class="input-label">نقطة الانطلاق (موقعك الفعلي أو اختر من الخريطة)</span>
-          <div class="input-row">
-            <span style="width:10px;height:10px;border-radius:50%;background:#FF6B00;flex-shrink:0;"></span>
-            <input type="text" id="pickupInput" placeholder="جاري تحديد نقطة الانطلاق..." />
-          </div>
+      <div class="input-card">
+        <span class="input-label">نقطة الانطلاق</span>
+        <div class="input-row">
+          <span style="width:10px;height:10px;border-radius:50%;background:#FF6B00;"></span>
+          <input type="text" id="pickupInput" value="بغداد - التاجي / موقعي الحالي" />
         </div>
-        <button class="primary-btn blue" onclick="confirmPickupPoint()">تأكيد نقطة الانطلاق</button>
       </div>
 
-      <!-- الخطوة 2: تحديد وتأكيد نقطة الوصول -->
-      <div id="dropoffStepBox" style="display:none;">
-        <div class="input-card">
-          <span class="input-label">نقطة الوصول (إلى أين؟)</span>
-          <div class="input-row">
-            <span style="width:10px;height:10px;border-radius:3px;background:#1D4ED8;flex-shrink:0;"></span>
-            <input type="text" id="dropoffInput" placeholder="اكتب الوجهة يدوياً أو اضغط على الخريطة..." />
-            <button class="gps-mini-btn" onclick="locateUser('dropoff')">موقعي GPS</button>
-          </div>
+      <div class="input-card">
+        <span class="input-label">إلى أين؟ (اختر وجهة أو اضغط على الخريطة)</span>
+        <div class="input-row">
+          <span style="width:10px;height:10px;border-radius:3px;background:#1D4ED8;"></span>
+          <input type="text" id="dropoffInput" placeholder="حدد وجهتك في بغداد..." oninput="calculateFare()" />
         </div>
-        <button class="primary-btn" onclick="confirmDropoffPoint()">تأكيد نقطة الوصول</button>
-        <button class="secondary-btn" onclick="resetToPickup()">تعديل نقطة الانطلاق</button>
       </div>
 
-      <!-- الخطوة 3: قائمة الخيارات الثلاث (توفير / بلس / سوبر) -->
-      <div id="tiersStepBox" style="display:none;">
-        <span class="input-label" style="margin-bottom:8px;">اختر فئة الرحلة:</span>
-        <div class="tiers-container">
-          <div class="tier-item active" id="tierCard-tawfeer" onclick="chooseTier('tawfeer', 'توفير')">
-            <div class="tier-left">
-              <div class="tier-badge-icon"><i data-lucide="car" size="20"></i></div>
-              <div>
-                <strong style="font-size:14px;display:block;">توفير</strong>
-                <span style="font-size:11px;color:var(--text-muted);font-weight:700;">رحلة اقتصادية سريعة</span>
-              </div>
-            </div>
-            <strong id="fare-tawfeer" style="font-size:15px;color:var(--blue-accent);">4,000 د.ع</strong>
-          </div>
-
-          <div class="tier-item" id="tierCard-plus" onclick="chooseTier('plus', 'بلس')">
-            <div class="tier-left">
-              <div class="tier-badge-icon"><i data-lucide="car-front" size="20"></i></div>
-              <div>
-                <strong style="font-size:14px;display:block;">بلس</strong>
-                <span style="font-size:11px;color:var(--text-muted);font-weight:700;">سيارات حديثة ومريحة</span>
-              </div>
-            </div>
-            <strong id="fare-plus" style="font-size:15px;color:var(--blue-accent);">5,500 د.ع</strong>
-          </div>
-
-          <div class="tier-item" id="tierCard-super" onclick="chooseTier('super', 'سوبر')">
-            <div class="tier-left">
-              <div class="tier-badge-icon"><i data-lucide="crown" size="20"></i></div>
-              <div>
-                <strong style="font-size:14px;display:block;">سوبر</strong>
-                <span style="font-size:11px;color:var(--text-muted);font-weight:700;">فئة VIP الفاخرة</span>
-              </div>
-            </div>
-            <strong id="fare-super" style="font-size:15px;color:var(--blue-accent);">7,500 د.ع</strong>
-          </div>
+      <div class="fare-box">
+        <div>
+          <span style="font-size:11px;color:#1D4ED8;font-weight:700;display:block;">الأجرة التقديرية</span>
+          <strong id="fareAmount" style="font-size:18px;color:#1E3A8A;">5,000 د.ع</strong>
         </div>
-
-        <button class="primary-btn" onclick="requestRide()">اطلب تكسي الآن</button>
-        <button class="secondary-btn" onclick="resetToDropoff()">تعديل نقطة الوصول</button>
+        <div style="text-align:left;">
+          <span style="font-size:11px;color:#6B7280;font-weight:700;display:block;">الوصول المتوقع</span>
+          <strong id="etaText" style="font-size:14px;">5 دقائق</strong>
+        </div>
       </div>
+
+      <button class="primary-btn" onclick="requestRide()">اطلب تكسي الآن</button>
     </div>
   </div>
 
-  <!-- 3. شاشة تسجيل الكابتن -->
-  <div id="captainRegisterView" class="view-section">
-    <div class="driver-card">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
-        <button onclick="goHome()" style="border:1px solid #E5E7EB;background:#fff;width:34px;height:34px;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;">
-          <i data-lucide="arrow-right" size="18"></i>
-        </button>
-        <h3 style="font-size:16px;font-weight:900;">التسجيل كـ كابتن</h3>
-      </div>
-      <div class="form-field">
-        <label>اسم الكابتن</label>
-        <input type="text" id="regCapName" placeholder="أدخل اسمك الكامل" />
-      </div>
-      <div class="form-field">
-        <label>رقم الهاتف</label>
-        <input type="tel" id="regCapPhone" placeholder="07700000000" />
-      </div>
-      <div class="form-field">
-        <label>نوع السيارة</label>
-        <input type="text" id="regCapCar" placeholder="مثال: النترا 2021" />
-      </div>
-      <div class="form-field">
-        <label>رقم اللوحة</label>
-        <input type="text" id="regCapPlate" placeholder="مثال: 45210 بغداد" />
-      </div>
-      <button class="primary-btn" onclick="registerCaptain()">تسجيل والانتقال لوضع الكابتن</button>
-    </div>
-  </div>
-
-  <!-- 4. شاشة السائق الحقيقية (لوحة الكابتن) -->
+  <!-- شاشة السائق -->
   <div id="driverView" class="view-section">
     <div class="driver-card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
         <div>
-          <h3 style="font-size:16px;font-weight:900;" id="captainTitle">لوحة الكابتن</h3>
+          <h3 style="font-size:16px;font-weight:900;">لوحة الكابتن</h3>
           <span style="font-size:12px;color:#6B7280;">الحالة: <strong id="driverStatusText" style="color:#16A34A;">متصل وجاهز</strong></span>
         </div>
         <button class="primary-btn blue" style="width:auto;padding:8px 14px;font-size:12px;" onclick="toggleDriverOnline()">تغيير الحالة</button>
       </div>
 
       <div id="incomingRequests">
-        <div style="background:#fff;border:1px solid #E5E7EB;border-radius:12px;padding:16px;text-align:center;font-size:13px;color:var(--text-muted);font-weight:700;">
-          لا توجد طلبات حالياً. عند حجز رحلة من شاشة الزبون ستظهر هنا فوراً.
+        <div class="ride-req">
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+            <span style="font-size:12px;font-weight:800;color:#FF6B00;">طلب رحلة جديد</span>
+            <strong style="font-size:14px;color:#1D4ED8;">5,000 د.ع</strong>
+          </div>
+          <p style="font-size:13px;font-weight:700;margin-bottom:4px;">من: التاجي - الشارع العام</p>
+          <p style="font-size:13px;font-weight:700;margin-bottom:10px;">إلى: باب المعظم</p>
+          <button class="primary-btn" style="padding:10px;font-size:13px;" onclick="acceptRide()">قبول الرحلة</button>
         </div>
       </div>
     </div>
@@ -284,15 +149,27 @@
 <script>
   lucide.createIcons();
 
-  let isCaptainMode = false;
-  let captainProfile = JSON.parse(localStorage.getItem('saree_captain_profile') || 'null');
-  let bookingStep = 'pickup'; // 'pickup' | 'dropoff' | 'tiers'
-  let pickupCoords =;
+  let currentRole = 'customer';
+  let pickupCoords = [33.4285, 44.2775];
   let dropoffCoords = null;
   let map, pickupMarker, dropoffMarker;
-  let tierPrices = { tawfeer: '4,000 د.ع', plus: '5,500 د.ع', super: '7,500 د.ع' };
-  let selectedTier = { key: 'tawfeer', name: 'توفير', price: '4,000 د.ع' };
-  let latestRideOrder = null;
+
+  window.onload = function() {
+    map = L.map('baghdad-map', { zoomControl: false }).setView(pickupCoords, 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap'
+    }).addTo(map);
+
+    pickupMarker = L.marker(pickupCoords).addTo(map).bindPopup('نقطة الانطلاق');
+
+    map.on('click', function(e) {
+      dropoffCoords = [e.latlng.lat, e.latlng.lng];
+      if (dropoffMarker) map.removeLayer(dropoffMarker);
+      dropoffMarker = L.marker(dropoffCoords).addTo(map).bindPopup('الوجهة المحددة').openPopup();
+      document.getElementById('dropoffInput').value = `موقع محدد (${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)})`;
+      calculateFare();
+    });
+  };
 
   function showToast(msg) {
     const t = document.getElementById('toast');
@@ -301,96 +178,22 @@
     setTimeout(() => { t.style.display = 'none'; }, 3000);
   }
 
-  function showView(viewId) {
-    document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
-    document.getElementById(viewId).classList.add('active');
-  }
-
-  function goHome() {
-    isCaptainMode = false;
-    document.getElementById('roleLabel').textContent = 'وضع الزبون';
-    showView('homeView');
-  }
-
-  // زر التبديل العلوي بين الزبون والكابتن
   function toggleRole() {
-    if (!isCaptainMode) {
-      if (!captainProfile) {
-        showToast('يرجى التسجيل كـ كابتن أولاً للانتقال لوضع الكابتن');
-        showView('captainRegisterView');
-      } else {
-        activateCaptainMode();
-      }
+    if (currentRole === 'customer') {
+      currentRole = 'driver';
+      document.getElementById('roleLabel').textContent = 'وضع السائق (تبديل)';
+      document.getElementById('customerView').classList.remove('active');
+      document.getElementById('driverView').classList.add('active');
     } else {
-      goHome();
-      showToast('تم التبديل إلى وضع الزبون');
-    }
-  }
-
-  function openCaptainFlow() {
-    if (captainProfile) {
-      activateCaptainMode();
-    } else {
-      showView('captainRegisterView');
-    }
-  }
-
-  function registerCaptain() {
-    const name = document.getElementById('regCapName').value.trim();
-    const phone = document.getElementById('regCapPhone').value.trim();
-    const car = document.getElementById('regCapCar').value.trim();
-    const plate = document.getElementById('regCapPlate').value.trim();
-
-    if (!name || !phone || !car) {
-      showToast('يرجى إدخال الاسم ورقم الهاتف ونوع السيارة');
-      return;
-    }
-
-    captainProfile = { name, phone, car, plate };
-    localStorage.setItem('saree_captain_profile', JSON.stringify(captainProfile));
-    showToast('تم تسجيلك كابتن بنجاح!');
-    activateCaptainMode();
-  }
-
-  function activateCaptainMode() {
-    isCaptainMode = true;
-    document.getElementById('roleLabel').textContent = 'وضع الكابتن';
-    document.getElementById('captainTitle').textContent = `الكابتن: ${captainProfile.name} (${captainProfile.car})`;
-    renderCaptainRequests();
-    showView('driverView');
-  }
-
-  // فتح شاشة طلب التكسي وتشغيل GPS تلقائياً
-  function openTaxiBooking() {
-    showView('customerView');
-    bookingStep = 'pickup';
-    updateBookingStepUI();
-
-    if (!map) {
-      map = L.map('baghdad-map', { zoomControl: false }).setView(pickupCoords, 14);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© OpenStreetMap'
-      }).addTo(map);
-
-      pickupMarker = L.marker(pickupCoords).addTo(map).bindPopup('نقطة الانطلاق');
-
-      map.on('click', function(e) {
-        if (bookingStep === 'pickup') {
-          pickupCoords = [e.latlng.lat, e.latlng.lng];
-          pickupMarker.setLatLng(pickupCoords);
-          document.getElementById('pickupInput').value = `موقع محدد (${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)})`;
-        } else if (bookingStep === 'dropoff') {
-          setDropoffCoords(e.latlng.lat, e.latlng.lng, `وجهة محددة (${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)})`);
-        }
-      });
-    } else {
+      currentRole = 'customer';
+      document.getElementById('roleLabel').textContent = 'وضع الزبون (تبديل)';
+      document.getElementById('driverView').classList.remove('active');
+      document.getElementById('customerView').classList.add('active');
       setTimeout(() => map.invalidateSize(), 200);
     }
-
-    locateUser('current');
   }
 
-  function locateUser(target) {
+  function locateUser() {
     if (!navigator.geolocation) {
       showToast('المتصفح لا يدعم تحديد الموقع');
       return;
@@ -398,131 +201,53 @@
     document.getElementById('gpsStatus').textContent = 'جاري التحديد...';
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
+        pickupCoords = [pos.coords.latitude, pos.coords.longitude];
+        map.setView(pickupCoords, 15);
+        pickupMarker.setLatLng(pickupCoords);
+        document.getElementById('pickupInput').value = 'موقعي الحالي (GPS)';
         document.getElementById('gpsStatus').textContent = 'GPS متصل';
         document.getElementById('gpsStatus').style.color = '#16A34A';
-
-        if (target === 'dropoff' || bookingStep === 'dropoff') {
-          setDropoffCoords(lat, lng, `موقعي الحالي GPS (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
-          map.setView([lat, lng], 15);
-        } else {
-          pickupCoords = [lat, lng];
-          map.setView(pickupCoords, 15);
-          pickupMarker.setLatLng(pickupCoords);
-          document.getElementById('pickupInput').value = `موقعي الحالي GPS (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
-        }
+        showToast('تم تحديد موقعك بنجاح');
+        calculateFare();
       },
       () => {
-        document.getElementById('gpsStatus').textContent = 'يرجى تفعيل GPS';
-        document.getElementById('gpsStatus').style.color = '#DC2626';
-        showToast('يرجى تشغيل خدمة الموقع (GPS) أو التحديد من الخريطة');
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
+        document.getElementById('gpsStatus').textContent = 'تعذر التحديد';
+        showToast('يرجى تفعيل خدمة الموقع (GPS) في الهاتف');
+      }
     );
   }
 
-  function setDropoffCoords(lat, lng, label) {
-    dropoffCoords = [lat, lng];
-    if (dropoffMarker) map.removeLayer(dropoffMarker);
-    dropoffMarker = L.marker(dropoffCoords).addTo(map).bindPopup('نقطة الوصول').openPopup();
-    document.getElementById('dropoffInput').value = label;
-  }
-
-  function confirmPickupPoint() {
-    const val = document.getElementById('pickupInput').value.trim();
-    if (!val) {
-      showToast('يرجى تحديد نقطة الانطلاق أولاً');
-      return;
+  function calculateFare() {
+    if (dropoffCoords) {
+      const dist = map.distance(pickupCoords, dropoffCoords) / 1000;
+      const fare = Math.max(3000, Math.round((2000 + dist * 600) / 500) * 500);
+      document.getElementById('fareAmount').textContent = fare.toLocaleString() + ' د.ع';
+      document.getElementById('etaText').textContent = Math.max(3, Math.round(dist * 2)) + ' دقائق';
+    } else {
+      document.getElementById('fareAmount').textContent = '5,000 د.ع';
     }
-    bookingStep = 'dropoff';
-    updateBookingStepUI();
-    showToast('تم تأكيد الانطلاق، حدد الآن نقطة الوصول');
-  }
-
-  function resetToPickup() {
-    bookingStep = 'pickup';
-    updateBookingStepUI();
-  }
-
-  function confirmDropoffPoint() {
-    const val = document.getElementById('dropoffInput').value.trim();
-    if (!val) {
-      showToast('يرجى تحديد نقطة الوصول أولاً');
-      return;
-    }
-    calculateAllFares();
-    bookingStep = 'tiers';
-    updateBookingStepUI();
-  }
-
-  function resetToDropoff() {
-    bookingStep = 'dropoff';
-    updateBookingStepUI();
-  }
-
-  function updateBookingStepUI() {
-    document.getElementById('pickupStepBox').style.display = bookingStep === 'pickup' ? 'block' : 'none';
-    document.getElementById('dropoffStepBox').style.display = bookingStep === 'dropoff' ? 'block' : 'none';
-    document.getElementById('tiersStepBox').style.display = bookingStep === 'tiers' ? 'block' : 'none';
-
-    const hint = document.getElementById('mapInstruction');
-    if (bookingStep === 'pickup') hint.textContent = 'اضغط على الخريطة لتحديد نقطة الانطلاق';
-    else if (bookingStep === 'dropoff') hint.textContent = 'اضغط على الخريطة لتحديد نقطة الوصول';
-    else hint.textContent = 'اختر فئة التكسي المناسبة لك';
-  }
-
-  function calculateAllFares() {
-    let dist = 4;
-    if (dropoffCoords && map) {
-      dist = Math.max(1.5, map.distance(pickupCoords, dropoffCoords) / 1000);
-    }
-    const pTawfeer = Math.round((2000 + dist * 450) / 250) * 250;
-    const pPlus = Math.round((3000 + dist * 600) / 250) * 250;
-    const pSuper = Math.round((4500 + dist * 850) / 250) * 250;
-
-    tierPrices = {
-      tawfeer: pTawfeer.toLocaleString() + ' د.ع',
-      plus: pPlus.toLocaleString() + ' د.ع',
-      super: pSuper.toLocaleString() + ' د.ع'
-    };
-
-    document.getElementById('fare-tawfeer').textContent = tierPrices.tawfeer;
-    document.getElementById('fare-plus').textContent = tierPrices.plus;
-    document.getElementById('fare-super').textContent = tierPrices.super;
-    chooseTier('tawfeer', 'توفير');
-  }
-
-  function chooseTier(key, name) {
-    document.querySelectorAll('.tier-item').forEach(el => el.classList.remove('active'));
-    document.getElementById('tierCard-' + key).classList.add('active');
-    selectedTier = { key, name, price: tierPrices[key] };
   }
 
   function requestRide() {
-    latestRideOrder = {
-      pickup: document.getElementById('pickupInput').value,
-      dropoff: document.getElementById('dropoffInput').value,
-      tier: selectedTier.name,
-      price: selectedTier.price
-    };
-    showToast(`تم إرسال طلب تكسي (${selectedTier.name}) للكابتن!`);
-    goHome();
-  }
-
-  function renderCaptainRequests() {
-    if (!latestRideOrder) return;
+    const dest = document.getElementById('dropoffInput').value.trim();
+    if (!dest) {
+      showToast('يرجى تحديد وجهتك أولاً');
+      return;
+    }
+    const fare = document.getElementById('fareAmount').textContent;
+    const pickup = document.getElementById('pickupInput').value;
     document.getElementById('incomingRequests').innerHTML = `
       <div class="ride-req">
         <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
-          <span style="font-size:12px;font-weight:800;color:#FF6B00;">طلب رحلة (${latestRideOrder.tier})</span>
-          <strong style="font-size:14px;color:#1D4ED8;">${latestRideOrder.price}</strong>
+          <span style="font-size:12px;font-weight:800;color:#FF6B00;">طلب رحلة جديد الآن</span>
+          <strong style="font-size:14px;color:#1D4ED8;">${fare}</strong>
         </div>
-        <p style="font-size:13px;font-weight:700;margin-bottom:4px;">من: ${latestRideOrder.pickup}</p>
-        <p style="font-size:13px;font-weight:700;margin-bottom:10px;">إلى: ${latestRideOrder.dropoff}</p>
+        <p style="font-size:13px;font-weight:700;margin-bottom:4px;">من: ${pickup}</p>
+        <p style="font-size:13px;font-weight:700;margin-bottom:10px;">إلى: ${dest}</p>
         <button class="primary-btn" style="padding:10px;font-size:13px;" onclick="acceptRide()">قبول الرحلة</button>
       </div>
     `;
+    showToast('تم إرسال طلبك لأقرب كابتن بنجاح!');
   }
 
   let isOnline = true;
@@ -535,7 +260,6 @@
 
   function acceptRide() {
     showToast('تم قبول الرحلة! جاري التوجه إلى الزبون');
-    latestRideOrder = null;
   }
 </script>
 
