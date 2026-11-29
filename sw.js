@@ -1,8 +1,11 @@
-const CACHE_NAME = 'saree-taxi-v5';
+const CACHE_NAME = 'saree-taxi-v6';
 const urlsToCache = [
   './',
   './index.html',
-  './manifest.json'
+  './manifest.json',
+  './taxi-fast-icon-192.png',
+  './taxi-fast-icon-512.png'
+];
 ];
 
 self.addEventListener('install', event => {
