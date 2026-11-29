@@ -1,48 +1,117 @@
-// ملف دمج الميزات الجديدة مع التطبيق الأصلي تلقائياً
 document.addEventListener("DOMContentLoaded", function () {
+  // 1. حقن التنسيقات الجذابة والمربعات وشريط التنقل السفلي مباشرة
+  const styleTag = document.createElement("style");
+  styleTag.textContent = `
+    body { padding-bottom: 85px !important; background: #F4F5F7 !important; }
+    .app-shell { background: #F4F5F7 !important; padding-bottom: 75px; }
+
+    /* حاوية الخدمات الرئيسية (تكسي / طعام) */
+    .home-wrapper { padding: 16px; }
+    .main-box-container { background: #FFFFFF; border-radius: 22px; padding: 14px; box-shadow: 0 4px 15px rgba(0,0,0,0.04); margin-bottom: 14px; }
+    .main-services-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .option-card-lg { background: #F8FAFC; border: 1.5px solid #EDF2F7; border-radius: 18px; padding: 18px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; cursor: pointer; transition: 0.2s; }
+    .option-card-lg:active { transform: scale(0.96); border-color: #FF6B00; background: #FFF3EB; }
+    .option-card-lg span { font-size: 16px; font-weight: 900; color: #1E293B; }
+
+    /* المربعات السفلية الثلاثة (بطاقات / سجل كابتن / ادفع بعدين) */
+    .sub-services-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .option-card-sm { background: #FFFFFF; border: 1.5px solid #EDF2F7; border-radius: 18px; padding: 16px 6px; display: flex; flex-direction: column; align-items: center; gap: 10px; cursor: pointer; text-align: center; box-shadow: 0 3px 10px rgba(0,0,0,0.03); transition: 0.2s; }
+    .option-card-sm:active { transform: scale(0.95); border-color: #FF6B00; }
+    .option-card-sm span { font-size: 13px; font-weight: 800; color: #1E293B; }
+
+    /* شريط التنقل السفلي الثابت (الرئيسية، الخصومات، الحساب) */
+    .app-bottom-bar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; background: #FFFFFF; border-top: 1px solid #E2E8F0; display: flex; justify-content: space-around; align-items: center; padding: 8px 0 10px; z-index: 1500; box-shadow: 0 -4px 16px rgba(0,0,0,0.05); }
+    .bottom-tab { background: none; border: none; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; color: #64748B; font-size: 12px; font-weight: 800; flex: 1; }
+    .tab-icon-pill { padding: 5px 18px; border-radius: 99px; display: flex; align-items: center; justify-content: center; transition: 0.2s; }
+    .bottom-tab.active { color: #0F172A; }
+    .bottom-tab.active .tab-icon-pill { background: #E2E8F0; color: #0F172A; }
+
+    /* أزرار وبطاقات الخطوات والفئات */
+    .gps-mini-btn { background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; padding: 5px 8px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+    .secondary-btn { width: 100%; padding: 11px; border: 1px solid #E2E8F0; border-radius: 12px; background: #fff; color: #64748B; font-size: 13px; font-weight: 800; cursor: pointer; margin-top: 8px; }
+    .tiers-container { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+    .tier-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; border: 1.5px solid #E2E8F0; border-radius: 14px; background: #fff; cursor: pointer; }
+    .tier-item.active { border-color: #FF6B00; background: #FFF3EB; }
+    .tier-left { display: flex; align-items: center; gap: 10px; }
+    .tier-badge-icon { width: 40px; height: 40px; border-radius: 12px; background: #F8FAFC; border: 1px solid #E2E8F0; display: flex; align-items: center; justify-content: center; color: #111827; }
+    .tier-item.active .tier-badge-icon { color: #FF6B00; border-color: #FFD8BF; background: #fff; }
+    .form-field { margin-bottom: 12px; }
+    .form-field label { display: block; font-size: 12px; font-weight: 800; color: #475569; margin-bottom: 4px; }
+    .form-field input { width: 100%; padding: 11px 12px; border: 1.5px solid #E2E8F0; border-radius: 12px; background: #fff; font-size: 14px; font-weight: 700; outline: none; }
+    .form-field input:focus { border-color: #FF6B00; }
+    .info-box-card { background: #fff; margin: 16px; padding: 20px; border-radius: 20px; border: 1px solid #E2E8F0; text-align: center; }
+  `;
+  document.head.appendChild(styleTag);
+
   const shell = document.querySelector(".app-shell");
   const header = document.querySelector(".top-header");
   const customerView = document.getElementById("customerView");
   const driverView = document.getElementById("driverView");
   if (!shell || !customerView) return;
 
-  // 1. حقن الشاشة الرئيسية بالخيارات النظيفة (تكسي، طعام، سجل كابتن، بطاقات، ادفع بعدين)
-  const homeHTML = `
+  // 2. بناء الواجهة الرئيسية بالمربعات والأيقونات الملونة الجذابة (بدون إعلانات)
+  const viewsHTML = `
     <div id="homeView" class="view-section active">
       <div class="home-wrapper">
-        <div class="group-title">الخدمات</div>
-        <div class="main-services-grid">
-          <div class="option-card-lg" onclick="openTaxiFlow()">
-            <div class="option-icon-lg"><i data-lucide="car" size="28"></i></div>
-            <span>تكسي</span>
-          </div>
-          <div class="option-card-lg" onclick="showToast('خدمة الطعام ستتوفر قريباً')">
-            <div class="option-icon-lg"><i data-lucide="utensils" size="28"></i></div>
-            <span>طعام</span>
+        <div class="main-box-container">
+          <div class="main-services-grid">
+            <div class="option-card-lg" onclick="openTaxiFlow()">
+              <div style="width:68px;height:68px;border-radius:20px;background:linear-gradient(135deg,#EFF6FF,#DBEAFE);display:flex;align-items:center;justify-content:center;font-size:36px;">🚖</div>
+              <span>تكسي</span>
+            </div>
+            <div class="option-card-lg" onclick="showToast('خدمة طلب الطعام ستتوفر قريباً')">
+              <div style="width:68px;height:68px;border-radius:20px;background:linear-gradient(135deg,#FFF7ED,#FFEDD5);display:flex;align-items:center;justify-content:center;font-size:36px;">🍔</div>
+              <span>طعام</span>
+            </div>
           </div>
         </div>
-        <div class="group-title">المزيد</div>
+
         <div class="sub-services-grid">
-          <div class="option-card-sm" onclick="openCaptainSection()">
-            <div class="option-icon-sm"><i data-lucide="compass" size="22"></i></div>
-            <span>سجل كابتن</span>
-          </div>
           <div class="option-card-sm" onclick="showToast('لا توجد بطاقات مضافة حالياً')">
-            <div class="option-icon-sm"><i data-lucide="credit-card" size="22"></i></div>
+            <div style="width:52px;height:52px;border-radius:16px;background:#EFF6FF;display:flex;align-items:center;justify-content:center;font-size:26px;">💳</div>
             <span>بطاقات</span>
           </div>
+          <div class="option-card-sm" onclick="openCaptainSection()">
+            <div style="width:52px;height:52px;border-radius:16px;background:#FFF3EB;display:flex;align-items:center;justify-content:center;font-size:26px;">🛞</div>
+            <span>سجل كابتن</span>
+          </div>
           <div class="option-card-sm" onclick="showToast('خدمة ادفع بعدين قيد التفعيل')">
-            <div class="option-icon-sm"><i data-lucide="wallet" size="22"></i></div>
+            <div style="width:52px;height:52px;border-radius:16px;background:#F0FDF4;display:flex;align-items:center;justify-content:center;font-size:26px;">🕒</div>
             <span>ادفع بعدين</span>
           </div>
         </div>
       </div>
     </div>
 
+    <!-- صفحة الخصومات -->
+    <div id="discountsView" class="view-section">
+      <div class="info-box-card">
+        <div style="font-size:42px;margin-bottom:10px;">🏷️</div>
+        <h3 style="font-size:17px;font-weight:900;margin-bottom:6px;">الخصومات والعروض</h3>
+        <p style="font-size:13px;color:#64748B;font-weight:700;">لا توجد قسائم خصم متاحة حالياً، تابعنا قريباً للحصول على رحلات مخفضة.</p>
+      </div>
+    </div>
+
+    <!-- صفحة الحساب -->
+    <div id="accountView" class="view-section">
+      <div class="info-box-card" style="text-align:right;">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid #E2E8F0;">
+          <div style="width:52px;height:52px;border-radius:50%;background:#FFF3EB;color:#FF6B00;display:flex;align-items:center;justify-content:center;font-size:24px;">👤</div>
+          <div>
+            <h3 style="font-size:16px;font-weight:900;" id="accUserName">مستخدم تكسي سريع</h3>
+            <span style="font-size:12px;color:#64748B;font-weight:700;" id="accUserStatus">حساب زبون نشط</span>
+          </div>
+        </div>
+        <button class="primary-btn" style="margin-bottom:10px;" onclick="openCaptainSection()">الانتقال / التسجيل كـ كابتن</button>
+        <button class="secondary-btn" onclick="goHomeView()">العودة للرئيسية</button>
+      </div>
+    </div>
+
+    <!-- صفحة تسجيل الكابتن -->
     <div id="captainRegisterView" class="view-section">
-      <div class="driver-card">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
-          <button onclick="goHomeView()" style="border:1px solid #E5E7EB;background:#fff;width:34px;height:34px;border-radius:8px;cursor:pointer;">→</button>
+      <div class="driver-card" style="background:#fff;border-radius:20px;">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+          <button onclick="goHomeView()" style="border:1px solid #E2E8F0;background:#F8FAFC;width:36px;height:36px;border-radius:10px;cursor:pointer;font-weight:900;">→</button>
           <h3 style="font-size:16px;font-weight:900;">التسجيل كـ كابتن</h3>
         </div>
         <div class="form-field"><label>اسم الكابتن</label><input type="text" id="regCapName" placeholder="أدخل اسمك الكامل" /></div>
@@ -53,10 +122,29 @@ document.addEventListener("DOMContentLoaded", function () {
       </div>
     </div>
   `;
-  header.insertAdjacentHTML("afterend", homeHTML);
+  header.insertAdjacentHTML("afterend", viewsHTML);
   customerView.classList.remove("active");
 
-  // 2. تحديث لوحة الحجز داخل customerView إلى الخطوات الثلاث (انطلاق -> وصول -> توفير/بلس/سوبر)
+  // 3. إضافة شريط التنقل السفلي (الرئيسية، الخصومات، الحساب)
+  const bottomNavHTML = `
+    <nav class="app-bottom-bar" id="appBottomBar">
+      <button class="bottom-tab active" id="tab-home" onclick="switchBottomTab('home')">
+        <div class="tab-icon-pill">🏠</div>
+        <span>الرئيسية</span>
+      </button>
+      <button class="bottom-tab" id="tab-discounts" onclick="switchBottomTab('discounts')">
+        <div class="tab-icon-pill">🏷️</div>
+        <span>الخصومات</span>
+      </button>
+      <button class="bottom-tab" id="tab-account" onclick="switchBottomTab('account')">
+        <div class="tab-icon-pill">👤</div>
+        <span>الحساب</span>
+      </button>
+    </nav>
+  `;
+  shell.insertAdjacentHTML("beforeend", bottomNavHTML);
+
+  // 4. تحديث لوحة الحجز داخل customerView (نقطة الانطلاق -> نقطة الوصول -> توفير/بلس/سوبر)
   const bookingPanel = customerView.querySelector(".booking-panel");
   if (bookingPanel) {
     bookingPanel.innerHTML = `
@@ -90,21 +178,21 @@ document.addEventListener("DOMContentLoaded", function () {
         <div class="tiers-container">
           <div class="tier-item active" id="tier-tawfeer" onclick="pickTier('tawfeer', 'توفير')">
             <div class="tier-left">
-              <div class="tier-badge-icon"><i data-lucide="car" size="20"></i></div>
+              <div class="tier-badge-icon" style="font-size:20px;">🚕</div>
               <div><strong style="font-size:14px;display:block;">توفير</strong><span style="font-size:11px;color:#6B7280;">اقتصادية سريعة</span></div>
             </div>
             <strong id="price-tawfeer" style="font-size:15px;color:#1D4ED8;">4,000 د.ع</strong>
           </div>
           <div class="tier-item" id="tier-plus" onclick="pickTier('plus', 'بلس')">
             <div class="tier-left">
-              <div class="tier-badge-icon"><i data-lucide="car-front" size="20"></i></div>
+              <div class="tier-badge-icon" style="font-size:20px;">🚙</div>
               <div><strong style="font-size:14px;display:block;">بلس</strong><span style="font-size:11px;color:#6B7280;">سيارات حديثة</span></div>
             </div>
             <strong id="price-plus" style="font-size:15px;color:#1D4ED8;">5,500 د.ع</strong>
           </div>
           <div class="tier-item" id="tier-super" onclick="pickTier('super', 'سوبر')">
             <div class="tier-left">
-              <div class="tier-badge-icon"><i data-lucide="crown" size="20"></i></div>
+              <div class="tier-badge-icon" style="font-size:20px;">👑</div>
               <div><strong style="font-size:14px;display:block;">سوبر</strong><span style="font-size:11px;color:#6B7280;">فئة VIP الفاخرة</span></div>
             </div>
             <strong id="price-super" style="font-size:15px;color:#1D4ED8;">7,500 د.ع</strong>
@@ -116,9 +204,7 @@ document.addEventListener("DOMContentLoaded", function () {
     `;
   }
 
-  if (window.lucide) lucide.createIcons();
-
-  // ربط زر التبديل العلوي بنظام تسجيل الكابتن
+  // 5. ربط زر التبديل العلوي بنظام تسجيل الكابتن
   const pill = document.querySelector(".status-pill");
   if (pill) {
     pill.onclick = function () {
@@ -144,9 +230,28 @@ function switchActiveView(id) {
   document.getElementById(id).classList.add("active");
 }
 
+function switchBottomTab(tab) {
+  document.querySelectorAll(".bottom-tab").forEach(t => t.classList.remove("active"));
+  const activeTab = document.getElementById("tab-" + tab);
+  if (activeTab) activeTab.classList.add("active");
+
+  if (tab === "home") {
+    document.getElementById("roleLabel").textContent = "وضع الزبون (تبديل)";
+    switchActiveView("homeView");
+  } else if (tab === "discounts") {
+    switchActiveView("discountsView");
+  } else if (tab === "account") {
+    const cap = JSON.parse(localStorage.getItem("saree_cap_data") || "null");
+    if (cap) {
+      document.getElementById("accUserName").textContent = cap.name;
+      document.getElementById("accUserStatus").textContent = `كابتن مسجل (${cap.car})`;
+    }
+    switchActiveView("accountView");
+  }
+}
+
 function goHomeView() {
-  document.getElementById("roleLabel").textContent = "وضع الزبون (تبديل)";
-  switchActiveView("homeView");
+  switchBottomTab("home");
 }
 
 function openTaxiFlow() {
