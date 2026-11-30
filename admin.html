@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة تحكم الإدارة | تكسي سريع</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <style>
+    :root {
+      --orange: #FF7A1A;
+      --orange-dark: #E56509;
+      --blue: #1D4ED8;
+      --bg: #F4F6FA;
+      --card: #FFFFFF;
+      --text: #111827;
+      --muted: #6B7280;
+      --border: #E5E7EB;
+      --green: #16A34A;
+      --red: #DC2626;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Tajawal', sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* شاشة الدخول */
+    .login-overlay {
+      position: fixed; inset: 0; background: linear-gradient(135deg, #1E3A8A, #0F172A);
+      display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 9999;
+    }
+    .login-box {
+      background: #fff; width: 100%; max-width: 390px; border-radius: 24px; padding: 28px 22px;
+      text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.28);
+    }
+    .login-logo {
+      width: 64px; height: 64px; border-radius: 18px; background: #FFF4EC; color: var(--orange);
+      display: inline-flex; align-items: center; justify-content: center; font-size: 32px; margin-bottom: 12px;
+    }
+    .login-box h2 { font-size: 20px; font-weight: 900; margin-bottom: 6px; }
+    .login-box p { font-size: 13px; color: var(--muted); margin-bottom: 18px; }
+    .input-ctrl {
+      width: 100%; padding: 12px 14px; border: 1.5px solid var(--border); border-radius: 12px;
+      font-size: 14px; font-weight: 700; outline: none; margin-bottom: 12px; background: #fff;
+    }
+    .input-ctrl:focus { border-color: var(--orange); }
+    .btn {
+      border: none; border-radius: 12px; padding: 11px 16px; font-weight: 800; font-size: 13px;
+      cursor: pointer; transition: 0.15s ease; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-orange { background: var(--orange); color: #fff; }
+    .btn-orange:hover { background: var(--orange-dark); }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-light { background: #F3F4F6; color: var(--text); }
+
+    /* الشريط العلوي */
+    .topbar {
+      background: #fff; border-bottom: 1px solid var(--border); padding: 14px 20px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      position: sticky; top: 0; z-index: 100;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-badge {
+      background: var(--orange); color: #fff; width: 40px; height: 40px; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 900;
+    }
+    .brand h1 { font-size: 17px; font-weight: 900; }
+    .brand span { font-size: 12px; color: var(--muted); font-weight: 700; display: block; }
+    .status-pill {
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 800;
+      background: #ECFDF5; color: var(--green); border: 1px solid #A7F3D0;
+    }
+
+    /* الحاوية الرئيسية */
+    .container { max-width: 1220px; margin: 0 auto; padding: 18px; }
+
+    /* بطاقات الإحصائيات */
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 18px;
+    }
+    .stat-card {
+      background: var(--card); border-radius: 18px; padding: 16px; border: 1px solid var(--border);
+      box-shadow: 0 3px 12px rgba(0,0,0,0.02);
+    }
+    .stat-title { font-size: 12px; font-weight: 800; color: var(--muted); margin-bottom: 6px; }
+    .stat-val { font-size: 22px; font-weight: 900; color: var(--text); }
+    .stat-sub { font-size: 11px; font-weight: 700; color: var(--blue); margin-top: 4px; }
+
+    /* التبويبات */
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .tab-btn {
+      background: #fff; border: 1px solid var(--border); color: var(--muted); padding: 10px 16px;
+      border-radius: 12px; font-weight: 800; font-size: 13px; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+
+    /* اللوحات والجداول */
+    .panel {
+      background: var(--card); border-radius: 20px; padding: 18px; border: 1px solid var(--border);
+      box-shadow: 0 3px 12px rgba(0,0,0,0.02); display: none;
+    }
+    .panel.active { display: block; }
+    .panel-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    .panel-head h2 { font-size: 16px; font-weight: 900; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 680px; }
+    th, td { padding: 11px 10px; text-align: right; border-bottom: 1px solid #F3F4F6; font-size: 13px; }
+    th { background: #F9FAFB; font-weight: 900; color: #374151; }
+    td { font-weight: 700; }
+
+    .badge {
+      display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
+    }
+    .b-pending { background: #FFF4EC; color: var(--orange-dark); }
+    .b-accepted { background: #EFF6FF; color: var(--blue); }
+    .b-completed { background: #ECFDF5; color: var(--green); }
+    .b-cancelled { background: #FEF2F2; color: var(--red); }
+
+    .form-inline {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px;
+      background: #F9FAFB; padding: 14px; border-radius: 14px; border: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #111827; color: #fff; padding: 10px 18px; border-radius: 999px;
+      font-size: 13px; font-weight: 800; z-index: 99999; display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- شاشة تسجيل دخول الإدارة -->
+  <div class="login-overlay" id="adminLoginOverlay">
+    <div class="login-box">
+      <div class="login-logo">🚖</div>
+      <h2>لوحة إدارة تكسي سريع</h2>
+      <p>أدخل رمز الدخول للوصول إلى البيانات السحابية وإدارة الرحلات</p>
+      <input type="password" id="adminPassInput" class="input-ctrl" placeholder="رمز الإدارة (الافتراضي: admin2026)" />
+      <button type="button" class="btn btn-orange" style="width:100%;" id="adminLoginBtn">دخول للوحة التحكم</button>
+    </div>
+  </div>
+
+  <!-- الشريط العلوي -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">🚖</div>
+      <div>
+        <h1>لوحة تحكم الإدارة — تكسي سريع</h1>
+        <span>المشروع السحابي: taxi-saree-d1227 • بغداد</span>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <span class="status-pill" id="cloudConnStatus">● متصل بـ Firestore</span>
+      <button type="button" class="btn btn-light" id="adminLogoutBtn">خروج</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- الإحصائيات الفورية -->
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-title">إجمالي طلبات الركوب</div>
+        <div class="stat-val" id="statTotalRides">0</div>
+        <div class="stat-sub" id="statActiveRides">معلق: 0 • مقبول: 0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-title">الرحلات المكتملة</div>
+        <div class="stat-val" id="statCompletedRides" style="color:var(--green);">0</div>
+        <div class="stat-sub" id="statRidesVolume">إجمالي الأجور: 0 د.ع</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-title">الكباتن المسجلون</div>
+        <div class="stat-val" id="statCaptains" style="color:var(--blue);">0</div>
+        <div class="stat-sub">في مجموعة captains</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-title">المستخدمون المسجلون</div>
+        <div class="stat-val" id="statUsers">0</div>
+        <div class="stat-sub" id="statPayLaterUsers">ادفع بعدين: 0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-title">الكرتات الصادرة</div>
+        <div class="stat-val" id="statVouchers" style="color:var(--orange-dark);">0</div>
+        <div class="stat-sub" id="statUnusedVouchers">غير مستخدم: 0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-title">رصيد المالك (مبيعات الكرتات)</div>
+        <div class="stat-val" id="statOwnerBalance" style="color:var(--green);">0 د.ع</div>
+        <div class="stat-sub">سجل المالك الرئيسي</div>
+      </div>
+    </section>
+
+    <!-- أزرار التبويبات -->
+    <nav class="tabs">
+      <button type="button" class="tab-btn active" data-tab="ridesPanel">🚖 طلبات الركوب</button>
+      <button type="button" class="tab-btn" data-tab="captainsPanel">🛞 الكباتن</button>
+      <button type="button" class="tab-btn" data-tab="vouchersPanel">🎟️ الكرتات والمحافظ</button>
+      <button type="button" class="tab-btn" data-tab="usersPanel">👥 المستخدمون</button>
+    </nav>
+
+    <!-- 1. قسم طلبات الركوب -->
+    <section class="panel active" id="ridesPanel">
+      <div class="panel-head">
+        <h2>إدارة طلبات الركوب الحية (طلبات_الركوب)</h2>
+        <select id="rideStatusFilter" class="input-ctrl" style="width:auto;margin:0;padding:8px 12px;">
+          <option value="all">جميع الحالات</option>
+          <option value="pending">معلق فقط</option>
+          <option value="accepted">مقبول فقط</option>
+          <option value="completed">مكتمل فقط</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>من أين</th>
+              <th>إلى أين</th>
+              <th>الأجرة</th>
+              <th>الدفع</th>
+              <th>الكابتن</th>
+              <th>الحالة</th>
+              <th>الوقت</th>
+              <th>إجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="ridesTableBody">
+            <tr><td colspan="8" style="text-align:center;color:var(--muted);">جاري تحميل الطلبات...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 2. قسم الكباتن -->
+    <section class="panel" id="captainsPanel">
+      <div class="panel-head">
+        <h2>الكباتن المسجلون في النظام</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>اسم الكابتن</th>
+              <th>رقم الهاتف</th>
+              <th>المركبة</th>
+              <th>الحالة</th>
+              <th>تاريخ التسجيل</th>
+              <th>إجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="captainsTableBody">
+            <tr><td colspan="6" style="text-align:center;color:var(--muted);">جاري تحميل الكباتن...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 3. قسم الكرتات وشحن المحافظ -->
+    <section class="panel" id="vouchersPanel">
+      <div class="panel-head">
+        <h2>إصدار الكرتات وشحن المحافظ (د.ع)</h2>
+      </div>
+
+      <!-- نموذج إصدار كرت جديد -->
+      <div class="form-inline">
+        <div>
+          <label style="font-size:12px;font-weight:800;display:block;margin-bottom:4px;">فئة الكرت (د.ع)</label>
+          <select id="adminNewVoucherAmount" class="input-ctrl" style="margin:0;">
+            <option value="5000">5,000 د.ع</option>
+            <option value="10000">10,000 د.ع</option>
+            <option value="25000">25,000 د.ع</option>
+            <option value="50000">50,000 د.ع</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:800;display:block;margin-bottom:4px;">اسم المستلم / الملاحظة</label>
+          <input type="text" id="adminVoucherNote" class="input-ctrl" style="margin:0;" placeholder="مثال: كرت وكيل بغداد" />
+        </div>
+        <div style="display:flex;align-items:flex-end;">
+          <button type="button" class="btn btn-orange" style="width:100%;height:44px;" id="adminCreateVoucherBtn">+ إصدار كرت جديد</button>
+        </div>
+      </div>
+
+      <!-- نموذج شحن محفظة مباشرة -->
+      <div class="form-inline">
+        <div>
+          <label style="font-size:12px;font-weight:800;display:block;margin-bottom:4px;">نوع المحفظة</label>
+          <select id="topupTargetType" class="input-ctrl" style="margin:0;">
+            <option value="captain">محفظة كابتن (cap_رقم_الهاتف)</option>
+            <option value="user">محفظة زبون (usr_...)</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:800;display:block;margin-bottom:4px;">معرّف المحفظة أو رقم الهاتف</label>
+          <input type="text" id="topupTargetId" class="input-ctrl" style="margin:0;" placeholder="07700000000 أو usr_xxx" />
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:800;display:block;margin-bottom:4px;">المبلغ المضاف (د.ع)</label>
+          <input type="number" id="topupAmountInput" class="input-ctrl" style="margin:0;" placeholder="10000" />
+        </div>
+        <div style="display:flex;align-items:flex-end;">
+          <button type="button" class="btn btn-blue" style="width:100%;height:44px;" id="adminTopupWalletBtn">شحن الرصيد فوراً</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>رمز الكرت</th>
+              <th>القيمة</th>
+              <th>الحالة</th>
+              <th>الجهة المصدرة / المستلم</th>
+              <th>تاريخ الإنشاء</th>
+              <th>إجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="vouchersTableBody">
+            <tr><td colspan="6" style="text-align:center;color:var(--muted);">جاري تحميل الكرتات...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. قسم المستخدمين -->
+    <section class="panel" id="usersPanel">
+      <div class="panel-head">
+        <h2>حسابات المستخدمين وحالة «ادفع بعدين»</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>معرّف المستخدم</th>
+              <th>الدور</th>
+              <th>ادفع بعدين</th>
+              <th>آخر تحديث</th>
+              <th>إجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="usersTableBody">
+            <tr><td colspan="5" style="text-align:center;color:var(--muted);">جاري تحميل المستخدمين...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="adminToast"></div>
+
+  <script>
+    // إعدادات مشروع Firebase
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBeuinPd0RCMtsnUTMLhnulbh0NGMlKC4I",
+      authDomain: "taxi-saree-d1227.firebaseapp.com",
+      databaseURL: "https://firebasedatabase.app",
+      projectId: "taxi-saree-d1227",
+      storageBucket: "taxi-saree-d1227.firebasestorage.app",
+      messagingSenderId: "502855369020",
+      appId: "1:502855369020:web:e541f7f0e83790526d9e39",
+      measurementId: "G-N9DG0PRING"
+    };
+
+    const ADMIN_PASSCODE = "admin2026";
+    const RIDES_COLLECTION = "طلبات_الركوب";
+    const OWNER_ACCOUNT_ID = "owner_main_account";
+
+    firebase.initializeApp(FIREBASE_CONFIG);
+    const db = firebase.firestore();
+
+    let allRidesCache = [];
+
+    function showAdminToast(msg) {
+      const el = document.getElementById("adminToast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { el.style.display = "none"; }, 2800);
+    }
+
+    function formatIQD(num) {
+      return Number(num || 0).toLocaleString() + " د.ع";
+    }
+
+    function generateVoucherCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      const seg = () => Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+      return `SR-${seg()}-${seg()}-${seg()}`;
+    }
+
+    // إدارة تسجيل الدخول
+    const loginOverlay = document.getElementById("adminLoginOverlay");
+    if (sessionStorage.getItem("saree_admin_auth") === "true") {
+      loginOverlay.style.display = "none";
+    }
+
+    document.getElementById("adminLoginBtn").addEventListener("click", () => {
+      const val = document.getElementById("adminPassInput").value.trim();
+      if (val === ADMIN_PASSCODE) {
+        sessionStorage.setItem("saree_admin_auth", "true");
+        loginOverlay.style.display = "none";
+        showAdminToast("مرحباً بك في لوحة إدارة تكسي سريع");
+      } else {
+        showAdminToast("رمز الإدارة غير صحيح");
+      }
+    });
+
+    document.getElementById("adminLogoutBtn").addEventListener("click", () => {
+      sessionStorage.removeItem("saree_admin_auth");
+      location.reload();
+    });
+
+    // التبديل بين التبويبات
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    // 1. الاستماع الحي لطلبات الركوب
+    function normalizeStatusKey(raw) {
+      const s = String(raw || "").trim();
+      if (s === "completed" || s === "مكتمل") return "completed";
+      if (s === "accepted" || s === "مقبول") return "accepted";
+      if (s === "cancelled" || s === "ملغي") return "cancelled";
+      return "pending";
+    }
+
+    function renderRidesTable() {
+      const filter = document.getElementById("rideStatusFilter").value;
+      const tbody = document.getElementById("ridesTableBody");
+      const filtered = allRidesCache.filter(r => filter === "all" || r.statusKey === filter);
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);">لا توجد طلبات مطابقة حالياً.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(r => {
+        const badgeMap = {
+          pending: `<span class="badge b-pending">معلق</span>`,
+          accepted: `<span class="badge b-accepted">مقبول</span>`,
+          completed: `<span class="badge b-completed">مكتمل</span>`,
+          cancelled: `<span class="badge b-cancelled">ملغي</span>`
+        };
+        return `
+          <tr>
+            <td>${r.from}</td>
+            <td>${r.to}</td>
+            <td style="color:var(--blue);font-weight:900;">${formatIQD(r.fareNum)}</td>
+            <td>${r.paymentMethod}</td>
+            <td>${r.captainName || "—"}</td>
+            <td>${badgeMap[r.statusKey]}</td>
+            <td style="font-size:11px;color:var(--muted);">${r.createdAt}</td>
+            <td style="display:flex;gap:5px;flex-wrap:wrap;">
+              ${r.statusKey !== "completed" ? `<button class="btn btn-green" style="padding:5px 9px;font-size:11px;" onclick="updateRideStatus('${r.id}','completed','مكتمل')">إتمام</button>` : ""}
+              ${r.statusKey === "pending" ? `<button class="btn btn-red" style="padding:5px 9px;font-size:11px;" onclick="updateRideStatus('${r.id}','cancelled','ملغي')">إلغاء</button>` : ""}
+              <button class="btn btn-light" style="padding:5px 9px;font-size:11px;" onclick="deleteDocItem('${RIDES_COLLECTION}','${r.id}')">حذف</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("rideStatusFilter").addEventListener("change", renderRidesTable);
+
+    db.collection(RIDES_COLLECTION).onSnapshot((snap) => {
+      let pendingCount = 0, acceptedCount = 0, completedCount = 0, totalCompletedFare = 0;
+
+      allRidesCache = snap.docs.map(doc => {
+        const d = doc.data() || {};
+        const statusKey = normalizeStatusKey(d["الحالة"] || d.status);
+        const fareNum = Number(d["رقم الأجرة"] ?? d.fareNumber ?? 0);
+
+        if (statusKey === "pending") pendingCount++;
+        if (statusKey === "accepted") acceptedCount++;
+        if (statusKey === "completed") {
+          completedCount++;
+          totalCompletedFare += fareNum;
+        }
+
+        return {
+          id: doc.id,
+          from: d["من"] || d.from || "—",
+          to: d["إلى"] || d.to || "—",
+          fareNum,
+          paymentMethod: d["طريقة الدفع"] || d.paymentMethod || "نقداً",
+          captainName: d.captainName || "",
+          statusKey,
+          createdAt: d["تم إنشاؤه في"] || d.createdAt || "—",
+          timestamp: Number(d["الطابع الزمني"] ?? d.timestamp ?? 0)
+        };
+      });
+
+      allRidesCache.sort((a, b) => b.timestamp - a.timestamp);
+
+      document.getElementById("statTotalRides").textContent = allRidesCache.length;
+      document.getElementById("statActiveRides").textContent = `معلق: ${pendingCount} • مقبول: ${acceptedCount}`;
+      document.getElementById("statCompletedRides").textContent = completedCount;
+      document.getElementById("statRidesVolume").textContent = `إجمالي الأجور: ${formatIQD(totalCompletedFare)}`;
+
+      renderRidesTable();
+    }, () => {
+      const st = document.getElementById("cloudConnStatus");
+      st.textContent = "● تعذر قراءة البيانات";
+      st.style.background = "#FEF2F2";
+      st.style.color = "#DC2626";
+    });
+
+    // 2. الاستماع للكباتن
+    db.collection("captains").onSnapshot((snap) => {
+      document.getElementById("statCaptains").textContent = snap.size;
+      const tbody = document.getElementById("captainsTableBody");
+      if (snap.empty) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);">لا يوجد كباتن مسجلون بعد.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = snap.docs.map(doc => {
+        const c = doc.data() || {};
+        const isSuspended = c.status === "suspended";
+        return `
+          <tr>
+            <td>${c.name || "—"}</td>
+            <td>${c.phone || "—"}</td>
+            <td>${c.car || "—"}</td>
+            <td><span class="badge ${isSuspended ? "b-cancelled" : "b-completed"}">${isSuspended ? "موقوف" : "نشط"}</span></td>
+            <td style="font-size:11px;color:var(--muted);">${c.registeredAt || "—"}</td>
+            <td style="display:flex;gap:6px;">
+              <button class="btn ${isSuspended ? "btn-green" : "btn-orange"}" style="padding:5px 10px;font-size:11px;"
+                onclick="toggleCaptainStatus('${doc.id}','${isSuspended ? "active" : "suspended"}')">
+                ${isSuspended ? "تفعيل" : "إيقاف"}
+              </button>
+              <button class="btn btn-light" style="padding:5px 10px;font-size:11px;" onclick="deleteDocItem('captains','${doc.id}')">حذف</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    });
+
+    // 3. الاستماع للكرتات ورصيد المالك
+    db.collection("vouchers").onSnapshot((snap) => {
+      let unused = 0;
+      const items = snap.docs.map(doc => {
+        const v = doc.data() || {};
+        if (!v.used) unused++;
+        return { id: doc.id, ...v };
+      });
+      items.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+      document.getElementById("statVouchers").textContent = items.length;
+      document.getElementById("statUnusedVouchers").textContent = `غير مستخدم: ${unused}`;
+
+      const tbody = document.getElementById("vouchersTableBody");
+      if (items.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);">لا توجد كرتات صادرة حتى الآن.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = items.map(v => `
+        <tr>
+          <td style="font-family:monospace;font-weight:900;">${v.code || v.id}</td>
+          <td style="color:var(--blue);font-weight:900;">${formatIQD(v.amount)}</td>
+          <td><span class="badge ${v.used ? "b-cancelled" : "b-completed"}">${v.used ? "مستخدم" : "متاح"}</span></td>
+          <td>${v.issuedToCaptain || "الإدارة"}</td>
+          <td style="font-size:11px;color:var(--muted);">${v.createdAt || "—"}</td>
+          <td style="display:flex;gap:6px;">
+            <button class="btn btn-light" style="padding:5px 10px;font-size:11px;" onclick="copyText('${v.code || v.id}')">نسخ</button>
+            <button class="btn btn-red" style="padding:5px 10px;font-size:11px;" onclick="deleteDocItem('vouchers','${v.id}')">حذف</button>
+          </td>
+        </tr>
+      `).join("");
+    });
+
+    db.collection("owner_ledger").doc(OWNER_ACCOUNT_ID).onSnapshot((doc) => {
+      const bal = doc.exists ? Number(doc.data().balance || 0) : 0;
+      document.getElementById("statOwnerBalance").textContent = formatIQD(bal);
+    });
+
+    // 4. الاستماع للمستخدمين
+    db.collection("users").onSnapshot((snap) => {
+      let payLaterCount = 0;
+      snap.docs.forEach(d => { if (d.data()?.payLaterEnabled) payLaterCount++; });
+      document.getElementById("statUsers").textContent = snap.size;
+      document.getElementById("statPayLaterUsers").textContent = `ادفع بعدين: ${payLaterCount}`;
+
+      const tbody = document.getElementById("usersTableBody");
+      if (snap.empty) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);">لا توجد حسابات مستخدمين مسجلة بعد.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = snap.docs.map(doc => {
+        const u = doc.data() || {};
+        const enabled = Boolean(u.payLaterEnabled);
+        return `
+          <tr>
+            <td style="font-family:monospace;font-size:12px;">${u.userId || doc.id}</td>
+            <td>${u.role === "captain" ? "كابتن" : "زبون"}</td>
+            <td><span class="badge ${enabled ? "b-completed" : "b-pending"}">${enabled ? "مفعّل" : "غير مفعّل"}</span></td>
+            <td style="font-size:11px;color:var(--muted);">${u.updatedAt || "—"}</td>
+            <td>
+              <button class="btn btn-light" style="padding:5px 10px;font-size:11px;"
+                onclick="toggleUserPayLater('${doc.id}', ${!enabled})">
+                ${enabled ? "إيقاف الدفع الآجل" : "تفعيل الدفع الآجل"}
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    });
+
+    // إجراءات الإدارة
+    window.updateRideStatus = async function (id, statusEn, statusAr) {
+      await db.collection(RIDES_COLLECTION).doc(id).update({
+        status: statusEn,
+        "الحالة": statusAr,
+        updatedAt: new Date().toLocaleString("ar-IQ")
+      });
+      showAdminToast("تم تحديث حالة الرحلة إلى: " + statusAr);
+    };
+
+    window.toggleCaptainStatus = async function (id, newStatus) {
+      await db.collection("captains").doc(id).update({ status: newStatus });
+      showAdminToast(newStatus === "active" ? "تم تفعيل الكابتن" : "تم إيقاف الكابتن");
+    };
+
+    window.toggleUserPayLater = async function (id, enableVal) {
+      await db.collection("users").doc(id).set({
+        payLaterEnabled: enableVal,
+        updatedAt: new Date().toLocaleString("ar-IQ")
+      }, { merge: true });
+      showAdminToast("تم تحديث حالة الدفع الآجل للمستخدم");
+    };
+
+    window.deleteDocItem = async function (col, id) {
+      if (!confirm("هل أنت متأكد من حذف هذا السجل نهائياً؟")) return;
+      await db.collection(col).doc(id).delete();
+      showAdminToast("تم الحذف بنجاح");
+    };
+
+    window.copyText = function (txt) {
+      if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+      showAdminToast("تم نسخ الرمز: " + txt);
+    };
+
+    // إصدار كرت جديد من لوحة الإدارة
+    document.getElementById("adminCreateVoucherBtn").addEventListener("click", async () => {
+      const amount = Number(document.getElementById("adminNewVoucherAmount").value || 5000);
+      const note = document.getElementById("adminVoucherNote").value.trim() || "إصدار الإدارة";
+      const code = generateVoucherCode();
+      const dateStr = new Date().toLocaleString("ar-IQ");
+
+      await db.collection("vouchers").doc(code).set({
+        code,
+        amount,
+        used: false,
+        usedBy: null,
+        usedAt: null,
+        paymentMethod: "admin_issue",
+        issuedToCaptain: note,
+        createdAt: dateStr,
+        timestamp: Date.now()
+      });
+
+      document.getElementById("adminVoucherNote").value = "";
+      copyText(code);
+      showAdminToast(`تم إصدار الكرت ${code} بقيمة ${formatIQD(amount)}`);
+    });
+
+    // شحن محفظة كابتن أو زبون من لوحة الإدارة
+    document.getElementById("adminTopupWalletBtn").addEventListener("click", async () => {
+      const targetType = document.getElementById("topupTargetType").value;
+      const rawId = document.getElementById("topupTargetId").value.trim();
+      const amount = Number(document.getElementById("topupAmountInput").value || 0);
+
+      if (!rawId || amount <= 0) {
+        showAdminToast("أدخل المعرّف ومبلغ الشحن الصحيح");
+        return;
+      }
+
+      const collectionName = targetType === "captain" ? "captain_wallets" : "wallets";
+      const docId = targetType === "captain" && !rawId.startsWith("cap_")
+        ? "cap_" + rawId.replace(/[^\d]/g, "")
+        : rawId;
+
+      const walletRef = db.collection(collectionName).doc(docId);
+      const dateStr = new Date().toLocaleString("ar-IQ");
+
+      await db.runTransaction(async (tx) => {
+        const doc = await tx.get(walletRef);
+        const curBal = doc.exists ? Number(doc.data().balance || 0) : 0;
+        tx.set(walletRef, { balance: curBal + amount, updatedAt: dateStr }, { merge: true });
+        tx.set(walletRef.collection("transactions").doc(), {
+          title: "شحن رصيد من الإدارة",
+          amount,
+          type: "in",
+          dateStr,
+          timestamp: Date.now()
+        });
+      });
+
+      document.getElementById("topupAmountInput").value = "";
+      showAdminToast(`تم شحن ${formatIQD(amount)} إلى ${docId}`);
+    });
+  </script>
+</body>
+</html>
