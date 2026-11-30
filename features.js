@@ -1,3 +1,584 @@
+document.addEventListener("DOMContentLoaded", function () {
+  const shell = document.querySelector(".app-shell");
+  if (!shell) return;
+
+  // =========================================================================
+  // إعدادات Firebase والمنصة (حدّث FIREBASE_CONFIG للربط السحابي الكامل)
+  // =========================================================================
+  const FIREBASE_CONFIG = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
+
+  const OWNER_ACCOUNT_ID = "owner_main_account";
+  const CAPTAIN_COMMISSION_RATE = 0.0;
+  const ACCEPT_WINDOW_SECONDS = 30;
+
+  let db = null;
+  let currentCaptainBalance = 0;
+  let currentUserBalance = 0;
+
+  function hasCloudConfig() {
+    return typeof FIREBASE_CONFIG.apiKey === "string" && FIREBASE_CONFIG.apiKey !== "YOUR_API_KEY";
+  }
+
+  function loadExternalScript(src) {
+    return new Promise((resolve, reject) => {
+      if (document.querySelector(`script[src="${src}"]`)) return resolve();
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+
+  async function ensureFirestore() {
+    if (db) return db;
+    if (!hasCloudConfig()) return null;
+
+    if (typeof firebase === "undefined") {
+      await loadExternalScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js");
+    }
+    if (typeof firebase.firestore === "undefined") {
+      await loadExternalScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js");
+    }
+
+    const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(FIREBASE_CONFIG);
+    db = firebase.firestore(app);
+    return db;
+  }
+
+  function getUserId() {
+    let uid = localStorage.getItem("saree_user_uid");
+    if (!uid) {
+      uid = "usr_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+      localStorage.setItem("saree_user_uid", uid);
+    }
+    return uid;
+  }
+
+  function getCaptainProfile() {
+    return JSON.parse(localStorage.getItem("saree_cap_data") || "null") || {
+      name: "عبدالله هادي",
+      phone: "07700000000",
+      car: "النترا"
+    };
+  }
+
+  function getCaptainWalletId() {
+    const cap = getCaptainProfile();
+    if (cap && cap.phone) {
+      const cleanPhone = String(cap.phone).replace(/[^\d]/g, "");
+      if (cleanPhone.length >= 6) return "cap_" + cleanPhone;
+    }
+    return "cap_default_saree";
+  }
+
+  function getActivePurchaseWalletBalance() {
+    const isCaptainRole = Boolean(localStorage.getItem("saree_cap_data"));
+    if (isCaptainRole && currentCaptainBalance > 0) {
+      return currentCaptainBalance;
+    }
+    return Math.max(currentCaptainBalance, currentUserBalance);
+  }
+
+  function notify(msg) {
+    if (typeof showToast === "function") {
+      showToast(msg);
+    } else {
+      alert(msg);
+    }
+  }
+
+  function parseFareAmount(textOverride) {
+    const fareEl = document.getElementById("fareAmount");
+    const raw = typeof textOverride === "string" ? textOverride : (fareEl ? fareEl.textContent : "");
+    const digitsOnly = (raw || "").replace(/[^\d]/g, "");
+    return Number(digitsOnly || 0);
+  }
+
+  function generateVoucherCode() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const seg = () => Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+    return `SR-${seg()}-${seg()}-${seg()}`;
+  }
+
+  // =========================================================================
+  // 1. حقن التنسيقات الشاملة فوق الهيكل الأصلي
+  // =========================================================================
+  const customStyle = document.createElement("style");
+  customStyle.id = "saree-overlay-style";
+  customStyle.textContent = `
+    .app-shell { background: #F5F6F8 !important; padding-bottom: 88px !important; }
+    .saree-home-grid { padding: 16px; }
+    .saree-box {
+      background: #fff;
+      border-radius: 24px;
+      padding: 14px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 14px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.03);
+    }
+    .saree-sub-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .saree-card {
+      background: #fff;
+      border-radius: 18px;
+      padding: 16px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      font-weight: 800;
+      font-size: 13px;
+      color: #1F2937;
+      box-shadow: 0 3px 12px rgba(0,0,0,0.03);
+      transition: transform 0.14s ease;
+    }
+    .saree-card:active { transform: scale(0.96); }
+
+    .saree-sub-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: #fff;
+      border-bottom: 1px solid #ECEEF2;
+      gap: 8px;
+    }
+    .saree-back-btn {
+      background: #F3F4F6;
+      border: none;
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-weight: 800;
+      font-size: 13px;
+      color: #1F2937;
+      cursor: pointer;
+    }
+    .saree-panel {
+      margin: 16px;
+      padding: 16px;
+      background: #fff;
+      border-radius: 20px;
+      border: 1px solid #ECEEF2;
+      box-shadow: 0 3px 12px rgba(0,0,0,0.02);
+    }
+    .saree-row-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid #F3F4F6;
+      gap: 10px;
+    }
+    .saree-row-item:last-child { border-bottom: none; }
+    .saree-promo-box {
+      background: #FFF4EC;
+      border: 1px dashed #FF7A1A;
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .saree-code-badge {
+      display: inline-block;
+      background: #fff;
+      color: #FF7A1A;
+      border: 1px solid #FFD8BF;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 900;
+      margin-top: 6px;
+    }
+    .saree-input-group { margin-bottom: 12px; }
+    .saree-input-group label {
+      display: block;
+      font-size: 12px;
+      font-weight: 800;
+      color: #374151;
+      margin-bottom: 5px;
+    }
+    .saree-input-group input,
+    .saree-input-group select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1.5px solid #E5E7EB;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      outline: none;
+      background: #fff;
+    }
+    .saree-input-group input:focus,
+    .saree-input-group select:focus { border-color: #FF7A1A; }
+
+    .wallet-warning-banner {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #FEF2F2;
+      border: 1px solid #FECACA;
+      color: #B91C1C;
+      font-size: 12px;
+      font-weight: 800;
+      line-height: 1.5;
+    }
+
+    .single-voucher-result {
+      margin-top: 12px;
+      padding: 12px;
+      background: #FFF4EC;
+      border: 1.5px solid #FF7A1A;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .copy-voucher-btn {
+      background: #FF7A1A;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    /* خريطة الطلبات القريبة ومسار الرحلة وعداد 30 ثانية للكابتن */
+    .captain-radar-section {
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 16px;
+      background: #F8FAFC;
+      border: 1px solid #E5E7EB;
+    }
+    #captain-radar-map {
+      width: 100%;
+      height: 225px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid #E5E7EB;
+      z-index: 1;
+    }
+    .captain-timer-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 900;
+      background: #FFF4EC;
+      color: #E56509;
+      border: 1px solid #FFD8BF;
+    }
+    .captain-timer-badge.urgent {
+      background: #FEF2F2;
+      color: #DC2626;
+      border-color: #FECACA;
+    }
+    .captain-request-card {
+      margin-top: 12px;
+      padding: 14px;
+      border-radius: 16px;
+      background: #FFFFFF;
+      border: 1.5px solid #FFD8BF;
+      box-shadow: 0 3px 12px rgba(0,0,0,0.03);
+    }
+    .captain-active-trip {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 16px;
+      background: #FFF4EC;
+      border: 1.5px solid #FFD8BF;
+      display: none;
+    }
+    .trip-route-box {
+      background: #FFFFFF;
+      border-radius: 12px;
+      padding: 10px 12px;
+      border: 1px solid #F0F2F6;
+      margin: 8px 0 10px;
+    }
+    .trip-point-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #1F2937;
+      padding: 4px 0;
+    }
+    .dot-from {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #FF7A1A;
+      flex-shrink: 0;
+    }
+    .dot-to {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      background: #1D4ED8;
+      flex-shrink: 0;
+    }
+    #captain-map {
+      width: 100%;
+      height: 215px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid #E5E7EB;
+      z-index: 1;
+      margin-top: 8px;
+    }
+
+    .saree-bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 480px;
+      background: #fff;
+      border-top: 1px solid #ECEEF2;
+      display: flex;
+      justify-content: space-around;
+      padding: 8px 0 10px;
+      z-index: 1600;
+    }
+    .saree-nav-btn {
+      background: none;
+      border: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      font-weight: 800;
+      font-size: 12px;
+      color: #6B7280;
+      cursor: pointer;
+      flex: 1;
+    }
+    .saree-nav-btn.active { color: #111827; }
+    .saree-nav-btn.active span:first-child {
+      background: #E5E7EB;
+      padding: 3px 18px;
+      border-radius: 999px;
+    }
+  `;
+  document.head.appendChild(customStyle);
+
+  // =========================================================================
+  // 2. إخفاء الأقسام الأصلية مبدئياً وبناء الشاشات الإضافية
+  // =========================================================================
+  shell.querySelectorAll(".view-section").forEach(sec => sec.classList.remove("active"));
+
+  const extraViewsContainer = document.createElement("div");
+  extraViewsContainer.id = "sareeExtraViews";
+  extraViewsContainer.innerHTML = `
+    <div id="sareeHomePatch" class="view-section active">
+      <div class="saree-home-grid">
+        <div class="saree-box">
+          <div class="saree-card" id="patchFoodBtn">
+            <span style="font-size:34px;">🍔</span>
+            <span>طعام</span>
+          </div>
+          <div class="saree-card" id="patchTaxiBtn">
+            <span style="font-size:34px;">🚖</span>
+            <span>تكسي</span>
+          </div>
+        </div>
+        <div class="saree-sub-grid">
+          <div class="saree-card" id="patchLaterBtn">
+            <span style="font-size:24px;">🕒</span>
+            <span>ادفع بعدين</span>
+          </div>
+          <div class="saree-card" id="patchCaptainBtn">
+            <span style="font-size:24px;">🛞</span>
+            <span>سجل كابتن</span>
+          </div>
+          <div class="saree-card" id="patchCardsBtn">
+            <span style="font-size:24px;">💳</span>
+            <span>بطاقات</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="sareeDiscountsPatch" class="view-section">
+      <div class="saree-sub-header">
+        <button type="button" class="saree-back-btn" data-back-home>→ رجوع</button>
+        <strong style="font-size:15px;">الخصومات والعروض</strong>
+        <span></span>
+      </div>
+      <div class="saree-panel">
+        <div class="saree-promo-box">
+          <strong style="font-size:14px;color:#1F2937;display:block;">خصم على رحلات بغداد</strong>
+          <p style="font-size:12px;color:#6B7280;margin-top:4px;">استخدم الرمز الترويجي عند تأكيد رحلتك القادمة.</p>
+          <span class="saree-code-badge">BAGHDAD20</span>
+        </div>
+        <div class="saree-row-item">
+          <div>
+            <strong style="font-size:13px;">قسيمة الترحيب الأولى</strong>
+            <p style="font-size:11px;color:#6B7280;">صالحة لرحلة واحدة داخل بغداد</p>
+          </div>
+          <button type="button" class="primary-btn" style="width:auto;padding:8px 14px;font-size:12px;" id="copyPromoBtn">نسخ الرمز</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="sareeAccountPatch" class="view-section">
+      <div class="saree-sub-header">
+        <button type="button" class="saree-back-btn" data-back-home>→ رجوع</button>
+        <strong style="font-size:15px;">الحساب</strong>
+        <span></span>
+      </div>
+      <div class="saree-panel">
+        <div class="saree-row-item">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div style="width:46px;height:46px;border-radius:50%;background:#FFF4EC;color:#FF7A1A;display:flex;align-items:center;justify-content:center;font-size:22px;">👤</div>
+            <div>
+              <strong style="font-size:15px;display:block;" id="patchAccName">مستخدم تكسي سريع</strong>
+              <span style="font-size:12px;color:#6B7280;font-weight:700;" id="patchAccRole">حساب زبون • بغداد</span>
+            </div>
+          </div>
+        </div>
+        <div class="saree-row-item" id="accGoTaxiRow" style="cursor:pointer;">
+          <span style="font-size:13px;font-weight:800;">🚖 حجز رحلة تكسي</span>
+          <span>←</span>
+        </div>
+        <div class="saree-row-item" id="accGoCardsRow" style="cursor:pointer;">
+          <span style="font-size:13px;font-weight:800;">💳 المحفظة وكرتات الرحلات</span>
+          <span>←</span>
+        </div>
+        <div class="saree-row-item" id="accGoCaptainRow" style="cursor:pointer;">
+          <span style="font-size:13px;font-weight:800;">🛞 وضع الكابتن والتسجيل</span>
+          <span>←</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="sareeCardsPatch" class="view-section">
+      <div class="saree-sub-header">
+        <button type="button" class="saree-back-btn" data-back-home>→ رجوع</button>
+        <strong style="font-size:15px;">المحفظة وكرتات الرحلات</strong>
+        <span></span>
+      </div>
+
+      <div class="saree-panel" style="background:linear-gradient(135deg,#FF7A1A,#E56509);color:#fff;border:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:12px;opacity:0.92;font-weight:700;">الرصيد المتاح في المحفظة</span>
+          <span id="walletSyncBadge" style="font-size:10px;background:rgba(255,255,255,0.22);padding:3px 8px;border-radius:999px;">وضع محلي</span>
+        </div>
+        <div style="font-size:28px;font-weight:900;margin:6px 0;" id="walletBalanceDisplay">0 د.ع</div>
+        <span style="font-size:11px;opacity:0.9;">معرّف المحفظة: ${getUserId()}</span>
+      </div>
+
+      <div class="saree-panel">
+        <strong style="font-size:14px;display:block;margin-bottom:8px;">🎟️ تعبئة المحفظة بكرت رحلات</strong>
+        <div class="saree-input-group">
+          <label>أدخل رمز الكرت (12 خانة)</label>
+          <input type="text" id="voucherCodeInput" placeholder="SR-XXXX-XXXX-XXXX" style="text-transform:uppercase;letter-spacing:1px;text-align:center;" />
+        </div>
+        <button type="button" class="primary-btn" id="redeemVoucherBtn">تفعيل الكرت وإضافة الرصيد</button>
+      </div>
+
+      <div class="saree-panel" id="captainBuyVoucherPanel" style="border:1.5px solid #FF7A1A;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <strong style="font-size:14px;color:#1F2937;">🛞 شراء كارتات</strong>
+          <span id="capWalletBalanceBadge" style="font-size:11px;font-weight:800;color:#1D4ED8;background:#EFF6FF;padding:3px 8px;border-radius:8px;">رصيد المحفظة: 0 د.ع</span>
+        </div>
+
+        <div class="saree-input-group">
+          <label>اختر فئة الكرت (د.ع)</label>
+          <select id="capVoucherTier">
+            <option value="5000">5,000 د.ع</option>
+            <option value="10000">10,000 د.ع</option>
+            <option value="25000">25,000 د.ع</option>
+          </select>
+        </div>
+
+        <div id="walletLowWarningBox" class="wallet-warning-banner"></div>
+
+        <button type="button" class="primary-btn" id="buyCaptainVoucherBtn">شراء الكرت</button>
+
+        <div id="singlePurchasedVoucherBox" class="single-voucher-result" style="display:none;">
+          <div>
+            <span style="font-size:11px;color:#6B7280;font-weight:700;display:block;">رمز الكرت المولّد</span>
+            <strong id="singleVoucherCodeText" style="font-family:monospace;font-size:15px;color:#111827;"></strong>
+          </div>
+          <button type="button" class="copy-voucher-btn" id="copySingleVoucherBtn">نسخ الرمز</button>
+        </div>
+      </div>
+
+      <div class="saree-panel">
+        <strong style="font-size:14px;display:block;margin-bottom:8px;">📋 سجل الحركات المالية</strong>
+        <div id="walletHistoryList"><p style="font-size:12px;color:#6B7280;">لا توجد حركات مالية حتى الآن.</p></div>
+      </div>
+    </div>
+
+    <div id="sareePayLaterPatch" class="view-section">
+      <div class="saree-sub-header">
+        <button type="button" class="saree-back-btn" data-back-home>→ رجوع</button>
+        <strong style="font-size:15px;">ادفع بعدين</strong>
+        <span></span>
+      </div>
+      <div class="saree-panel" style="text-align:center;">
+        <div style="font-size:38px;margin-bottom:8px;">🕒</div>
+        <h3 style="font-size:16px;font-weight:900;margin-bottom:6px;">خدمة الدفع الآجل</h3>
+        <p style="font-size:12px;color:#6B7280;margin-bottom:14px;">تنقل الآن وسدد قيمة الرحلة لاحقاً ضمن رصيدك المسموح.</p>
+        <button type="button" class="primary-btn" id="activatePayLaterBtn">تفعيل الدفع بعدين</button>
+      </div>
+    </div>
+
+    <div id="sareeCaptainRegPatch" class="view-section">
+      <div class="saree-sub-header">
+        <button type="button" class="saree-back-btn" data-back-home>→ رجوع</button>
+        <strong style="font-size:15px;">تسجيل الكابتن</strong>
+        <span></span>
+      </div>
+      <div class="saree-panel">
+        <div class="saree-input-group">
+          <label>اسم الكابتن</label>
+          <input type="text" id="patchCapName" placeholder="أدخل اسم الكابتن" />
+        </div>
+        <div class="saree-input-group">
+          <label>رقم الهاتف</label>
+          <input type="tel" id="patchCapPhone" placeholder="07700000000" />
+        </div>
+        <div class="saree-input-group">
+          <label>نوع المركبة</label>
+          <input type="text" id="patchCapCar" placeholder="مثال: النترا 2022" />
+        </div>
+        <button type="button" class="primary-btn" id="saveCapBtn">حفظ والانتقال للوحة الكابتن</button>
+      </div>
+    </div>
+  `;
+
+  const header = shell.querySelector(".top-header");
+  if (header) {
+    header.insertAdjacentElement("afterend", extraViewsContainer);
+  } else {
+    shell.prepend(extraViewsContainer);
+  }
+
   // =========================================================================
   // 3. إدارة المحفظة والكرتات والخصم والتحذير والتحويل
   // =========================================================================
@@ -241,515 +822,21 @@
 
         if (cBal >= amount) {
           capLocal.balance = cBal - amount;
-          capLocal.history.unshift({ title: `شراء كرت رحلات (${code})`, amount, type: "out", dateStr });
-          saveLocalCaptainWallet(capLocal);
-        } else if (uBal >= amount) {
-          localWallet.balance = uBal - amount;
-          localWallet.history.push({ title: `شراء كرت رحلات (${code})`, amount, type: "out", dateStr });
-          localWallet.vouchers.push(voucherObj);
-          saveLocalWallet(localWallet);
-        } else {
-          throw new Error(buildInsufficientWarningText(amount, Math.max(uBal, cBal)));
-        }
-
-        if (cBal >= amount) {
-          const updatedLocal = getLocalWallet();
-          updatedLocal.vouchers.push(voucherObj);
-          saveLocalWallet(updatedLocal);
-        }
-
-        const ownerLedger = getLocalOwnerLedger();
-        ownerLedger.balance = Number(ownerLedger.balance || 0) + amount;
-        ownerLedger.sales.unshift({
-          voucherCode: code,
-          amount,
-          paymentMethod: "wallet_deduction",
-          buyerName: buyer.name,
-          buyerPhone: buyer.phone,
-          dateStr,
-          timestamp: nowTs
-        });
-        saveLocalOwnerLedger(ownerLedger);
-      }
-
-      showSinglePurchasedVoucher(code);
-      await refreshWalletDisplays();
-      notify(`تم خصم ${amount.toLocaleString()} د.ع وإصدار الكرت ${code}`);
-    } catch (err) {
-      const msg = err.message || "تعذر إتمام شراء الكرت";
-      const warnBox = document.getElementById("walletLowWarningBox");
-      if (warnBox) {
-        warnBox.textContent = msg;
-        warnBox.style.display = "block";
-      }
-      notify(msg);
-    } finally {
-      buyBtn.disabled = false;
-      buyBtn.textContent = "شراء الكرت";
-    }
-  });
-
-  document.getElementById("redeemVoucherBtn").addEventListener("click", async () => {
-    const inputEl = document.getElementById("voucherCodeInput");
-    const code = inputEl.value.trim().toUpperCase();
-    if (!code) {
-      notify("أدخل رمز الكرت أولاً");
-      return;
-    }
-
-    const redeemBtn = document.getElementById("redeemVoucherBtn");
-    redeemBtn.disabled = true;
-    redeemBtn.textContent = "جاري التحقق...";
-
-    try {
-      const cloudDb = await ensureFirestore();
-      const userId = getUserId();
-      const dateStr = new Date().toLocaleString("ar-IQ");
-
-      if (cloudDb) {
-        const voucherRef = cloudDb.collection("vouchers").doc(code);
-        const walletRef = cloudDb.collection("wallets").doc(userId);
-
-        const added = await cloudDb.runTransaction(async (tx) => {
-          const vDoc = await tx.get(voucherRef);
-          if (!vDoc.exists) throw new Error("رمز الكرت غير صحيح أو غير موجود");
-          const vData = vDoc.data();
-          if (vData.used === true) throw new Error("هذا الكرت مستخدم مسبقاً ولا يمكن تكراره");
-
-          const wDoc = await tx.get(walletRef);
-          const curBal = wDoc.exists ? Number(wDoc.data().balance || 0) : 0;
-          const amt = Number(vData.amount || 0);
-
-          tx.update(voucherRef, { used: true, usedBy: userId, usedAt: dateStr });
-          tx.set(walletRef, { balance: curBal + amt, updatedAt: dateStr }, { merge: true });
-          tx.set(walletRef.collection("transactions").doc(), {
-            title: `شحن كرت (${code})`,
-            amount: amt,
-            type: "in",
-            dateStr,
-            timestamp: Date.now()
-          });
-          return amt;
-        });
-
-        inputEl.value = "";
-        notify(`تم شحن المحفظة بمبلغ ${added.toLocaleString()} د.ع`);
-      } else {
-        const local = getLocalWallet();
-        const v = local.vouchers.find(item => item.code === code);
-        if (!v) {
-          notify("رمز الكرت غير صحيح أو غير موجود");
-          return;
-        }
-        if (v.used) {
-          notify(`هذا الكرت مستخدم مسبقاً (${v.usedAt}) ولا يمكن تكراره`);
-          return;
-        }
-        v.used = true;
-        v.usedAt = dateStr;
-        local.balance += Number(v.amount || 0);
-        local.history.push({ title: `شحن كرت (${code})`, amount: Number(v.amount || 0), type: "in", dateStr });
-        saveLocalWallet(local);
-        inputEl.value = "";
-        await refreshWalletDisplays();
-        notify(`تم شحن المحفظة بمبلغ ${Number(v.amount).toLocaleString()} د.ع`);
-      }
-    } catch (err) {
-      notify(err.message || "تعذر تفعيل الكرت");
-    } finally {
-      redeemBtn.disabled = false;
-      redeemBtn.textContent = "تفعيل الكرت وإضافة الرصيد";
-    }
-  });
-
-  async function deductCustomerFare(amount, tripLabel) {
-    const hasTakenFirstRide = localStorage.getItem("saree_first_ride_used") === "true";
-    if (window.remoteAppConfig && window.remoteAppConfig.first_ride_free === true && !hasTakenFirstRide) {
-      localStorage.setItem("saree_first_ride_used", "true");
-      notify("🎉 مبروك! رحلتك الأولى مجانية هدية من تكسي سريع");
-      return { ok: true, isFreeGift: true };
-    }
-
-    const dateStr = new Date().toLocaleString("ar-IQ");
-    const cloudDb = await ensureFirestore();
-    const userId = getUserId();
-
-    if (cloudDb) {
-      const walletRef = cloudDb.collection("wallets").doc(userId);
-      await cloudDb.runTransaction(async (tx) => {
-        const wDoc = await tx.get(walletRef);
-        const curBal = wDoc.exists ? Number(wDoc.data().balance || 0) : 0;
-        if (curBal < amount) {
-          throw new Error(`رصيد المحفظة (${curBal.toLocaleString()} د.ع) أقل من الأجرة (${amount.toLocaleString()} د.ع)`);
-        }
-        tx.set(walletRef, { balance: curBal - amount, updatedAt: dateStr }, { merge: true });
-        tx.set(walletRef.collection("transactions").doc(), {
-          title: tripLabel,
-          amount,
-          type: "out",
-          dateStr,
-          timestamp: Date.now()
-        });
-      });
-      return { ok: true };
-    }
-
-    const local = getLocalWallet();
-    if (local.balance < amount) {
-      return { ok: false, message: `رصيد المحفظة (${local.balance.toLocaleString()} د.ع) غير كافٍ` };
-    }
-    local.balance -= amount;
-    local.history.push({ title: tripLabel, amount, type: "out", dateStr });
-    saveLocalWallet(local);
-    await refreshWalletDisplays();
-    return { ok: true };
-  }
-
-  async function creditCaptainOnTripComplete(tripObj) {
-    if (!tripObj || !tripObj.paidFromWallet || !tripObj.fareNumber || tripObj.fareNumber <= 0) return;
-    const netAmount = Math.max(0, Math.round(tripObj.fareNumber * (1 - CAPTAIN_COMMISSION_RATE)));
-    const dateStr = new Date().toLocaleString("ar-IQ");
-    const capId = getCaptainWalletId();
-    const cloudDb = await ensureFirestore();
-
-    if (cloudDb) {
-      const capWalletRef = cloudDb.collection("captain_wallets").doc(capId);
-      await cloudDb.runTransaction(async (tx) => {
-        const doc = await tx.get(capWalletRef);
-        const curBal = doc.exists ? Number(doc.data().balance || 0) : 0;
-        tx.set(capWalletRef, { balance: curBal + netAmount, updatedAt: dateStr }, { merge: true });
-        tx.set(capWalletRef.collection("transactions").doc(), {
-          title: `أجرة رحلة (${tripObj.from} ← ${tripObj.to})`,
-          amount: netAmount,
-          type: "in",
-          dateStr,
-          timestamp: Date.now()
-        });
-      });
-    } else {
-      const capLocal = getLocalCaptainWallet();
-      capLocal.balance += netAmount;
-      capLocal.history.push({ title: `أجرة رحلة (${tripObj.from} ← ${tripObj.to})`, amount: netAmount, type: "in", dateStr });
-      saveLocalCaptainWallet(capLocal);
-    }
-
-    tripObj.paidFromWallet = false;
-    await refreshWalletDisplays();
-    notify(`تم تحويل ${netAmount.toLocaleString()} د.ع إلى محفظة الكابتن`);
-  }
-
-  // =========================================================================
-  // 4. إضافة خيار الدفع من المحفظة داخل شاشة التكسي (#customerView)
-  // =========================================================================
-  const customerView = document.getElementById("customerView");
-  if (customerView && !document.getElementById("sareePayMethodBox")) {
-    const payBox = document.createElement("div");
-    payBox.id = "sareePayMethodBox";
-    payBox.style.cssText = `margin: 10px 0; padding: 10px 12px; background: #FFF4EC; border: 1px solid #FFD8BF; border-radius: 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; font-weight: 800;`;
-    payBox.innerHTML = `
-      <div>
-        <span style="display:block;color:#1F2937;">طريقة الدفع للرحلة:</span>
-        <span id="liveWalletHint" style="color:#E56509;font-size:11px;">رصيد المحفظة: 0 د.ع</span>
-      </div>
-      <select id="ridePaymentMethod" style="padding:7px 10px;border-radius:10px;border:1px solid #FDBA74;background:#fff;font-weight:800;font-size:12px;color:#1F2937;">
-        <option value="wallet">المحفظة (خصم تلقائي)</option>
-        <option value="cash">نقداً للكابتن</option>
-      </select>
-    `;
-
-    const fareEl = document.getElementById("fareAmount");
-    if (fareEl && fareEl.parentElement) {
-      fareEl.parentElement.insertAdjacentElement("afterend", payBox);
-    } else {
-      customerView.prepend(payBox);
-    }
-
-    customerView.addEventListener("click", async function (e) {
-      const btn = e.target.closest("button");
-      if (!btn) return;
-      const txt = (btn.textContent || "").trim();
-      const isOrderBtn = txt.includes("تأكيد") || txt.includes("طلب") || txt.includes("احجز");
-      if (!isOrderBtn || btn.dataset.walletPass === "true") return;
-
-      const methodEl = document.getElementById("ridePaymentMethod");
-      if (!methodEl || methodEl.value !== "wallet") return;
-
-      const fareNum = parseFareAmount();
-      if (fareNum <= 0) return;
-
-      e.preventDefault();
-      e.stopImmediatePropagation();
-
-      const pickup = (document.getElementById("pickupInput")?.value || "").trim() || "نقطة الانطلاق";
-      const dropoff = (document.getElementById("dropoffInput")?.value || "").trim() || "الوجهة";
-      const label = `رحلة: ${pickup} ← ${dropoff}`;
-
-      btn.disabled = true;
-      const prevLabel = btn.textContent;
-      btn.textContent = "جاري الخصم...";
-
-      try {
-        const res = await deductCustomerFare(fareNum, label);
-        if (!res.ok) {
-          notify(res.message || "رصيد المحفظة غير كافٍ");
-          return;
-        }
-        lastPaidTrip = {
-          from: pickup,
-          to: dropoff,
-          fareText: fareNum.toLocaleString() + " د.ع",
-          fareNumber: fareNum,
-          paidFromWallet: true
-        };
-        await refreshWalletDisplays();
-      // =========================================================================
-  // 3. إدارة المحفظة والكرتات والخصم والتحذير والتحويل
-  // =========================================================================
-  let lastPaidTrip = null;
-
-  function getLocalWallet() {
-    return {
-      balance: Number(localStorage.getItem("saree_wallet_balance") || 0),
-      vouchers: JSON.parse(localStorage.getItem("saree_vouchers_db") || "[]"),
-      history: JSON.parse(localStorage.getItem("saree_wallet_history") || "[]")
-    };
-  }
-
-  function saveLocalWallet(w) {
-    localStorage.setItem("saree_wallet_balance", String(w.balance));
-    localStorage.setItem("saree_vouchers_db", JSON.stringify(w.vouchers));
-    localStorage.setItem("saree_wallet_history", JSON.stringify(w.history));
-  }
-
-  function getLocalCaptainWallet() {
-    return JSON.parse(localStorage.getItem("saree_cap_wallet") || '{"balance":0,"history":[]}');
-  }
-
-  function saveLocalCaptainWallet(w) {
-    localStorage.setItem("saree_cap_wallet", JSON.stringify(w));
-  }
-
-  function getLocalOwnerLedger() {
-    return JSON.parse(localStorage.getItem("saree_owner_ledger") || '{"balance":0,"sales":[]}');
-  }
-
-  function saveLocalOwnerLedger(ledger) {
-    localStorage.setItem("saree_owner_ledger", JSON.stringify(ledger));
-  }
-
-  function buildInsufficientWarningText(selectedAmount, availableBal) {
-    if (availableBal <= 0) {
-      return `⚠️ تحذير: لا تملك أي رصيد في المحفظة حالياً (الرصيد: 0 د.ع) لشراء كرت بقيمة ${selectedAmount.toLocaleString()} د.ع.`;
-    }
-    return `⚠️ تحذير: رصيد المحفظة الحالي (${availableBal.toLocaleString()} د.ع) لا يغطي سعر الكرت (${selectedAmount.toLocaleString()} د.ع).`;
-  }
-
-  function syncWalletWarningState() {
-    const tierSelect = document.getElementById("capVoucherTier");
-    const selectedAmount = Number(tierSelect ? tierSelect.value : 5000);
-    const availableBal = getActivePurchaseWalletBalance();
-    const badge = document.getElementById("capWalletBalanceBadge");
-    const warnBox = document.getElementById("walletLowWarningBox");
-
-    if (badge) {
-      badge.textContent = `رصيد المحفظة: ${availableBal.toLocaleString()} د.ع`;
-    }
-    if (warnBox) {
-      if (availableBal < selectedAmount) {
-        warnBox.textContent = buildInsufficientWarningText(selectedAmount, availableBal);
-        warnBox.style.display = "block";
-      } else {
-        warnBox.style.display = "none";
-        warnBox.textContent = "";
-      }
-    }
-  }
-
-  function renderHistoryList(items) {
-    const histEl = document.getElementById("walletHistoryList");
-    if (!histEl) return;
-    if (!items || items.length === 0) {
-      histEl.innerHTML = `<p style="font-size:12px;color:#6B7280;">لا توجد حركات مالية حتى الآن.</p>`;
-      return;
-    }
-    histEl.innerHTML = items.map(item => `
-      <div class="saree-row-item">
-        <div>
-          <strong style="font-size:13px;display:block;">${item.title}</strong>
-          <span style="font-size:11px;color:#6B7280;">${item.dateStr || item.date || ""}</span>
-        </div>
-        <strong style="font-size:13px;color:${item.type === "in" ? "#16A34A" : "#DC2626"};">
-          ${item.type === "in" ? "+" : "-"}${Number(item.amount).toLocaleString()} د.ع
-        </strong>
-      </div>
-    `).join("");
-  }
-
-  async function refreshWalletDisplays() {
-    const badge = document.getElementById("walletSyncBadge");
-    const balDisplay = document.getElementById("walletBalanceDisplay");
-    const hintEl = document.getElementById("liveWalletHint");
-    const cloudDb = await ensureFirestore();
-
-    if (cloudDb) {
-      if (badge) badge.textContent = "متصل بالسحابة ✓";
-      const userId = getUserId();
-      const capId = getCaptainWalletId();
-
-      cloudDb.collection("wallets").doc(userId).onSnapshot((doc) => {
-        const bal = doc.exists ? Number(doc.data().balance || 0) : 0;
-        currentUserBalance = bal;
-        if (balDisplay) balDisplay.textContent = bal.toLocaleString() + " د.ع";
-        if (hintEl) hintEl.textContent = `رصيد المحفظة: ${bal.toLocaleString()} د.ع`;
-        syncWalletWarningState();
-      });
-
-      cloudDb.collection("captain_wallets").doc(capId).onSnapshot((doc) => {
-        const capBal = doc.exists ? Number(doc.data().balance || 0) : 0;
-        currentCaptainBalance = capBal;
-        syncWalletWarningState();
-      });
-
-      cloudDb.collection("wallets").doc(userId).collection("transactions")
-        .orderBy("timestamp", "desc").limit(20).onSnapshot((snap) => {
-          renderHistoryList(snap.docs.map(d => d.data()));
-        });
-    } else {
-      if (badge) badge.textContent = "وضع محلي";
-      const local = getLocalWallet();
-      const capLocal = getLocalCaptainWallet();
-      currentUserBalance = Number(local.balance || 0);
-      currentCaptainBalance = Number(capLocal.balance || 0);
-      if (balDisplay) balDisplay.textContent = currentUserBalance.toLocaleString() + " د.ع";
-      if (hintEl) hintEl.textContent = `رصيد المحفظة: ${currentUserBalance.toLocaleString()} د.ع`;
-      syncWalletWarningState();
-      renderHistoryList(local.history.slice().reverse());
-    }
-  }
-
-  function showSinglePurchasedVoucher(code) {
-    const box = document.getElementById("singlePurchasedVoucherBox");
-    const codeText = document.getElementById("singleVoucherCodeText");
-    if (!box || !codeText) return;
-    codeText.textContent = code;
-    box.style.display = "flex";
-  }
-
-  document.getElementById("capVoucherTier").addEventListener("change", syncWalletWarningState);
-
-  document.getElementById("copySingleVoucherBtn").addEventListener("click", function () {
-    const codeText = document.getElementById("singleVoucherCodeText");
-    const val = codeText ? codeText.textContent.trim() : "";
-    if (!val) return;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(val).catch(() => {});
-    }
-    notify("تم نسخ رمز الكرت: " + val);
-  });
-
-  document.getElementById("buyCaptainVoucherBtn").addEventListener("click", async function () {
-    const amount = Number(document.getElementById("capVoucherTier").value || 5000);
-    const availableBal = getActivePurchaseWalletBalance();
-
-    if (availableBal <= 0 || availableBal < amount) {
-      const warnMsg = buildInsufficientWarningText(amount, availableBal);
-      const warnBox = document.getElementById("walletLowWarningBox");
-      if (warnBox) {
-        warnBox.textContent = warnMsg;
-        warnBox.style.display = "block";
-      }
-      notify(warnMsg);
-      return;
-    }
-
-    const buyBtn = document.getElementById("buyCaptainVoucherBtn");
-    buyBtn.disabled = true;
-    buyBtn.textContent = "جاري الخصم وإصدار الكرت...";
-
-    try {
-      const buyer = getCaptainProfile();
-      const userId = getUserId();
-      const capId = getCaptainWalletId();
-      const code = generateVoucherCode();
-      const dateStr = new Date().toLocaleString("ar-IQ");
-      const nowTs = Date.now();
-      const cloudDb = await ensureFirestore();
-
-      const voucherObj = {
-        code,
-        amount,
-        used: false,
-        usedBy: null,
-        usedAt: null,
-        paymentMethod: "wallet_deduction",
-        issuedToCaptain: buyer.name,
-        captainPhone: buyer.phone,
-        createdAt: dateStr,
-        timestamp: nowTs
-      };
-
-      if (cloudDb) {
-        const userWalletRef = cloudDb.collection("wallets").doc(userId);
-        const capWalletRef = cloudDb.collection("captain_wallets").doc(capId);
-        const ownerRef = cloudDb.collection("owner_ledger").doc(OWNER_ACCOUNT_ID);
-        const voucherRef = cloudDb.collection("vouchers").doc(code);
-
-        await cloudDb.runTransaction(async (tx) => {
-          const uDoc = await tx.get(userWalletRef);
-          const cDoc = await tx.get(capWalletRef);
-          const uBal = uDoc.exists ? Number(uDoc.data().balance || 0) : 0;
-          const cBal = cDoc.exists ? Number(cDoc.data().balance || 0) : 0;
-
-          if (cBal >= amount) {
-            tx.set(capWalletRef, { balance: cBal - amount, updatedAt: dateStr }, { merge: true });
-            tx.set(capWalletRef.collection("transactions").doc(), {
-              title: `شراء كرت رحلات (${code})`,
-              amount,
-              type: "out",
-              dateStr,
-              timestamp: nowTs
-            });
-          } else if (uBal >= amount) {
-            tx.set(userWalletRef, { balance: uBal - amount, updatedAt: dateStr }, { merge: true });
-            tx.set(userWalletRef.collection("transactions").doc(), {
-              title: `شراء كرت رحلات (${code})`,
-              amount,
-              type: "out",
-              dateStr,
-              timestamp: nowTs
-            });
-          } else {
-            throw new Error(buildInsufficientWarningText(amount, Math.max(uBal, cBal)));
-          }
-
-          const ownerDoc = await tx.get(ownerRef);
-          const ownerBal = ownerDoc.exists ? Number(ownerDoc.data().balance || 0) : 0;
-          tx.set(ownerRef, { balance: ownerBal + amount, updatedAt: dateStr }, { merge: true });
-          tx.set(ownerRef.collection("sales").doc(), {
-            voucherCode: code,
+          capLocal.history.unshift({
+            title: `شراء كرت رحلات (${code})`,
             amount,
-            paymentMethod: "wallet_deduction",
-            buyerName: buyer.name,
-            buyerPhone: buyer.phone,
-            dateStr,
-            timestamp: nowTs
+            type: "out",
+            dateStr
           });
-
-          tx.set(voucherRef, voucherObj);
-        });
-      } else {
-        const capLocal = getLocalCaptainWallet();
-        const localWallet = getLocalWallet();
-        const cBal = Number(capLocal.balance || 0);
-        const uBal = Number(localWallet.balance || 0);
-
-        if (cBal >= amount) {
-          capLocal.balance = cBal - amount;
-          capLocal.history.unshift({ title: `شراء كرت رحلات (${code})`, amount, type: "out", dateStr });
           saveLocalCaptainWallet(capLocal);
         } else if (uBal >= amount) {
           localWallet.balance = uBal - amount;
-          localWallet.history.push({ title: `شراء كرت رحلات (${code})`, amount, type: "out", dateStr });
+          localWallet.history.push({
+            title: `شراء كرت رحلات (${code})`,
+            amount,
+            type: "out",
+            dateStr
+          });
           localWallet.vouchers.push(voucherObj);
           saveLocalWallet(localWallet);
         } else {
@@ -852,7 +939,12 @@
         v.used = true;
         v.usedAt = dateStr;
         local.balance += Number(v.amount || 0);
-        local.history.push({ title: `شحن كرت (${code})`, amount: Number(v.amount || 0), type: "in", dateStr });
+        local.history.push({
+          title: `شحن كرت (${code})`,
+          amount: Number(v.amount || 0),
+          type: "in",
+          dateStr
+        });
         saveLocalWallet(local);
         inputEl.value = "";
         await refreshWalletDisplays();
@@ -867,13 +959,6 @@
   });
 
   async function deductCustomerFare(amount, tripLabel) {
-    const hasTakenFirstRide = localStorage.getItem("saree_first_ride_used") === "true";
-    if (window.remoteAppConfig && window.remoteAppConfig.first_ride_free === true && !hasTakenFirstRide) {
-      localStorage.setItem("saree_first_ride_used", "true");
-      notify("🎉 مبروك! رحلتك الأولى مجانية هدية من تكسي سريع");
-      return { ok: true, isFreeGift: true };
-    }
-
     const dateStr = new Date().toLocaleString("ar-IQ");
     const cloudDb = await ensureFirestore();
     const userId = getUserId();
@@ -933,7 +1018,12 @@
     } else {
       const capLocal = getLocalCaptainWallet();
       capLocal.balance += netAmount;
-      capLocal.history.push({ title: `أجرة رحلة (${tripObj.from} ← ${tripObj.to})`, amount: netAmount, type: "in", dateStr });
+      capLocal.history.push({
+        title: `أجرة رحلة (${tripObj.from} ← ${tripObj.to})`,
+        amount: netAmount,
+        type: "in",
+        dateStr
+      });
       saveLocalCaptainWallet(capLocal);
     }
 
@@ -949,7 +1039,19 @@
   if (customerView && !document.getElementById("sareePayMethodBox")) {
     const payBox = document.createElement("div");
     payBox.id = "sareePayMethodBox";
-    payBox.style.cssText = `margin: 10px 0; padding: 10px 12px; background: #FFF4EC; border: 1px solid #FFD8BF; border-radius: 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; font-weight: 800;`;
+    payBox.style.cssText = `
+      margin: 10px 0;
+      padding: 10px 12px;
+      background: #FFF4EC;
+      border: 1px solid #FFD8BF;
+      border-radius: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      font-weight: 800;
+    `;
     payBox.innerHTML = `
       <div>
         <span style="display:block;color:#1F2937;">طريقة الدفع للرحلة:</span>
@@ -1006,9 +1108,7 @@
           paidFromWallet: true
         };
         await refreshWalletDisplays();
-        if (!res.isFreeGift) {
-          notify(`تم خصم ${fareNum.toLocaleString()} د.ع من المحفظة`);
-        }
+        notify(`تم خصم ${fareNum.toLocaleString()} د.ع من المحفظة`);
 
         btn.dataset.walletPass = "true";
         btn.disabled = false;
@@ -1025,12 +1125,36 @@
   }
 
   // =========================================================================
-  // 5. وضع الكابتن: خريطة طلبات قريبة + مسار الرحلة + 30 ثانية
+  // 5. وضع الكابتن: خريطة طلبات قريبة + مسار الرحلة (من أين/إلى أين) + 30 ثانية
   // =========================================================================
   const nearbyRequestsQueue = [
-    { id: "req_1", from: "التاجي - الشارع العام", to: "باب المعظم - بغداد", fareText: "5,000 د.ع", fareNumber: 5000, customerCoords: [33.525, 44.265], dropoffCoords: [33.347, 44.385] },
-    { id: "req_2", from: "الكاظمية - ساحة الزهراء", to: "المنصور - شارع 14 رمضان", fareText: "6,000 د.ع", fareNumber: 6000, customerCoords: [33.379, 44.342], dropoffCoords: [33.318, 44.349] },
-    { id: "req_3", from: "الكرادة - ساحة كهرمانة", to: "الرصافي - ساحة التحرير", fareText: "4,500 د.ع", fareNumber: 4500, customerCoords: [33.307, 44.426], dropoffCoords: [33.328, 44.410] }
+    {
+      id: "req_1",
+      from: "التاجي - الشارع العام",
+      to: "باب المعظم - بغداد",
+      fareText: "5,000 د.ع",
+      fareNumber: 5000,
+      customerCoords: [33.4285, 44.2620],
+      dropoffCoords: [33.3455, 44.3832]
+    },
+    {
+      id: "req_2",
+      from: "الكاظمية - ساحة الزهراء",
+      to: "المنصور - شارع 14 رمضان",
+      fareText: "6,000 د.ع",
+      fareNumber: 6000,
+      customerCoords: [33.3792, 44.3388],
+      dropoffCoords: [33.3145, 44.3420]
+    },
+    {
+      id: "req_3",
+      from: "الكرادة - ساحة كهرمانة",
+      to: "الرصافي - ساحة التحرير",
+      fareText: "4,500 د.ع",
+      fareNumber: 4500,
+      customerCoords: [33.3175, 44.4165],
+      dropoffCoords: [33.3298, 44.4052]
+    }
   ];
 
   let currentQueueIndex = 0;
@@ -1060,7 +1184,7 @@
   async function fetchRoadRouteCoords(fromCoords, toCoords) {
     const fallback = [fromCoords, toCoords];
     try {
-      const url = `https://project-osrm.org{fromCoords[1]},${fromCoords[0]};${toCoords[1]},${toCoords[0]}?overview=full&geometries=geojson`;
+      const url = `https://router.project-osrm.org/route/v1/driving/${fromCoords[1]},${fromCoords[0]};${toCoords[1]},${toCoords[0]}?overview=full&geometries=geojson`;
       const res = await fetch(url);
       if (!res.ok) return fallback;
       const data = await res.json();
@@ -1075,7 +1199,9 @@
   const driverView = document.getElementById("driverView");
   if (driverView) {
     const oldIncoming = document.getElementById("incomingRequests");
-    if (oldIncoming) oldIncoming.style.display = "none";
+    if (oldIncoming) {
+      oldIncoming.style.display = "none";
+    }
 
     if (!document.getElementById("captainRadarAndDispatchBox")) {
       const dispatchBox = document.createElement("div");
@@ -1099,8 +1225,14 @@
             <strong id="liveReqFareText" style="font-size:16px;font-weight:900;color:#1D4ED8;">5,000 د.ع</strong>
           </div>
           <div class="trip-route-box">
-            <div class="trip-point-row"><span class="dot-from"></span><span>من أين: <strong id="liveReqFromText">التاجي - الشارع العام</strong></span></div>
-            <div class="trip-point-row"><span class="dot-to"></span><span>إلى أين: <strong id="liveReqToText">باب المعظم - بغداد</strong></span></div>
+            <div class="trip-point-row">
+              <span class="dot-from"></span>
+              <span>من أين: <strong id="liveReqFromText">التاجي - الشارع العام</strong></span>
+            </div>
+            <div class="trip-point-row">
+              <span class="dot-to"></span>
+              <span>إلى أين: <strong id="liveReqToText">باب المعظم - بغداد</strong></span>
+            </div>
           </div>
           <button type="button" class="primary-btn" id="captainAcceptLiveBtn">قبول الرحلة</button>
         </div>
@@ -1111,14 +1243,21 @@
             <span id="acceptedTripFare" style="font-size:14px;font-weight:900;color:#1D4ED8;">5,000 د.ع</span>
           </div>
           <div class="trip-route-box">
-            <div class="trip-point-row"><span class="dot-from"></span><span>من أين: <strong id="acceptedFromText">التاجي - الشارع العام</strong></span></div>
-            <div class="trip-point-row"><span class="dot-to"></span><span>إلى أين: <strong id="acceptedToText">باب المعظم - بغداد</strong></span></div>
+            <div class="trip-point-row">
+              <span class="dot-from"></span>
+              <span>من أين: <strong id="acceptedFromText">التاجي - الشارع العام</strong></span>
+            </div>
+            <div class="trip-point-row">
+              <span class="dot-to"></span>
+              <span>إلى أين: <strong id="acceptedToText">باب المعظم - بغداد</strong></span>
+            </div>
           </div>
           <div style="font-size:12px;font-weight:800;color:#374151;">📍 مسار الرحلة وموقع الزبون والوجهة على الخريطة:</div>
           <div id="captain-map"></div>
           <button type="button" class="primary-btn blue" style="margin-top:10px;padding:10px;font-size:13px;" id="completeCaptainTripBtn">إتمام الرحلة</button>
         </div>
       `;
+
       const driverCard = driverView.querySelector(".driver-card") || driverView;
       driverCard.appendChild(dispatchBox);
     }
@@ -1131,7 +1270,11 @@
   async function drawRouteOnMap(mapObj, existingLayerRefSetter, fromCoords, toCoords, color) {
     if (!mapObj || typeof L === "undefined") return;
     const coords = await fetchRoadRouteCoords(fromCoords, toCoords);
-    const poly = L.polyline(coords, { color: color || "#FF7A1A", weight: 4, opacity: 0.9 }).addTo(mapObj);
+    const poly = L.polyline(coords, {
+      color: color || "#FF7A1A",
+      weight: 4,
+      opacity: 0.9
+    }).addTo(mapObj);
     existingLayerRefSetter(poly);
     return poly;
   }
@@ -1141,16 +1284,19 @@
     const radarEl = document.getElementById("captain-radar-map");
     if (!radarEl) return;
 
-    const captainPos = [33.520, 44.270];
+    const captainPos = [33.3680, 44.3550];
     if (!radarMapInstance) {
       radarMapInstance = L.map("captain-radar-map", { zoomControl: false }).setView(captainPos, 12);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(radarMapInstance);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "© OpenStreetMap",
+        maxZoom: 19
+      }).addTo(radarMapInstance);
 
       const capIcon = L.divIcon({
         className: "",
         html: `<div style="background:#111827;color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #FF7A1A;white-space:nowrap;">موقع الكابتن</div>`,
-        iconSize: [90, 26],
-        iconAnchor: [45, 13]
+        iconSize: [82, 26],
+        iconAnchor: [41, 13]
       });
       radarCaptainMarker = L.marker(captainPos, { icon: capIcon }).addTo(radarMapInstance);
     }
@@ -1163,8 +1309,8 @@
       const pinIcon = L.divIcon({
         className: "",
         html: `<div style="background:${isSelected ? "#FF7A1A" : "#1D4ED8"};color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.22);">طلب ${idx + 1} • ${req.fareText}</div>`,
-        iconSize: [110, 26],
-        iconAnchor: [55, 13]
+        iconSize: [96, 26],
+        iconAnchor: [48, 13]
       });
 
       const marker = L.marker(req.customerCoords, { icon: pinIcon }).addTo(radarMapInstance);
@@ -1181,10 +1327,16 @@
     }
 
     if (selectedReq) {
-      const routePoly = await drawRouteOnMap(radarMapInstance, (layer) => { radarRouteLayer = layer; }, selectedReq.customerCoords, selectedReq.dropoffCoords, "#FF7A1A");
+      const routePoly = await drawRouteOnMap(
+        radarMapInstance,
+        (layer) => { radarRouteLayer = layer; },
+        selectedReq.customerCoords,
+        selectedReq.dropoffCoords,
+        "#FF7A1A"
+      );
       if (routePoly) {
         const bounds = L.latLngBounds([captainPos, selectedReq.customerCoords, selectedReq.dropoffCoords]);
-        radarMapInstance.fitBounds(bounds, { padding: [30, 30] });
+        radarMapInstance.fitBounds(bounds, { padding: [24, 24] });
       }
     }
 
@@ -1195,8 +1347,11 @@
     const badge = document.getElementById("captainAcceptTimerBadge");
     if (!badge) return;
     badge.textContent = `⏱️ ${sec} ثانية للقبول`;
-    if (sec <= 10) badge.classList.add("urgent");
-    else badge.classList.remove("urgent");
+    if (sec <= 10) {
+      badge.classList.add("urgent");
+    } else {
+      badge.classList.remove("urgent");
+    }
   }
 
   function stopRequestCountdown() {
@@ -1242,12 +1397,15 @@
     const mapEl = document.getElementById("captain-map");
     if (!mapEl) return;
 
-    const custPos = trip.customerCoords || [33.525, 44.265];
-    const dropPos = trip.dropoffCoords || [33.347, 44.385];
+    const custPos = trip.customerCoords || [33.4285, 44.2620];
+    const dropPos = trip.dropoffCoords || [33.3455, 44.3832];
 
     if (!captainMapInstance) {
       captainMapInstance = L.map("captain-map", { zoomControl: false }).setView(custPos, 13);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(captainMapInstance);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "© OpenStreetMap",
+        maxZoom: 19
+      }).addTo(captainMapInstance);
     }
 
     if (customerPinMarker) captainMapInstance.removeLayer(customerPinMarker);
@@ -1257,23 +1415,30 @@
     const customerIcon = L.divIcon({
       className: "",
       html: `<div style="background:#FF7A1A;color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.25);">من أين • الزبون</div>`,
-      iconSize: [110, 26],
-      iconAnchor: [55, 13]
+      iconSize: [96, 26],
+      iconAnchor: [48, 13]
     });
 
     const dropoffIcon = L.divIcon({
       className: "",
       html: `<div style="background:#1D4ED8;color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.25);">إلى أين • الوجهة</div>`,
-      iconSize: [110, 26],
-      iconAnchor: [55, 13]
+      iconSize: [96, 26],
+      iconAnchor: [48, 13]
     });
 
     customerPinMarker = L.marker(custPos, { icon: customerIcon }).addTo(captainMapInstance);
     dropoffPinMarker = L.marker(dropPos, { icon: dropoffIcon }).addTo(captainMapInstance);
 
-    const routePoly = await drawRouteOnMap(captainMapInstance, (layer) => { captainRouteLayer = layer; }, custPos, dropPos, "#FF7A1A");
+    const routePoly = await drawRouteOnMap(
+      captainMapInstance,
+      (layer) => { captainRouteLayer = layer; },
+      custPos,
+      dropPos,
+      "#FF7A1A"
+    );
+
     if (routePoly) {
-      captainMapInstance.fitBounds(routePoly.getBounds(), { padding: [30, 30] });
+      captainMapInstance.fitBounds(routePoly.getBounds(), { padding: [24, 24] });
     }
     setTimeout(() => captainMapInstance.invalidateSize(), 200);
   }
@@ -1305,9 +1470,18 @@
       const dropoffInput = document.getElementById("dropoffInput");
       const fareEl = document.getElementById("fareAmount");
 
-      const fromVal = (pickupInput && pickupInput.value.trim()) ? pickupInput.value.trim() : (lastPaidTrip ? lastPaidTrip.from : item.from);
-      const toVal = (dropoffInput && dropoffInput.value.trim()) ? dropoffInput.value.trim() : (lastPaidTrip ? lastPaidTrip.to : item.to);
-      const fareTextVal = (fareEl && fareEl.textContent.trim()) ? fareEl.textContent.trim() : (lastPaidTrip ? lastPaidTrip.fareText : item.fareText);
+      const fromVal = (pickupInput && pickupInput.value.trim())
+        ? pickupInput.value.trim()
+        : (lastPaidTrip ? lastPaidTrip.from : item.from);
+
+      const toVal = (dropoffInput && dropoffInput.value.trim())
+        ? dropoffInput.value.trim()
+        : (lastPaidTrip ? lastPaidTrip.to : item.to);
+
+      const fareTextVal = (fareEl && fareEl.textContent.trim())
+        ? fareEl.textContent.trim()
+        : (lastPaidTrip ? lastPaidTrip.fareText : item.fareText);
+
       const fareNumVal = parseFareAmount(fareTextVal) || item.fareNumber;
 
       activeTripData = {
@@ -1344,9 +1518,18 @@
   bottomBar.className = "saree-bottom-nav";
   bottomBar.id = "sareeBottomNav";
   bottomBar.innerHTML = `
-    <button type="button" class="saree-nav-btn active" id="pNavHome"><span>🏠</span><span>الرئيسية</span></button>
-    <button type="button" class="saree-nav-btn" id="pNavDiscounts"><span>🏷️</span><span>الخصومات</span></button>
-    <button type="button" class="saree-nav-btn" id="pNavAccount"><span>👤</span><span>الحساب</span></button>
+    <button type="button" class="saree-nav-btn active" id="pNavHome">
+      <span>🏠</span>
+      <span>الرئيسية</span>
+    </button>
+    <button type="button" class="saree-nav-btn" id="pNavDiscounts">
+      <span>🏷️</span>
+      <span>الخصومات</span>
+    </button>
+    <button type="button" class="saree-nav-btn" id="pNavAccount">
+      <span>👤</span>
+      <span>الحساب</span>
+    </button>
   `;
   shell.appendChild(bottomBar);
 
@@ -1389,8 +1572,12 @@
     } else {
       stopRequestCountdown();
     }
-    if (viewId === "sareeCardsPatch") refreshWalletDisplays();
-    if (viewId === "sareeAccountPatch") refreshAccountInfo();
+    if (viewId === "sareeCardsPatch") {
+      refreshWalletDisplays();
+    }
+    if (viewId === "sareeAccountPatch") {
+      refreshAccountInfo();
+    }
   }
 
   function openCaptainFlow() {
@@ -1425,11 +1612,10 @@
   document.getElementById("accGoCaptainRow").addEventListener("click", openCaptainFlow);
 
   document.getElementById("copyPromoBtn").addEventListener("click", () => {
-    const currentCode = (window.remoteAppConfig && window.remoteAppConfig.active_promo_code) || "BAGHDAD20";
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(currentCode).catch(() => {});
+      navigator.clipboard.writeText("BAGHDAD20").catch(() => {});
     }
-    notify("تم نسخ رمز الخصم " + currentCode);
+    notify("تم نسخ رمز الخصم BAGHDAD20");
   });
 
   document.getElementById("activatePayLaterBtn").addEventListener("click", () => {
