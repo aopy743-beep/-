@@ -14,12 +14,10 @@ document.addEventListener("DOMContentLoaded", function () {
     appId: "YOUR_APP_ID"
   };
 
-  const ADMIN_PIN = "2026"; // الرمز السري لإدارة وتوليد الكرتات
-  const OWNER_ACCOUNT_ID = "owner_main_account"; // معرّف حساب المالك
-  const CAPTAIN_COMMISSION_RATE = 0.0; // نسبة اقتطاع المنصة (0 = كامل الأجرة للكابتن)
+  const OWNER_ACCOUNT_ID = "owner_main_account";
+  const CAPTAIN_COMMISSION_RATE = 0.0;
 
   let db = null;
-  let lastGeneratedVouchers = [];
 
   function hasCloudConfig() {
     return typeof FIREBASE_CONFIG.apiKey === "string" && FIREBASE_CONFIG.apiKey !== "YOUR_API_KEY";
@@ -215,6 +213,29 @@ document.addEventListener("DOMContentLoaded", function () {
     .saree-input-group input:focus,
     .saree-input-group select:focus { border-color: #FF7A1A; }
 
+    .single-voucher-result {
+      margin-top: 12px;
+      padding: 12px;
+      background: #FFF4EC;
+      border: 1.5px solid #FF7A1A;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .copy-voucher-btn {
+      background: #FF7A1A;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
     /* بطاقة الرحلة المقبولة وخريطة الكابتن */
     .captain-active-trip {
       margin-top: 14px;
@@ -394,7 +415,7 @@ document.addEventListener("DOMContentLoaded", function () {
       <div class="saree-sub-header">
         <button type="button" class="saree-back-btn" data-back-home>→ رجوع</button>
         <strong style="font-size:15px;">المحفظة وكرتات الرحلات</strong>
-        <button type="button" id="adminVoucherToggleBtn" style="background:#FFF4EC;color:#FF7A1A;border:1px solid #FFD8BF;padding:5px 10px;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer;">إدارة الكرتات</button>
+        <span></span>
       </div>
 
       <div class="saree-panel" style="background:linear-gradient(135deg,#FF7A1A,#E56509);color:#fff;border:none;">
@@ -415,15 +436,13 @@ document.addEventListener("DOMContentLoaded", function () {
         <button type="button" class="primary-btn" id="redeemVoucherBtn">تفعيل الكرت وإضافة الرصيد</button>
       </div>
 
-      <!-- شراء كرت للكابتن ودخول الأموال إلى حساب المالك -->
+      <!-- شراء كارتات -->
       <div class="saree-panel" id="captainBuyVoucherPanel" style="border:1.5px solid #FF7A1A;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <strong style="font-size:14px;color:#1F2937;">🛞 شراء كرت رحلات للكابتن</strong>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <strong style="font-size:14px;color:#1F2937;">🛞 شراء كارتات</strong>
           <span id="capWalletBalanceBadge" style="font-size:11px;font-weight:800;color:#1D4ED8;background:#EFF6FF;padding:3px 8px;border-radius:8px;">رصيد الكابتن: 0 د.ع</span>
         </div>
-        <p style="font-size:12px;color:#6B7280;margin-bottom:10px;">
-          يُخصم ثمن الكرت من رصيد الكابتن، وتدخل الأموال إلى حساب المالك، ويُولَّد كرت جديد للكابتن.
-        </p>
+
         <div class="saree-input-group">
           <label>اختر فئة الكرت (د.ع)</label>
           <select id="capVoucherTier">
@@ -432,26 +451,26 @@ document.addEventListener("DOMContentLoaded", function () {
             <option value="25000">25,000 د.ع</option>
           </select>
         </div>
-        <button type="button" class="primary-btn" id="buyCaptainVoucherBtn">شراء الكرت وتحويل المبلغ للمالك</button>
-        <div id="captainIssuedVouchersBox" style="margin-top:12px;"></div>
-      </div>
 
-      <div class="saree-panel" id="adminVoucherPanel" style="display:none;border:1.5px solid #1D4ED8;">
-        <strong style="font-size:14px;color:#1D4ED8;display:block;margin-bottom:10px;">🖨️ إنتاج كرتات بيع الرحلات (للإدارة)</strong>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-          <div class="saree-input-group">
-            <label>فئة الكرت (د.ع)</label>
-            <input type="number" id="genVoucherAmount" value="5000" step="1000" />
-          </div>
-          <div class="saree-input-group">
-            <label>عدد الكرتات</label>
-            <input type="number" id="genVoucherCount" value="5" min="1" max="100" />
-          </div>
+        <!-- يظهر هذا الخيار فقط إذا كانت محفظة الكابتن فيها أموال -->
+        <div class="saree-input-group" id="capPaymentMethodGroup" style="display:none;">
+          <label>اختر طريقة دفع سعر الكرت</label>
+          <select id="capVoucherPayMethod">
+            <option value="captain_wallet">استقطاع سعر الكرت من محفظة الكابتن</option>
+            <option value="other_payment">وسيلة دفع أخرى (زين كاش / ماستر كارد / دفع مباشر)</option>
+          </select>
         </div>
-        <button type="button" class="primary-btn blue" id="generateVouchersBtn">توليد الكرتات الآن</button>
-        <button type="button" class="secondary-btn" id="exportVouchersCsvBtn">تصدير الكرتات للطباعة (CSV)</button>
-        <div id="ownerLedgerSummaryBox" style="margin-top:10px;padding:10px;background:#F8FAFC;border-radius:12px;font-size:12px;font-weight:800;color:#1F2937;"></div>
-        <div id="generatedVouchersList" style="margin-top:12px;max-height:220px;overflow-y:auto;"></div>
+
+        <button type="button" class="primary-btn" id="buyCaptainVoucherBtn">شراء الكرت</button>
+
+        <!-- عرض رمز كارت واحد فقط مع زر النسخ بجانبه -->
+        <div id="singlePurchasedVoucherBox" class="single-voucher-result" style="display:none;">
+          <div>
+            <span style="font-size:11px;color:#6B7280;font-weight:700;display:block;">رمز الكرت المولّد</span>
+            <strong id="singleVoucherCodeText" style="font-family:monospace;font-size:15px;color:#111827;"></strong>
+          </div>
+          <button type="button" class="copy-voucher-btn" id="copySingleVoucherBtn">نسخ الرمز</button>
+        </div>
       </div>
 
       <div class="saree-panel">
@@ -509,6 +528,7 @@ document.addEventListener("DOMContentLoaded", function () {
   // 3. إدارة المحفظة والكرتات والخصم وشراء الكرت وتقييد المالك
   // =========================================================================
   let lastPaidTrip = null;
+  let currentCaptainBalance = 0;
 
   function getLocalWallet() {
     return {
@@ -540,6 +560,18 @@ document.addEventListener("DOMContentLoaded", function () {
     localStorage.setItem("saree_owner_ledger", JSON.stringify(ledger));
   }
 
+  function updateCaptainPaymentOptionVisibility(capBalance) {
+    currentCaptainBalance = Number(capBalance || 0);
+    const badge = document.getElementById("capWalletBalanceBadge");
+    const payGroup = document.getElementById("capPaymentMethodGroup");
+    if (badge) {
+      badge.textContent = `رصيد الكابتن: ${currentCaptainBalance.toLocaleString()} د.ع`;
+    }
+    if (payGroup) {
+      payGroup.style.display = currentCaptainBalance > 0 ? "block" : "none";
+    }
+  }
+
   function renderHistoryList(items) {
     const histEl = document.getElementById("walletHistoryList");
     if (!histEl) return;
@@ -560,66 +592,11 @@ document.addEventListener("DOMContentLoaded", function () {
     `).join("");
   }
 
-  function renderAdminVouchersList(vouchers) {
-    const listEl = document.getElementById("generatedVouchersList");
-    if (!listEl) return;
-    lastGeneratedVouchers = vouchers || [];
-    listEl.innerHTML = lastGeneratedVouchers.map(v => `
-      <div class="saree-row-item" style="font-size:12px;">
-        <div>
-          <strong style="font-family:monospace;font-size:13px;">${v.code}</strong>
-          <span style="display:block;color:#6B7280;">${Number(v.amount).toLocaleString()} د.ع${v.issuedToCaptain ? " • كابتن: " + v.issuedToCaptain : ""}</span>
-        </div>
-        <span style="padding:3px 8px;border-radius:6px;font-weight:800;background:${v.used ? "#FEE2E2" : "#DCFCE7"};color:${v.used ? "#DC2626" : "#16A34A"};">
-          ${v.used ? "مستخدم ✕" : "متاح ✓"}
-        </span>
-      </div>
-    `).join("");
-  }
-
-  function renderCaptainIssuedVouchers() {
-    const box = document.getElementById("captainIssuedVouchersBox");
-    if (!box) return;
-    const list = JSON.parse(localStorage.getItem("saree_captain_vouchers") || "[]");
-    if (list.length === 0) {
-      box.innerHTML = `<p style="font-size:12px;color:#6B7280;">لا توجد كرتات مشتراة للكابتن بعد.</p>`;
-      return;
-    }
-    box.innerHTML = list.slice(0, 8).map(v => `
-      <div class="saree-row-item" style="font-size:12px;">
-        <div>
-          <strong style="font-family:monospace;font-size:13px;display:block;">${v.code}</strong>
-          <span style="color:#6B7280;">${v.issuedToCaptain} • ${Number(v.amount).toLocaleString()} د.ع</span>
-        </div>
-        <span style="padding:3px 8px;border-radius:6px;font-weight:800;background:${v.used ? "#FEE2E2" : "#DCFCE7"};color:${v.used ? "#DC2626" : "#16A34A"};">
-          ${v.used ? "مستخدم" : "جاهز"}
-        </span>
-      </div>
-    `).join("");
-  }
-
-  async function refreshOwnerSummary() {
-    const box = document.getElementById("ownerLedgerSummaryBox");
-    if (!box) return;
-    const cloudDb = await ensureFirestore();
-    if (cloudDb) {
-      const doc = await cloudDb.collection("owner_ledger").doc(OWNER_ACCOUNT_ID).get();
-      const ownerBal = doc.exists ? Number(doc.data().balance || 0) : 0;
-      box.textContent = `إجمالي رصيد حساب المالك (سحابي): ${ownerBal.toLocaleString()} د.ع`;
-    } else {
-      const localOwner = getLocalOwnerLedger();
-      box.textContent = `إجمالي رصيد حساب المالك (محلي): ${Number(localOwner.balance || 0).toLocaleString()} د.ع`;
-    }
-  }
-
   async function refreshWalletDisplays() {
     const badge = document.getElementById("walletSyncBadge");
     const balDisplay = document.getElementById("walletBalanceDisplay");
     const hintEl = document.getElementById("liveWalletHint");
-    const capBadge = document.getElementById("capWalletBalanceBadge");
     const cloudDb = await ensureFirestore();
-
-    renderCaptainIssuedVouchers();
 
     if (cloudDb) {
       if (badge) badge.textContent = "متصل بالسحابة ✓";
@@ -634,7 +611,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
       cloudDb.collection("captain_wallets").doc(capId).onSnapshot((doc) => {
         const capBal = doc.exists ? Number(doc.data().balance || 0) : 0;
-        if (capBadge) capBadge.textContent = `رصيد الكابتن: ${capBal.toLocaleString()} د.ع`;
+        updateCaptainPaymentOptionVisibility(capBal);
       });
 
       cloudDb.collection("wallets").doc(userId).collection("transactions")
@@ -647,34 +624,40 @@ document.addEventListener("DOMContentLoaded", function () {
       const capLocal = getLocalCaptainWallet();
       if (balDisplay) balDisplay.textContent = local.balance.toLocaleString() + " د.ع";
       if (hintEl) hintEl.textContent = `رصيد المحفظة: ${local.balance.toLocaleString()} د.ع`;
-      if (capBadge) capBadge.textContent = `رصيد الكابتن: ${Number(capLocal.balance || 0).toLocaleString()} د.ع`;
+      updateCaptainPaymentOptionVisibility(Number(capLocal.balance || 0));
       renderHistoryList(local.history.slice().reverse());
-      renderAdminVouchersList(local.vouchers.slice().reverse());
     }
   }
 
-  async function loadCloudVouchersIfReady() {
-    const cloudDb = await ensureFirestore();
-    await refreshOwnerSummary();
-    if (!cloudDb) {
-      renderAdminVouchersList(getLocalWallet().vouchers.slice().reverse());
-      return;
-    }
-    const snap = await cloudDb.collection("vouchers").orderBy("timestamp", "desc").limit(30).get();
-    renderAdminVouchersList(snap.docs.map(d => d.data()));
+  function showSinglePurchasedVoucher(code) {
+    const box = document.getElementById("singlePurchasedVoucherBox");
+    const codeText = document.getElementById("singleVoucherCodeText");
+    if (!box || !codeText) return;
+    codeText.textContent = code;
+    box.style.display = "flex";
   }
 
-  // شراء الكرت من قِبل الكابتن بأمواله ودخول الأموال إلى حساب المالك
+  document.getElementById("copySingleVoucherBtn").addEventListener("click", function () {
+    const codeText = document.getElementById("singleVoucherCodeText");
+    const val = codeText ? codeText.textContent.trim() : "";
+    if (!val) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(val).catch(() => {});
+    }
+    notify("تم نسخ رمز الكرت: " + val);
+  });
+
+  // شراء كارت واحد وتحديد طريقة الدفع إذا كان لدى الكابتن رصيد في محفظته
   document.getElementById("buyCaptainVoucherBtn").addEventListener("click", async function () {
     const amount = Number(document.getElementById("capVoucherTier").value || 5000);
-    if (!amount || amount < 500) {
-      notify("حدد فئة صحيحة للكرت");
-      return;
-    }
+    const payMethodSelect = document.getElementById("capVoucherPayMethod");
+    const payMethod = (currentCaptainBalance > 0 && payMethodSelect)
+      ? payMethodSelect.value
+      : "other_payment";
 
     const buyBtn = document.getElementById("buyCaptainVoucherBtn");
     buyBtn.disabled = true;
-    buyBtn.textContent = "جاري إتمام الشراء...";
+    buyBtn.textContent = "جاري إصدار الكرت...";
 
     try {
       const buyer = getCaptainProfile();
@@ -690,6 +673,7 @@ document.addEventListener("DOMContentLoaded", function () {
         used: false,
         usedBy: null,
         usedAt: null,
+        paymentMethod: payMethod,
         issuedToCaptain: buyer.name,
         captainPhone: buyer.phone,
         createdAt: dateStr,
@@ -704,60 +688,60 @@ document.addEventListener("DOMContentLoaded", function () {
         await cloudDb.runTransaction(async (tx) => {
           const capDoc = await tx.get(capWalletRef);
           const capBal = capDoc.exists ? Number(capDoc.data().balance || 0) : 0;
-          if (capBal < amount) {
-            throw new Error(`رصيد الكابتن (${capBal.toLocaleString()} د.ع) غير كافٍ لشراء كرت بقيمة ${amount.toLocaleString()} د.ع`);
+
+          if (payMethod === "captain_wallet") {
+            if (capBal < amount) {
+              throw new Error(`رصيد محفظة الكابتن (${capBal.toLocaleString()} د.ع) غير كافٍ، اختر وسيلة دفع أخرى`);
+            }
+            tx.set(capWalletRef, { balance: capBal - amount, updatedAt: dateStr }, { merge: true });
+            tx.set(capWalletRef.collection("transactions").doc(), {
+              title: `شراء كرت رحلات (${code})`,
+              amount,
+              type: "out",
+              dateStr,
+              timestamp: nowTs
+            });
           }
 
           const ownerDoc = await tx.get(ownerRef);
           const ownerBal = ownerDoc.exists ? Number(ownerDoc.data().balance || 0) : 0;
 
-          // 1. خصم ثمن الكرت من محفظة الكابتن
-          tx.set(capWalletRef, { balance: capBal - amount, updatedAt: dateStr }, { merge: true });
-          tx.set(capWalletRef.collection("transactions").doc(), {
-            title: `شراء كرت رحلات (${code})`,
-            amount,
-            type: "out",
-            dateStr,
-            timestamp: nowTs
-          });
-
-          // 2. إدخال الأموال إلى حساب المالك
           tx.set(ownerRef, { balance: ownerBal + amount, updatedAt: dateStr }, { merge: true });
           tx.set(ownerRef.collection("sales").doc(), {
             voucherCode: code,
             amount,
+            paymentMethod: payMethod,
             buyerName: buyer.name,
             buyerPhone: buyer.phone,
             dateStr,
             timestamp: nowTs
           });
 
-          // 3. توليد الكرت للكابتن
           tx.set(voucherRef, voucherObj);
         });
       } else {
-        const capLocal = getLocalCaptainWallet();
-        const curCapBal = Number(capLocal.balance || 0);
-        if (curCapBal < amount) {
-          throw new Error(`رصيد الكابتن (${curCapBal.toLocaleString()} د.ع) غير كافٍ لشراء كرت بقيمة ${amount.toLocaleString()} د.ع`);
+        if (payMethod === "captain_wallet") {
+          const capLocal = getLocalCaptainWallet();
+          const curCapBal = Number(capLocal.balance || 0);
+          if (curCapBal < amount) {
+            throw new Error(`رصيد محفظة الكابتن (${curCapBal.toLocaleString()} د.ع) غير كافٍ، اختر وسيلة دفع أخرى`);
+          }
+          capLocal.balance = curCapBal - amount;
+          capLocal.history.unshift({
+            title: `شراء كرت رحلات (${code})`,
+            amount,
+            type: "out",
+            dateStr
+          });
+          saveLocalCaptainWallet(capLocal);
         }
 
-        // 1. خصم المبلغ من محفظة الكابتن
-        capLocal.balance = curCapBal - amount;
-        capLocal.history.unshift({
-          title: `شراء كرت رحلات (${code})`,
-          amount,
-          type: "out",
-          dateStr
-        });
-        saveLocalCaptainWallet(capLocal);
-
-        // 2. إدخال المبلغ إلى حساب المالك
         const ownerLedger = getLocalOwnerLedger();
         ownerLedger.balance = Number(ownerLedger.balance || 0) + amount;
         ownerLedger.sales.unshift({
           voucherCode: code,
           amount,
+          paymentMethod: payMethod,
           buyerName: buyer.name,
           buyerPhone: buyer.phone,
           dateStr,
@@ -765,97 +749,19 @@ document.addEventListener("DOMContentLoaded", function () {
         });
         saveLocalOwnerLedger(ownerLedger);
 
-        // 3. توليد الكرت وحفظه
         const localWallet = getLocalWallet();
         localWallet.vouchers.push(voucherObj);
         saveLocalWallet(localWallet);
       }
 
-      const capIssued = JSON.parse(localStorage.getItem("saree_captain_vouchers") || "[]");
-      capIssued.unshift(voucherObj);
-      localStorage.setItem("saree_captain_vouchers", JSON.stringify(capIssued));
-
+      showSinglePurchasedVoucher(code);
       await refreshWalletDisplays();
-      await refreshOwnerSummary();
-      notify(`تم توليد الكرت ${code} وخصم ${amount.toLocaleString()} د.ع لحساب المالك`);
+      notify(`تم إصدار الكرت ${code} بنجاح`);
     } catch (err) {
       notify(err.message || "تعذر إتمام شراء الكرت");
     } finally {
       buyBtn.disabled = false;
-      buyBtn.textContent = "شراء الكرت وتحويل المبلغ للمالك";
-    }
-  });
-
-  document.getElementById("adminVoucherToggleBtn").addEventListener("click", async () => {
-    const panel = document.getElementById("adminVoucherPanel");
-    if (panel.style.display === "block") {
-      panel.style.display = "none";
-      return;
-    }
-    const pin = prompt("أدخل رمز الإدارة السري:");
-    if (pin === ADMIN_PIN) {
-      panel.style.display = "block";
-      await loadCloudVouchersIfReady();
-    } else if (pin !== null) {
-      notify("رمز الإدارة غير صحيح");
-    }
-  });
-
-  document.getElementById("generateVouchersBtn").addEventListener("click", async () => {
-    const amount = Number(document.getElementById("genVoucherAmount").value);
-    const count = Math.min(100, Math.max(1, Number(document.getElementById("genVoucherCount").value)));
-    if (!amount || amount < 500) {
-      notify("حدد قيمة صحيحة للكرت");
-      return;
-    }
-
-    const genBtn = document.getElementById("generateVouchersBtn");
-    genBtn.disabled = true;
-    genBtn.textContent = "جاري التوليد...";
-
-    try {
-      const now = Date.now();
-      const dateStr = new Date().toLocaleString("ar-IQ");
-      const batchItems = [];
-
-      for (let i = 0; i < count; i++) {
-        batchItems.push({
-          code: generateVoucherCode(),
-          amount,
-          used: false,
-          usedBy: null,
-          usedAt: null,
-          createdAt: dateStr,
-          timestamp: now + i
-        });
-      }
-
-      const cloudDb = await ensureFirestore();
-      if (cloudDb) {
-        const batch = cloudDb.batch();
-        batchItems.forEach(item => {
-          batch.set(cloudDb.collection("vouchers").doc(item.code), item);
-        });
-        await batch.commit();
-        await loadCloudVouchersIfReady();
-      } else {
-        const local = getLocalWallet();
-        const existing = new Set(local.vouchers.map(v => v.code));
-        batchItems.forEach(item => {
-          while (existing.has(item.code)) item.code = generateVoucherCode();
-          existing.add(item.code);
-          local.vouchers.push(item);
-        });
-        saveLocalWallet(local);
-        renderAdminVouchersList(local.vouchers.slice().reverse());
-      }
-
-      notify(`تم توليد ${count} كرت بقيمة ${amount.toLocaleString()} د.ع`);
-    } catch (err) {
-      notify("تعذر توليد الكرتات: " + (err.message || ""));
-    } finally {
-      genBtn.disabled = false;
-      genBtn.textContent = "توليد الكرتات الآن";
+      buyBtn.textContent = "شراء الكرت";
     }
   });
 
@@ -903,7 +809,6 @@ document.addEventListener("DOMContentLoaded", function () {
         });
 
         inputEl.value = "";
-        await loadCloudVouchersIfReady();
         notify(`تم شحن المحفظة بمبلغ ${added.toLocaleString()} د.ع`);
       } else {
         const local = getLocalWallet();
@@ -936,23 +841,6 @@ document.addEventListener("DOMContentLoaded", function () {
       redeemBtn.disabled = false;
       redeemBtn.textContent = "تفعيل الكرت وإضافة الرصيد";
     }
-  });
-
-  document.getElementById("exportVouchersCsvBtn").addEventListener("click", () => {
-    const unused = lastGeneratedVouchers.filter(v => !v.used);
-    if (unused.length === 0) {
-      notify("لا توجد كرتات متاحة للتصدير حالياً");
-      return;
-    }
-    let csv = "رمز الكرت,القيمة (د.ع),الحالة\n";
-    unused.forEach(v => {
-      csv += `${v.code},${v.amount},جاهز للبيع\n`;
-    });
-    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `saree-vouchers-${Date.now()}.csv`;
-    a.click();
   });
 
   async function deductCustomerFare(amount, tripLabel) {
@@ -1364,7 +1252,6 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     if (viewId === "sareeCardsPatch") {
       refreshWalletDisplays();
-      refreshOwnerSummary();
     }
     if (viewId === "sareeAccountPatch") {
       refreshAccountInfo();
@@ -1427,5 +1314,4 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 
   refreshWalletDisplays();
-  refreshOwnerSummary();
 });
