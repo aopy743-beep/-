@@ -2,11 +2,101 @@ document.addEventListener("DOMContentLoaded", function () {
   const shell = document.querySelector(".app-shell");
   if (!shell) return;
 
-  // 1. تنسيقات الشاشات وبطاقة الرحلة المقبولة وخريطة الكابتن
+  // =========================================================================
+  // إعدادات Firebase والمنصة (حدّث FIREBASE_CONFIG للربط السحابي الكامل)
+  // =========================================================================
+  const FIREBASE_CONFIG = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
+
+  const ADMIN_PIN = "2026"; // الرمز السري لإدارة وتوليد الكرتات
+  const CAPTAIN_COMMISSION_RATE = 0.0; // نسبة اقتطاع المنصة (0 = كامل الأجرة للكابتن)
+
+  let db = null;
+  let lastGeneratedVouchers = [];
+
+  function hasCloudConfig() {
+    return typeof FIREBASE_CONFIG.apiKey === "string" && FIREBASE_CONFIG.apiKey !== "YOUR_API_KEY";
+  }
+
+  function loadExternalScript(src) {
+    return new Promise((resolve, reject) => {
+      if (document.querySelector(`script[src="${src}"]`)) return resolve();
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+
+  async function ensureFirestore() {
+    if (db) return db;
+    if (!hasCloudConfig()) return null;
+
+    if (typeof firebase === "undefined") {
+      await loadExternalScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js");
+    }
+    if (typeof firebase.firestore === "undefined") {
+      await loadExternalScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js");
+    }
+
+    const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(FIREBASE_CONFIG);
+    db = firebase.firestore(app);
+    return db;
+  }
+
+  function getUserId() {
+    let uid = localStorage.getItem("saree_user_uid");
+    if (!uid) {
+      uid = "usr_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+      localStorage.setItem("saree_user_uid", uid);
+    }
+    return uid;
+  }
+
+  function getCaptainWalletId() {
+    const cap = JSON.parse(localStorage.getItem("saree_cap_data") || "null");
+    if (cap && cap.phone) {
+      const cleanPhone = String(cap.phone).replace(/[^\d]/g, "");
+      if (cleanPhone.length >= 6) return "cap_" + cleanPhone;
+    }
+    return "cap_default_saree";
+  }
+
+  function notify(msg) {
+    if (typeof showToast === "function") {
+      showToast(msg);
+    } else {
+      alert(msg);
+    }
+  }
+
+  function parseFareAmount(textOverride) {
+    const fareEl = document.getElementById("fareAmount");
+    const raw = typeof textOverride === "string" ? textOverride : (fareEl ? fareEl.textContent : "");
+    const digitsOnly = (raw || "").replace(/[^\d]/g, "");
+    return Number(digitsOnly || 0);
+  }
+
+  function generateVoucherCode() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const seg = () => Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+    return `SR-${seg()}-${seg()}-${seg()}`;
+  }
+
+  // =========================================================================
+  // 1. حقن التنسيقات الشاملة فوق الهيكل الأصلي
+  // =========================================================================
   const customStyle = document.createElement("style");
   customStyle.id = "saree-overlay-style";
   customStyle.textContent = `
-    .app-shell { background: #F5F6F8 !important; padding-bottom: 86px !important; }
+    .app-shell { background: #F5F6F8 !important; padding-bottom: 88px !important; }
     .saree-home-grid { padding: 16px; }
     .saree-box {
       background: #fff;
@@ -47,6 +137,7 @@ document.addEventListener("DOMContentLoaded", function () {
       padding: 12px 16px;
       background: #fff;
       border-bottom: 1px solid #ECEEF2;
+      gap: 8px;
     }
     .saree-back-btn {
       background: #F3F4F6;
@@ -197,32 +288,11 @@ document.addEventListener("DOMContentLoaded", function () {
   `;
   document.head.appendChild(customStyle);
 
-  function notify(msg) {
-    if (typeof showToast === "function") {
-      showToast(msg);
-    } else {
-      alert(msg);
-    }
-  }
-
-  // حالة الرحلة الحالية للكابتن
-  let activeTripData = {
-    from: "التاجي - الشارع العام",
-    to: "باب المعظم - بغداد",
-    fare: "5,000 د.ع",
-    customerCoords: [33.3469, 44.3821],
-    dropoffCoords: [33.3405, 44.3910]
-  };
-
-  let captainMapInstance = null;
-  let customerPinMarker = null;
-  let dropoffPinMarker = null;
-  let captainTripLine = null;
-
-  // إخفاء الشاشات الأصلية مبدئياً لعرض الرئيسية الجديدة
+  // =========================================================================
+  // 2. إخفاء الأقسام الأصلية مبدئياً وبناء الشاشات الإضافية
+  // =========================================================================
   shell.querySelectorAll(".view-section").forEach(sec => sec.classList.remove("active"));
 
-  // 2. إنشاء الشاشات الإضافية
   const extraViewsContainer = document.createElement("div");
   extraViewsContainer.id = "sareeExtraViews";
   extraViewsContainer.innerHTML = `
@@ -298,7 +368,7 @@ document.addEventListener("DOMContentLoaded", function () {
           <span>←</span>
         </div>
         <div class="saree-row-item" id="accGoCardsRow" style="cursor:pointer;">
-          <span style="font-size:13px;font-weight:800;">💳 البطاقات والمحفظة</span>
+          <span style="font-size:13px;font-weight:800;">💳 المحفظة وكرتات الرحلات</span>
           <span>←</span>
         </div>
         <div class="saree-row-item" id="accGoCaptainRow" style="cursor:pointer;">
@@ -311,18 +381,48 @@ document.addEventListener("DOMContentLoaded", function () {
     <div id="sareeCardsPatch" class="view-section">
       <div class="saree-sub-header">
         <button type="button" class="saree-back-btn" data-back-home>→ رجوع</button>
-        <strong style="font-size:15px;">البطاقات</strong>
-        <span></span>
+        <strong style="font-size:15px;">المحفظة وكرتات الرحلات</strong>
+        <button type="button" id="adminVoucherToggleBtn" style="background:#FFF4EC;color:#FF7A1A;border:1px solid #FFD8BF;padding:5px 10px;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer;">إدارة الكرتات</button>
       </div>
-      <div class="saree-panel">
-        <div id="cardsListContainer"></div>
-        <div style="margin-top:14px;padding-top:12px;border-top:1px solid #ECEEF2;">
-          <div class="saree-input-group">
-            <label>إضافة بطاقة أو محفظة (مثال: زين كاش / ماستر كارد)</label>
-            <input type="text" id="newCardLabel" placeholder="مثال: بطاقة ماستر •••• 4821" />
-          </div>
-          <button type="button" class="primary-btn blue" id="addCardBtn">إضافة البطاقة</button>
+
+      <div class="saree-panel" style="background:linear-gradient(135deg,#FF7A1A,#E56509);color:#fff;border:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:12px;opacity:0.92;font-weight:700;">الرصيد المتاح في المحفظة</span>
+          <span id="walletSyncBadge" style="font-size:10px;background:rgba(255,255,255,0.22);padding:3px 8px;border-radius:999px;">وضع محلي</span>
         </div>
+        <div style="font-size:28px;font-weight:900;margin:6px 0;" id="walletBalanceDisplay">0 د.ع</div>
+        <span style="font-size:11px;opacity:0.9;">معرّف المحفظة: ${getUserId()}</span>
+      </div>
+
+      <div class="saree-panel">
+        <strong style="font-size:14px;display:block;margin-bottom:8px;">🎟️ تعبئة المحفظة بكرت رحلات</strong>
+        <div class="saree-input-group">
+          <label>أدخل رمز الكرت (12 خانة)</label>
+          <input type="text" id="voucherCodeInput" placeholder="SR-XXXX-XXXX-XXXX" style="text-transform:uppercase;letter-spacing:1px;text-align:center;" />
+        </div>
+        <button type="button" class="primary-btn" id="redeemVoucherBtn">تفعيل الكرت وإضافة الرصيد</button>
+      </div>
+
+      <div class="saree-panel" id="adminVoucherPanel" style="display:none;border:1.5px solid #1D4ED8;">
+        <strong style="font-size:14px;color:#1D4ED8;display:block;margin-bottom:10px;">🖨️ إنتاج كرتات بيع الرحلات</strong>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="saree-input-group">
+            <label>فئة الكرت (د.ع)</label>
+            <input type="number" id="genVoucherAmount" value="5000" step="1000" />
+          </div>
+          <div class="saree-input-group">
+            <label>عدد الكرتات</label>
+            <input type="number" id="genVoucherCount" value="5" min="1" max="100" />
+          </div>
+        </div>
+        <button type="button" class="primary-btn blue" id="generateVouchersBtn">توليد الكرتات الآن</button>
+        <button type="button" class="secondary-btn" id="exportVouchersCsvBtn">تصدير الكرتات للطباعة (CSV)</button>
+        <div id="generatedVouchersList" style="margin-top:12px;max-height:220px;overflow-y:auto;"></div>
+      </div>
+
+      <div class="saree-panel">
+        <strong style="font-size:14px;display:block;margin-bottom:8px;">📋 سجل الحركات المالية</strong>
+        <div id="walletHistoryList"><p style="font-size:12px;color:#6B7280;">لا توجد حركات مالية حتى الآن.</p></div>
       </div>
     </div>
 
@@ -371,7 +471,454 @@ document.addEventListener("DOMContentLoaded", function () {
     shell.prepend(extraViewsContainer);
   }
 
-  // 3. إضافة قسم الرحلة المقبولة وخريطة الكابتن داخل شاشة الكابتن الأصلية (#driverView)
+  // =========================================================================
+  // 3. إدارة المحفظة والكرتات والخصم والتحويل للكابتن
+  // =========================================================================
+  let lastPaidTrip = null;
+
+  function getLocalWallet() {
+    return {
+      balance: Number(localStorage.getItem("saree_wallet_balance") || 0),
+      vouchers: JSON.parse(localStorage.getItem("saree_vouchers_db") || "[]"),
+      history: JSON.parse(localStorage.getItem("saree_wallet_history") || "[]")
+    };
+  }
+
+  function saveLocalWallet(w) {
+    localStorage.setItem("saree_wallet_balance", String(w.balance));
+    localStorage.setItem("saree_vouchers_db", JSON.stringify(w.vouchers));
+    localStorage.setItem("saree_wallet_history", JSON.stringify(w.history));
+  }
+
+  function renderHistoryList(items) {
+    const histEl = document.getElementById("walletHistoryList");
+    if (!histEl) return;
+    if (!items || items.length === 0) {
+      histEl.innerHTML = `<p style="font-size:12px;color:#6B7280;">لا توجد حركات مالية حتى الآن.</p>`;
+      return;
+    }
+    histEl.innerHTML = items.map(item => `
+      <div class="saree-row-item">
+        <div>
+          <strong style="font-size:13px;display:block;">${item.title}</strong>
+          <span style="font-size:11px;color:#6B7280;">${item.dateStr || item.date || ""}</span>
+        </div>
+        <strong style="font-size:13px;color:${item.type === "in" ? "#16A34A" : "#DC2626"};">
+          ${item.type === "in" ? "+" : "-"}${Number(item.amount).toLocaleString()} د.ع
+        </strong>
+      </div>
+    `).join("");
+  }
+
+  function renderAdminVouchersList(vouchers) {
+    const listEl = document.getElementById("generatedVouchersList");
+    if (!listEl) return;
+    lastGeneratedVouchers = vouchers || [];
+    listEl.innerHTML = lastGeneratedVouchers.map(v => `
+      <div class="saree-row-item" style="font-size:12px;">
+        <div>
+          <strong style="font-family:monospace;font-size:13px;">${v.code}</strong>
+          <span style="display:block;color:#6B7280;">${Number(v.amount).toLocaleString()} د.ع</span>
+        </div>
+        <span style="padding:3px 8px;border-radius:6px;font-weight:800;background:${v.used ? "#FEE2E2" : "#DCFCE7"};color:${v.used ? "#DC2626" : "#16A34A"};">
+          ${v.used ? "مستخدم ✕" : "متاح ✓"}
+        </span>
+      </div>
+    `).join("");
+  }
+
+  async function refreshWalletDisplays() {
+    const badge = document.getElementById("walletSyncBadge");
+    const balDisplay = document.getElementById("walletBalanceDisplay");
+    const hintEl = document.getElementById("liveWalletHint");
+    const cloudDb = await ensureFirestore();
+
+    if (cloudDb) {
+      if (badge) badge.textContent = "متصل بالسحابة ✓";
+      const userId = getUserId();
+      cloudDb.collection("wallets").doc(userId).onSnapshot((doc) => {
+        const bal = doc.exists ? Number(doc.data().balance || 0) : 0;
+        if (balDisplay) balDisplay.textContent = bal.toLocaleString() + " د.ع";
+        if (hintEl) hintEl.textContent = `رصيد المحفظة: ${bal.toLocaleString()} د.ع`;
+      });
+
+      cloudDb.collection("wallets").doc(userId).collection("transactions")
+        .orderBy("timestamp", "desc").limit(20).onSnapshot((snap) => {
+          const rows = snap.docs.map(d => d.data());
+          renderHistoryList(rows);
+        });
+    } else {
+      if (badge) badge.textContent = "وضع محلي";
+      const local = getLocalWallet();
+      if (balDisplay) balDisplay.textContent = local.balance.toLocaleString() + " د.ع";
+      if (hintEl) hintEl.textContent = `رصيد المحفظة: ${local.balance.toLocaleString()} د.ع`;
+      renderHistoryList(local.history.slice().reverse());
+      renderAdminVouchersList(local.vouchers.slice().reverse());
+    }
+  }
+
+  async function loadCloudVouchersIfReady() {
+    const cloudDb = await ensureFirestore();
+    if (!cloudDb) {
+      renderAdminVouchersList(getLocalWallet().vouchers.slice().reverse());
+      return;
+    }
+    const snap = await cloudDb.collection("vouchers").orderBy("timestamp", "desc").limit(30).get();
+    renderAdminVouchersList(snap.docs.map(d => d.data()));
+  }
+
+  document.getElementById("adminVoucherToggleBtn").addEventListener("click", async () => {
+    const panel = document.getElementById("adminVoucherPanel");
+    if (panel.style.display === "block") {
+      panel.style.display = "none";
+      return;
+    }
+    const pin = prompt("أدخل رمز الإدارة السري:");
+    if (pin === ADMIN_PIN) {
+      panel.style.display = "block";
+      await loadCloudVouchersIfReady();
+    } else if (pin !== null) {
+      notify("رمز الإدارة غير صحيح");
+    }
+  });
+
+  document.getElementById("generateVouchersBtn").addEventListener("click", async () => {
+    const amount = Number(document.getElementById("genVoucherAmount").value);
+    const count = Math.min(100, Math.max(1, Number(document.getElementById("genVoucherCount").value)));
+    if (!amount || amount < 500) {
+      notify("حدد قيمة صحيحة للكرت");
+      return;
+    }
+
+    const genBtn = document.getElementById("generateVouchersBtn");
+    genBtn.disabled = true;
+    genBtn.textContent = "جاري التوليد...";
+
+    try {
+      const now = Date.now();
+      const dateStr = new Date().toLocaleString("ar-IQ");
+      const batchItems = [];
+
+      for (let i = 0; i < count; i++) {
+        batchItems.push({
+          code: generateVoucherCode(),
+          amount: amount,
+          used: false,
+          usedBy: null,
+          usedAt: null,
+          createdAt: dateStr,
+          timestamp: now + i
+        });
+      }
+
+      const cloudDb = await ensureFirestore();
+      if (cloudDb) {
+        const batch = cloudDb.batch();
+        batchItems.forEach(item => {
+          batch.set(cloudDb.collection("vouchers").doc(item.code), item);
+        });
+        await batch.commit();
+        await loadCloudVouchersIfReady();
+      } else {
+        const local = getLocalWallet();
+        const existing = new Set(local.vouchers.map(v => v.code));
+        batchItems.forEach(item => {
+          while (existing.has(item.code)) item.code = generateVoucherCode();
+          existing.add(item.code);
+          local.vouchers.push(item);
+        });
+        saveLocalWallet(local);
+        renderAdminVouchersList(local.vouchers.slice().reverse());
+      }
+
+      notify(`تم توليد ${count} كرت بقيمة ${amount.toLocaleString()} د.ع`);
+    } catch (err) {
+      notify("تعذر توليد الكرتات: " + (err.message || ""));
+    } finally {
+      genBtn.disabled = false;
+      genBtn.textContent = "توليد الكرتات الآن";
+    }
+  });
+
+  document.getElementById("redeemVoucherBtn").addEventListener("click", async () => {
+    const inputEl = document.getElementById("voucherCodeInput");
+    const code = inputEl.value.trim().toUpperCase();
+    if (!code) {
+      notify("أدخل رمز الكرت أولاً");
+      return;
+    }
+
+    const redeemBtn = document.getElementById("redeemVoucherBtn");
+    redeemBtn.disabled = true;
+    redeemBtn.textContent = "جاري التحقق...";
+
+    try {
+      const cloudDb = await ensureFirestore();
+      const userId = getUserId();
+      const dateStr = new Date().toLocaleString("ar-IQ");
+
+      if (cloudDb) {
+        const voucherRef = cloudDb.collection("vouchers").doc(code);
+        const walletRef = cloudDb.collection("wallets").doc(userId);
+
+        const added = await cloudDb.runTransaction(async (tx) => {
+          const vDoc = await tx.get(voucherRef);
+          if (!vDoc.exists) throw new Error("رمز الكرت غير صحيح أو غير موجود");
+          const vData = vDoc.data();
+          if (vData.used === true) throw new Error("هذا الكرت مستخدم مسبقاً ولا يمكن تكراره");
+
+          const wDoc = await tx.get(walletRef);
+          const curBal = wDoc.exists ? Number(wDoc.data().balance || 0) : 0;
+          const amt = Number(vData.amount || 0);
+
+          tx.update(voucherRef, { used: true, usedBy: userId, usedAt: dateStr });
+          tx.set(walletRef, { balance: curBal + amt, updatedAt: dateStr }, { merge: true });
+          tx.set(walletRef.collection("transactions").doc(), {
+            title: `شحن كرت (${code})`,
+            amount: amt,
+            type: "in",
+            dateStr: dateStr,
+            timestamp: Date.now()
+          });
+          return amt;
+        });
+
+        inputEl.value = "";
+        await loadCloudVouchersIfReady();
+        notify(`تم شحن المحفظة بمبلغ ${added.toLocaleString()} د.ع`);
+      } else {
+        const local = getLocalWallet();
+        const v = local.vouchers.find(item => item.code === code);
+        if (!v) {
+          notify("رمز الكرت غير صحيح أو غير موجود");
+          return;
+        }
+        if (v.used) {
+          notify(`هذا الكرت مستخدم مسبقاً (${v.usedAt}) ولا يمكن تكراره`);
+          return;
+        }
+        v.used = true;
+        v.usedAt = dateStr;
+        local.balance += Number(v.amount || 0);
+        local.history.push({
+          title: `شحن كرت (${code})`,
+          amount: Number(v.amount || 0),
+          type: "in",
+          dateStr
+        });
+        saveLocalWallet(local);
+        inputEl.value = "";
+        await refreshWalletDisplays();
+        notify(`تم شحن المحفظة بمبلغ ${Number(v.amount).toLocaleString()} د.ع`);
+      }
+    } catch (err) {
+      notify(err.message || "تعذر تفعيل الكرت");
+    } finally {
+      redeemBtn.disabled = false;
+      redeemBtn.textContent = "تفعيل الكرت وإضافة الرصيد";
+    }
+  });
+
+  document.getElementById("exportVouchersCsvBtn").addEventListener("click", () => {
+    const unused = lastGeneratedVouchers.filter(v => !v.used);
+    if (unused.length === 0) {
+      notify("لا توجد كرتات متاحة للتصدير حالياً");
+      return;
+    }
+    let csv = "رمز الكرت,القيمة (د.ع),الحالة\n";
+    unused.forEach(v => {
+      csv += `${v.code},${v.amount},جاهز للبيع\n`;
+    });
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `saree-vouchers-${Date.now()}.csv`;
+    a.click();
+  });
+
+  async function deductCustomerFare(amount, tripLabel) {
+    const dateStr = new Date().toLocaleString("ar-IQ");
+    const cloudDb = await ensureFirestore();
+    const userId = getUserId();
+
+    if (cloudDb) {
+      const walletRef = cloudDb.collection("wallets").doc(userId);
+      await cloudDb.runTransaction(async (tx) => {
+        const wDoc = await tx.get(walletRef);
+        const curBal = wDoc.exists ? Number(wDoc.data().balance || 0) : 0;
+        if (curBal < amount) {
+          throw new Error(`رصيد المحفظة (${curBal.toLocaleString()} د.ع) أقل من الأجرة (${amount.toLocaleString()} د.ع)`);
+        }
+        tx.set(walletRef, { balance: curBal - amount, updatedAt: dateStr }, { merge: true });
+        tx.set(walletRef.collection("transactions").doc(), {
+          title: tripLabel,
+          amount: amount,
+          type: "out",
+          dateStr,
+          timestamp: Date.now()
+        });
+      });
+      return { ok: true };
+    }
+
+    const local = getLocalWallet();
+    if (local.balance < amount) {
+      return { ok: false, message: `رصيد المحفظة (${local.balance.toLocaleString()} د.ع) غير كافٍ` };
+    }
+    local.balance -= amount;
+    local.history.push({ title: tripLabel, amount, type: "out", dateStr });
+    saveLocalWallet(local);
+    await refreshWalletDisplays();
+    return { ok: true };
+  }
+
+  async function creditCaptainOnTripComplete(tripObj) {
+    if (!tripObj || !tripObj.paidFromWallet || !tripObj.fareNumber || tripObj.fareNumber <= 0) return;
+    const netAmount = Math.max(0, Math.round(tripObj.fareNumber * (1 - CAPTAIN_COMMISSION_RATE)));
+    const dateStr = new Date().toLocaleString("ar-IQ");
+    const capId = getCaptainWalletId();
+    const cloudDb = await ensureFirestore();
+
+    if (cloudDb) {
+      const capWalletRef = cloudDb.collection("captain_wallets").doc(capId);
+      await cloudDb.runTransaction(async (tx) => {
+        const doc = await tx.get(capWalletRef);
+        const curBal = doc.exists ? Number(doc.data().balance || 0) : 0;
+        tx.set(capWalletRef, { balance: curBal + netAmount, updatedAt: dateStr }, { merge: true });
+        tx.set(capWalletRef.collection("transactions").doc(), {
+          title: `أجرة رحلة (${tripObj.from} ← ${tripObj.to})`,
+          amount: netAmount,
+          type: "in",
+          dateStr,
+          timestamp: Date.now()
+        });
+      });
+    } else {
+      const capLocal = JSON.parse(localStorage.getItem("saree_cap_wallet") || '{"balance":0,"history":[]}');
+      capLocal.balance += netAmount;
+      capLocal.history.push({
+        title: `أجرة رحلة (${tripObj.from} ← ${tripObj.to})`,
+        amount: netAmount,
+        type: "in",
+        dateStr
+      });
+      localStorage.setItem("saree_cap_wallet", JSON.stringify(capLocal));
+    }
+
+    tripObj.paidFromWallet = false;
+    notify(`تم تحويل ${netAmount.toLocaleString()} د.ع إلى محفظة الكابتن`);
+  }
+
+  // =========================================================================
+  // 4. إضافة خيار الدفع من المحفظة داخل شاشة التكسي (#customerView)
+  // =========================================================================
+  const customerView = document.getElementById("customerView");
+  if (customerView && !document.getElementById("sareePayMethodBox")) {
+    const payBox = document.createElement("div");
+    payBox.id = "sareePayMethodBox";
+    payBox.style.cssText = `
+      margin: 10px 0;
+      padding: 10px 12px;
+      background: #FFF4EC;
+      border: 1px solid #FFD8BF;
+      border-radius: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      font-weight: 800;
+    `;
+    payBox.innerHTML = `
+      <div>
+        <span style="display:block;color:#1F2937;">طريقة الدفع للرحلة:</span>
+        <span id="liveWalletHint" style="color:#E56509;font-size:11px;">رصيد المحفظة: 0 د.ع</span>
+      </div>
+      <select id="ridePaymentMethod" style="padding:7px 10px;border-radius:10px;border:1px solid #FDBA74;background:#fff;font-weight:800;font-size:12px;color:#1F2937;">
+        <option value="wallet">المحفظة (خصم تلقائي)</option>
+        <option value="cash">نقداً للكابتن</option>
+      </select>
+    `;
+
+    const fareEl = document.getElementById("fareAmount");
+    if (fareEl && fareEl.parentElement) {
+      fareEl.parentElement.insertAdjacentElement("afterend", payBox);
+    } else {
+      customerView.prepend(payBox);
+    }
+
+    customerView.addEventListener("click", async function (e) {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const txt = (btn.textContent || "").trim();
+      const isOrderBtn = txt.includes("تأكيد") || txt.includes("طلب") || txt.includes("احجز");
+      if (!isOrderBtn || btn.dataset.walletPass === "true") return;
+
+      const methodEl = document.getElementById("ridePaymentMethod");
+      if (!methodEl || methodEl.value !== "wallet") return;
+
+      const fareNum = parseFareAmount();
+      if (fareNum <= 0) return;
+
+      e.preventDefault();
+      e.stopImmediatePropagation();
+
+      const pickup = (document.getElementById("pickupInput")?.value || "").trim() || "نقطة الانطلاق";
+      const dropoff = (document.getElementById("dropoffInput")?.value || "").trim() || "الوجهة";
+      const label = `رحلة: ${pickup} ← ${dropoff}`;
+
+      btn.disabled = true;
+      const prevLabel = btn.textContent;
+      btn.textContent = "جاري الخصم...";
+
+      try {
+        const res = await deductCustomerFare(fareNum, label);
+        if (!res.ok) {
+          notify(res.message || "رصيد المحفظة غير كافٍ");
+          return;
+        }
+        lastPaidTrip = {
+          from: pickup,
+          to: dropoff,
+          fareText: fareNum.toLocaleString() + " د.ع",
+          fareNumber: fareNum,
+          paidFromWallet: true
+        };
+        await refreshWalletDisplays();
+        notify(`تم خصم ${fareNum.toLocaleString()} د.ع من المحفظة`);
+
+        btn.dataset.walletPass = "true";
+        btn.disabled = false;
+        btn.textContent = prevLabel;
+        btn.click();
+        setTimeout(() => { delete btn.dataset.walletPass; }, 400);
+      } catch (err) {
+        notify(err.message || "تعذر خصم الأجرة من المحفظة");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prevLabel;
+      }
+    }, true);
+  }
+
+  // =========================================================================
+  // 5. وضع الكابتن: من أين وإلى أين + موقع الزبون والوجهة على الخريطة + التحويل
+  // =========================================================================
+  let activeTripData = {
+    from: "التاجي - الشارع العام",
+    to: "باب المعظم - بغداد",
+    fareText: "5,000 د.ع",
+    fareNumber: 5000,
+    paidFromWallet: false,
+    customerCoords: [33.3469, 44.3821],
+    dropoffCoords: [33.3405, 44.3910]
+  };
+
+  let captainMapInstance = null;
+  let customerPinMarker = null;
+  let dropoffPinMarker = null;
+  let captainTripLine = null;
+
   const driverView = document.getElementById("driverView");
   if (driverView && !document.getElementById("captainAcceptedTripBox")) {
     const tripBox = document.createElement("div");
@@ -398,16 +945,14 @@ document.addEventListener("DOMContentLoaded", function () {
       <div id="captain-map"></div>
       <button type="button" class="primary-btn blue" style="margin-top:10px;padding:10px;font-size:13px;" id="completeCaptainTripBtn">إتمام الرحلة</button>
     `;
-
     const driverCard = driverView.querySelector(".driver-card") || driverView;
     driverCard.appendChild(tripBox);
   }
 
-  // رسم وتحديث خريطة الكابتن مع موقع الزبون والوجهة
   function renderCaptainMap(trip) {
     if (typeof L === "undefined") return;
-    const mapContainer = document.getElementById("captain-map");
-    if (!mapContainer) return;
+    const mapEl = document.getElementById("captain-map");
+    if (!mapEl) return;
 
     const custPos = trip.customerCoords || [33.3469, 44.3821];
     const dropPos = trip.dropoffCoords || [33.3405, 44.3910];
@@ -450,15 +995,24 @@ document.addEventListener("DOMContentLoaded", function () {
     setTimeout(() => captainMapInstance.invalidateSize(), 200);
   }
 
-  // قراءة بيانات الطلب من واجهة الطلبات أو الزبون عند الموافقة
-  function extractTripDetails() {
+  function extractTripForCaptain() {
     const pickupInput = document.getElementById("pickupInput");
     const dropoffInput = document.getElementById("dropoffInput");
     const fareEl = document.getElementById("fareAmount");
 
-    const fromVal = (pickupInput && pickupInput.value.trim()) ? pickupInput.value.trim() : activeTripData.from;
-    const toVal = (dropoffInput && dropoffInput.value.trim()) ? dropoffInput.value.trim() : activeTripData.to;
-    const fareVal = (fareEl && fareEl.textContent.trim()) ? fareEl.textContent.trim() : activeTripData.fare;
+    const fromVal = (pickupInput && pickupInput.value.trim())
+      ? pickupInput.value.trim()
+      : (lastPaidTrip ? lastPaidTrip.from : activeTripData.from);
+
+    const toVal = (dropoffInput && dropoffInput.value.trim())
+      ? dropoffInput.value.trim()
+      : (lastPaidTrip ? lastPaidTrip.to : activeTripData.to);
+
+    const fareTextVal = (fareEl && fareEl.textContent.trim())
+      ? fareEl.textContent.trim()
+      : (lastPaidTrip ? lastPaidTrip.fareText : activeTripData.fareText);
+
+    const fareNumVal = parseFareAmount(fareTextVal) || activeTripData.fareNumber;
 
     let custCoords = activeTripData.customerCoords;
     let dropCoords = activeTripData.dropoffCoords;
@@ -480,57 +1034,58 @@ document.addEventListener("DOMContentLoaded", function () {
     activeTripData = {
       from: fromVal,
       to: toVal,
-      fare: fareVal,
+      fareText: fareTextVal,
+      fareNumber: fareNumVal,
+      paidFromWallet: Boolean(lastPaidTrip && lastPaidTrip.paidFromWallet),
       customerCoords: custCoords,
       dropoffCoords: dropCoords
     };
-
     return activeTripData;
   }
 
   function showAcceptedTripInCaptain(trip) {
     const box = document.getElementById("captainAcceptedTripBox");
     if (!box) return;
-
     document.getElementById("acceptedFromText").textContent = trip.from;
     document.getElementById("acceptedToText").textContent = trip.to;
-    document.getElementById("acceptedTripFare").textContent = trip.fare;
+    document.getElementById("acceptedTripFare").textContent = trip.fareText;
     box.style.display = "block";
-
     renderCaptainMap(trip);
   }
 
-  // ربط أزرار قبول الرحلة داخل لوحة الكابتن
-  function bindAcceptButtons() {
+  function bindCaptainAcceptButtons() {
     if (!driverView) return;
     driverView.querySelectorAll("button").forEach(btn => {
       if (btn.textContent.includes("قبول الرحلة") && !btn.dataset.captainBound) {
         btn.dataset.captainBound = "true";
         btn.addEventListener("click", function () {
-          const trip = extractTripDetails();
+          const trip = extractTripForCaptain();
           showAcceptedTripInCaptain(trip);
           notify("تم قبول الرحلة • تم عرض المسار وموقع الزبون");
         });
       }
     });
   }
-  bindAcceptButtons();
+  bindCaptainAcceptButtons();
 
-  const reqBox = document.getElementById("incomingRequests");
-  if (reqBox) {
-    const observer = new MutationObserver(bindAcceptButtons);
-    observer.observe(reqBox, { childList: true, subtree: true });
+  const incomingBox = document.getElementById("incomingRequests");
+  if (incomingBox) {
+    new MutationObserver(bindCaptainAcceptButtons).observe(incomingBox, { childList: true, subtree: true });
   }
 
-  const completeBtn = document.getElementById("completeCaptainTripBtn");
-  if (completeBtn) {
-    completeBtn.addEventListener("click", function () {
+  const completeTripBtn = document.getElementById("completeCaptainTripBtn");
+  if (completeTripBtn) {
+    completeTripBtn.addEventListener("click", async function () {
+      await creditCaptainOnTripComplete(activeTripData);
+      if (lastPaidTrip) lastPaidTrip.paidFromWallet = false;
       document.getElementById("captainAcceptedTripBox").style.display = "none";
       notify("تم إتمام الرحلة بنجاح");
     });
   }
 
-  // 4. شريط التنقل السفلي
+  // =========================================================================
+  // 6. شريط التنقل السفلي وربط جميع الشاشات
+  // =========================================================================
   const bottomBar = document.createElement("nav");
   bottomBar.className = "saree-bottom-nav";
   bottomBar.id = "sareeBottomNav";
@@ -556,27 +1111,6 @@ document.addEventListener("DOMContentLoaded", function () {
     if (el) el.classList.add("active");
   }
 
-  function openPatchView(viewId, bottomTabId) {
-    shell.querySelectorAll(".view-section").forEach(sec => sec.classList.remove("active"));
-    const target = document.getElementById(viewId);
-    if (target) target.classList.add("active");
-
-    if (bottomTabId) setBottomActive(bottomTabId);
-
-    if (viewId === "customerView" && typeof window.map !== "undefined" && window.map) {
-      setTimeout(() => window.map.invalidateSize(), 200);
-    }
-    if (viewId === "driverView") {
-      bindAcceptButtons();
-      if (captainMapInstance) {
-        setTimeout(() => captainMapInstance.invalidateSize(), 200);
-      }
-    }
-    if (viewId === "sareeAccountPatch") {
-      refreshAccountInfo();
-    }
-  }
-
   function refreshAccountInfo() {
     const cap = JSON.parse(localStorage.getItem("saree_cap_data") || "null");
     const nameEl = document.getElementById("patchAccName");
@@ -587,6 +1121,32 @@ document.addEventListener("DOMContentLoaded", function () {
     } else if (nameEl && roleEl) {
       nameEl.textContent = "مستخدم تكسي سريع";
       roleEl.textContent = "حساب زبون • بغداد";
+    }
+  }
+
+  function openPatchView(viewId, bottomTabId) {
+    shell.querySelectorAll(".view-section").forEach(sec => sec.classList.remove("active"));
+    const target = document.getElementById(viewId);
+    if (target) target.classList.add("active");
+    if (bottomTabId) setBottomActive(bottomTabId);
+
+    if (viewId === "customerView") {
+      refreshWalletDisplays();
+      if (typeof window.map !== "undefined" && window.map) {
+        setTimeout(() => window.map.invalidateSize(), 200);
+      }
+    }
+    if (viewId === "driverView") {
+      bindCaptainAcceptButtons();
+      if (captainMapInstance) {
+        setTimeout(() => captainMapInstance.invalidateSize(), 200);
+      }
+    }
+    if (viewId === "sareeCardsPatch") {
+      refreshWalletDisplays();
+    }
+    if (viewId === "sareeAccountPatch") {
+      refreshAccountInfo();
     }
   }
 
@@ -607,36 +1167,18 @@ document.addEventListener("DOMContentLoaded", function () {
     btn.addEventListener("click", () => openPatchView("sareeHomePatch", "pNavHome"));
   });
 
-  document.getElementById("patchTaxiBtn").addEventListener("click", () => {
-    openPatchView("customerView", "pNavHome");
-  });
-  document.getElementById("patchFoodBtn").addEventListener("click", () => {
-    notify("قسم الطعام قيد التفعيل في تطبيق تكسي سريع");
-  });
-  document.getElementById("patchLaterBtn").addEventListener("click", () => {
-    openPatchView("sareePayLaterPatch", "pNavHome");
-  });
+  document.getElementById("patchTaxiBtn").addEventListener("click", () => openPatchView("customerView", "pNavHome"));
+  document.getElementById("patchFoodBtn").addEventListener("click", () => notify("قسم الطعام قيد التفعيل في تطبيق تكسي سريع"));
+  document.getElementById("patchLaterBtn").addEventListener("click", () => openPatchView("sareePayLaterPatch", "pNavHome"));
   document.getElementById("patchCaptainBtn").addEventListener("click", openCaptainFlow);
-  document.getElementById("patchCardsBtn").addEventListener("click", () => {
-    openPatchView("sareeCardsPatch", "pNavHome");
-  });
+  document.getElementById("patchCardsBtn").addEventListener("click", () => openPatchView("sareeCardsPatch", "pNavHome"));
 
-  document.getElementById("pNavHome").addEventListener("click", () => {
-    openPatchView("sareeHomePatch", "pNavHome");
-  });
-  document.getElementById("pNavDiscounts").addEventListener("click", () => {
-    openPatchView("sareeDiscountsPatch", "pNavDiscounts");
-  });
-  document.getElementById("pNavAccount").addEventListener("click", () => {
-    openPatchView("sareeAccountPatch", "pNavAccount");
-  });
+  document.getElementById("pNavHome").addEventListener("click", () => openPatchView("sareeHomePatch", "pNavHome"));
+  document.getElementById("pNavDiscounts").addEventListener("click", () => openPatchView("sareeDiscountsPatch", "pNavDiscounts"));
+  document.getElementById("pNavAccount").addEventListener("click", () => openPatchView("sareeAccountPatch", "pNavAccount"));
 
-  document.getElementById("accGoTaxiRow").addEventListener("click", () => {
-    openPatchView("customerView", "pNavHome");
-  });
-  document.getElementById("accGoCardsRow").addEventListener("click", () => {
-    openPatchView("sareeCardsPatch", "pNavAccount");
-  });
+  document.getElementById("accGoTaxiRow").addEventListener("click", () => openPatchView("customerView", "pNavHome"));
+  document.getElementById("accGoCardsRow").addEventListener("click", () => openPatchView("sareeCardsPatch", "pNavAccount"));
   document.getElementById("accGoCaptainRow").addEventListener("click", openCaptainFlow);
 
   document.getElementById("copyPromoBtn").addEventListener("click", () => {
@@ -644,45 +1186,6 @@ document.addEventListener("DOMContentLoaded", function () {
       navigator.clipboard.writeText("BAGHDAD20").catch(() => {});
     }
     notify("تم نسخ رمز الخصم BAGHDAD20");
-  });
-
-  const cardsListEl = document.getElementById("cardsListContainer");
-  function renderSavedCards() {
-    const saved = JSON.parse(localStorage.getItem("saree_saved_cards") || "[]");
-    let html = `
-      <div class="saree-row-item">
-        <div>
-          <strong style="font-size:13px;">💵 الدفع النقدي المباشر</strong>
-          <p style="font-size:11px;color:#16A34A;font-weight:700;">الطريقة الافتراضية المفعلة</p>
-        </div>
-        <span style="font-size:12px;font-weight:800;color:#16A34A;">نشط</span>
-      </div>
-    `;
-    saved.forEach(title => {
-      html += `
-        <div class="saree-row-item">
-          <strong style="font-size:13px;">💳 ${title}</strong>
-          <span style="font-size:12px;font-weight:800;color:#1D4ED8;">مضافة</span>
-        </div>
-      `;
-    });
-    cardsListEl.innerHTML = html;
-  }
-  renderSavedCards();
-
-  document.getElementById("addCardBtn").addEventListener("click", () => {
-    const inp = document.getElementById("newCardLabel");
-    const val = inp.value.trim();
-    if (!val) {
-      notify("أدخل اسم أو رقم البطاقة أولاً");
-      return;
-    }
-    const saved = JSON.parse(localStorage.getItem("saree_saved_cards") || "[]");
-    saved.push(val);
-    localStorage.setItem("saree_saved_cards", JSON.stringify(saved));
-    inp.value = "";
-    renderSavedCards();
-    notify("تمت إضافة البطاقة بنجاح");
   });
 
   document.getElementById("activatePayLaterBtn").addEventListener("click", () => {
@@ -701,4 +1204,6 @@ document.addEventListener("DOMContentLoaded", function () {
     notify("تم حفظ بيانات الكابتن بنجاح");
     openCaptainFlow();
   });
+
+  refreshWalletDisplays();
 });
