@@ -5,13 +5,17 @@ document.addEventListener("DOMContentLoaded", function () {
   // =========================================================================
   // إعدادات Firebase والمنصة (حدّث FIREBASE_CONFIG للربط السحابي الكامل)
   // =========================================================================
-  const FIREBASE_CONFIG = {
-    apiKey: "YOUR_API_KEY",
-    authDomain: "YOUR_PROJECT.firebaseapp.com",
-    projectId: "YOUR_PROJECT_ID",
-    storageBucket: "YOUR_PROJECT.appspot.com",
-    messagingSenderId: "YOUR_SENDER_ID",
-    appId: "YOUR_APP_ID"
+    const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyBeuinPd0RCMtsnUTMLhnulbh0NGMlKC4I",
+    authDomain: "firebaseapp.com",
+    databaseURL: "https://firebasedatabase.app",
+    projectId: "taxi-saree-d1227",
+    storageBucket: "taxi-saree-d1227.firebasestorage.app",
+    messagingSenderId: "502855369020",
+    appId: "1:502855369020:web:e541f7f0e83790526d9e39",
+    measurementId: "G-N9DG0PRING"
+  
+
   };
 
   const OWNER_ACCOUNT_ID = "owner_main_account";
