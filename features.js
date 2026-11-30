@@ -14,6 +14,7 @@ document.addEventListener("DOMContentLoaded", function () {
     measurementId: "G-N9DG0PRING"
   };
 
+  const RIDES_COLLECTION = "طلبات_الركوب";
   const OWNER_ACCOUNT_ID = "owner_main_account";
   const CAPTAIN_COMMISSION_RATE = 0.0;
   const ACCEPT_WINDOW_SECONDS = 30;
@@ -98,11 +99,49 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   }
 
+  function formatIQD(amount) {
+    return Number(amount || 0).toLocaleString() + " د.ع";
+  }
+
   function parseFareAmount(textOverride) {
     const fareEl = document.getElementById("fareAmount");
     const raw = typeof textOverride === "string" ? textOverride : (fareEl ? fareEl.textContent : "");
     const digitsOnly = (raw || "").replace(/[^\d]/g, "");
     return Number(digitsOnly || 0);
+  }
+
+  function normalizeFareText(rawText, fallbackAmount) {
+    const num = parseFareAmount(rawText) || Number(fallbackAmount || 5000);
+    return formatIQD(num);
+  }
+
+  function normalizeRideDoc(doc) {
+    const d = doc.data() || {};
+    const fareNum = Number(d["رقم الأجرة"] ?? d.fareNumber ?? parseFareAmount(d.fareText) ?? 5000);
+    const statusVal = d["الحالة"] || d.status || "pending";
+    const fromVal = d["من"] || d.from || "نقطة الانطلاق - بغداد";
+    const toVal = d["إلى"] || d.to || "الوجهة - بغداد";
+    const cCoords = Array.isArray(d["إحداثيات العميل"])
+      ? d["إحداثيات العميل"]
+      : (Array.isArray(d.customerCoords) ? d.customerCoords : DEFAULT_PICKUP_COORDS);
+    const dCoords = Array.isArray(d["إحداثيات نقطة الإسقاط"])
+      ? d["إحداثيات نقطة الإسقاط"]
+      : (Array.isArray(d.dropoffCoords) ? d.dropoffCoords : DEFAULT_DROPOFF_COORDS);
+
+    return {
+      id: doc.id,
+      from: fromVal,
+      to: toVal,
+      fareNumber: fareNum,
+      fareText: formatIQD(fareNum),
+      paymentMethod: d["طريقة الدفع"] || d.paymentMethod || "cash",
+      paidFromWallet: Boolean(d["مدفوع من المحفظة"] ?? d.paidFromWallet ?? false),
+      status: statusVal,
+      customerCoords: cCoords,
+      dropoffCoords: dCoords,
+      timestamp: Number(d["الطابع الزمني"] ?? d.timestamp ?? 0),
+      isDemo: false
+    };
   }
 
   function generateVoucherCode() {
@@ -408,9 +447,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
   function buildInsufficientWarningText(selectedAmount, availableBal) {
     if (availableBal <= 0) {
-      return `⚠️ تحذير: لا تملك أي رصيد في المحفظة حالياً (الرصيد: 0 د.ع) لشراء كرت بقيمة ${selectedAmount.toLocaleString()} د.ع.`;
+      return `⚠️ تحذير: لا تملك أي رصيد في المحفظة حالياً (الرصيد: 0 د.ع) لشراء كرت بقيمة ${formatIQD(selectedAmount)}.`;
     }
-    return `⚠️ تحذير: رصيد المحفظة الحالي (${availableBal.toLocaleString()} د.ع) لا يغطي سعر الكرت (${selectedAmount.toLocaleString()} د.ع).`;
+    return `⚠️ تحذير: رصيد المحفظة الحالي (${formatIQD(availableBal)}) لا يغطي سعر الكرت (${formatIQD(selectedAmount)}).`;
   }
 
   function syncWalletWarningState() {
@@ -421,7 +460,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const warnBox = document.getElementById("walletLowWarningBox");
 
     if (badge) {
-      badge.textContent = `رصيد المحفظة: ${availableBal.toLocaleString()} د.ع`;
+      badge.textContent = `رصيد المحفظة: ${formatIQD(availableBal)}`;
     }
     if (warnBox) {
       if (availableBal < selectedAmount) {
@@ -448,7 +487,7 @@ document.addEventListener("DOMContentLoaded", function () {
           <span style="font-size:11px;color:#6B7280;">${item.dateStr || item.date || ""}</span>
         </div>
         <strong style="font-size:13px;color:${item.type === "in" ? "#16A34A" : "#DC2626"};">
-          ${item.type === "in" ? "+" : "-"}${Number(item.amount).toLocaleString()} د.ع
+          ${item.type === "in" ? "+" : "-"}${formatIQD(item.amount)}
         </strong>
       </div>
     `).join("");
@@ -460,8 +499,8 @@ document.addEventListener("DOMContentLoaded", function () {
     const capLocal = getLocalCaptainWallet();
     currentUserBalance = Number(local.balance || 0);
     currentCaptainBalance = Number(capLocal.balance || 0);
-    if (balDisplay) balDisplay.textContent = currentUserBalance.toLocaleString() + " د.ع";
-    if (hintEl) hintEl.textContent = `رصيد المحفظة: ${currentUserBalance.toLocaleString()} د.ع`;
+    if (balDisplay) balDisplay.textContent = formatIQD(currentUserBalance);
+    if (hintEl) hintEl.textContent = `رصيد المحفظة: ${formatIQD(currentUserBalance)}`;
     syncWalletWarningState();
     renderHistoryList(local.history.slice().reverse());
   }
@@ -485,8 +524,8 @@ document.addEventListener("DOMContentLoaded", function () {
       cloudDb.collection("wallets").doc(userId).onSnapshot((doc) => {
         const bal = doc.exists ? Number(doc.data().balance || 0) : 0;
         currentUserBalance = bal;
-        if (balDisplay) balDisplay.textContent = bal.toLocaleString() + " د.ع";
-        if (hintEl) hintEl.textContent = `رصيد المحفظة: ${bal.toLocaleString()} د.ع`;
+        if (balDisplay) balDisplay.textContent = formatIQD(bal);
+        if (hintEl) hintEl.textContent = `رصيد المحفظة: ${formatIQD(bal)}`;
         syncWalletWarningState();
       }, () => {
         if (badge) badge.textContent = "تعذر مزامنة المحفظة";
@@ -665,7 +704,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
       showSinglePurchasedVoucher(code);
       await refreshWalletDisplays();
-      notify(`تم خصم ${amount.toLocaleString()} د.ع وإصدار الكرت ${code}`);
+      notify(`تم خصم ${formatIQD(amount)} وإصدار الكرت ${code}`);
     } catch (err) {
       const msg = err.message || "تعذر إتمام شراء الكرت";
       const warnBox = document.getElementById("walletLowWarningBox");
@@ -724,7 +763,7 @@ document.addEventListener("DOMContentLoaded", function () {
         });
 
         inputEl.value = "";
-        notify(`تم شحن المحفظة بمبلغ ${added.toLocaleString()} د.ع`);
+        notify(`تم شحن المحفظة بمبلغ ${formatIQD(added)}`);
       } else {
         const local = getLocalWallet();
         const v = local.vouchers.find(item => item.code === code);
@@ -748,7 +787,7 @@ document.addEventListener("DOMContentLoaded", function () {
         saveLocalWallet(local);
         inputEl.value = "";
         await refreshWalletDisplays();
-        notify(`تم شحن المحفظة بمبلغ ${Number(v.amount).toLocaleString()} د.ع`);
+        notify(`تم شحن المحفظة بمبلغ ${formatIQD(v.amount)}`);
       }
     } catch (err) {
       notify(err.message || "تعذر تفعيل الكرت");
@@ -769,7 +808,7 @@ document.addEventListener("DOMContentLoaded", function () {
         const wDoc = await tx.get(walletRef);
         const curBal = wDoc.exists ? Number(wDoc.data().balance || 0) : 0;
         if (curBal < amount) {
-          throw new Error(`رصيد المحفظة (${curBal.toLocaleString()} د.ع) أقل من الأجرة (${amount.toLocaleString()} د.ع)`);
+          throw new Error(`رصيد المحفظة (${formatIQD(curBal)}) أقل من الأجرة (${formatIQD(amount)})`);
         }
         tx.set(walletRef, { balance: curBal - amount, updatedAt: dateStr }, { merge: true });
         tx.set(walletRef.collection("transactions").doc(), {
@@ -785,7 +824,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const local = getLocalWallet();
     if (local.balance < amount) {
-      return { ok: false, message: `رصيد المحفظة (${local.balance.toLocaleString()} د.ع) غير كافٍ` };
+      return { ok: false, message: `رصيد المحفظة (${formatIQD(local.balance)}) غير كافٍ` };
     }
     local.balance -= amount;
     local.history.push({ title: tripLabel, amount, type: "out", dateStr });
@@ -829,14 +868,14 @@ document.addEventListener("DOMContentLoaded", function () {
 
     tripObj.paidFromWallet = false;
     await refreshWalletDisplays();
-    notify(`تم تحويل ${netAmount.toLocaleString()} د.ع إلى محفظة الكابتن`);
+    notify(`تم تحويل ${formatIQD(netAmount)} إلى محفظة الكابتن`);
   }
 
-  // 6. ربط طلبات التكسي من الزبون إلى Firestore مع الإحداثيات المتاحة
+  // 6. ربط طلبات التكسي من الزبون إلى مجموعة "طلبات_الركوب" بعملة د.ع
   async function publishRideRequestToCloud(ridePayload) {
     const cloudDb = await ensureFirestore();
     if (!cloudDb) return null;
-    const docRef = await cloudDb.collection("ride_requests").add(ridePayload);
+    const docRef = await cloudDb.collection(RIDES_COLLECTION).add(ridePayload);
     return docRef.id;
   }
 
@@ -869,8 +908,13 @@ document.addEventListener("DOMContentLoaded", function () {
     `;
 
     const fareEl = document.getElementById("fareAmount");
-    if (fareEl && fareEl.parentElement) {
-      fareEl.parentElement.insertAdjacentElement("afterend", payBox);
+    if (fareEl) {
+      fareEl.textContent = normalizeFareText(fareEl.textContent, 5000);
+      if (fareEl.parentElement) {
+        fareEl.parentElement.insertAdjacentElement("afterend", payBox);
+      } else {
+        customerView.prepend(payBox);
+      }
     } else {
       customerView.prepend(payBox);
     }
@@ -910,22 +954,32 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const coords = await resolveRideCoordinates();
         const ridePayload = {
-          customerId: getUserId(),
-          from: pickup,
-          to: dropoff,
-          fareText: fareNum.toLocaleString() + " د.ع",
-          fareNumber: fareNum,
-          paymentMethod: payMethod,
-          paidFromWallet: paidFromWallet,
+          "معرف العميل": getUserId(),
+          "من": pickup,
+          "إلى": dropoff,
+          "رقم الأجرة": fareNum,
+          fareText: formatIQD(fareNum),
+          "طريقة الدفع": payMethod === "wallet" ? "المحفظة" : "نقداً",
+          "مدفوع من المحفظة": paidFromWallet,
+          "الحالة": "معلق",
           status: "pending",
-          customerCoords: coords.customerCoords,
-          dropoffCoords: coords.dropoffCoords,
-          createdAt: new Date().toLocaleString("ar-IQ"),
-          timestamp: Date.now()
+          "إحداثيات العميل": coords.customerCoords,
+          "إحداثيات نقطة الإسقاط": coords.dropoffCoords,
+          "تم إنشاؤه في": new Date().toLocaleString("ar-IQ"),
+          "الطابع الزمني": Date.now()
         };
 
         const reqId = await publishRideRequestToCloud(ridePayload);
-        lastPaidTrip = { ...ridePayload, id: reqId };
+        lastPaidTrip = {
+          id: reqId,
+          from: pickup,
+          to: dropoff,
+          fareNumber: fareNum,
+          fareText: formatIQD(fareNum),
+          paidFromWallet,
+          customerCoords: coords.customerCoords,
+          dropoffCoords: coords.dropoffCoords
+        };
         await syncUserProfileToCloud({ lastRideId: reqId || null });
 
         notify(reqId ? "تم إرسال طلب التكسي إلى السحابة ✓" : "تم تسجيل الطلب محلياً");
@@ -944,13 +998,13 @@ document.addEventListener("DOMContentLoaded", function () {
     }, true);
   }
 
-  // 7. وضع الكابتن: استقبال الطلبات الحقيقية من Firestore
+  // 7. وضع الكابتن: استقبال الطلبات الحقيقية من "طلبات_الركوب"
   const fallbackRequestsQueue = [
     {
       id: "demo_1",
       from: "التاجي - الشارع العام",
       to: "باب المعظم - بغداد",
-      fareText: "5,000 د.ع",
+      fareText: formatIQD(5000),
       fareNumber: 5000,
       customerCoords: DEFAULT_PICKUP_COORDS,
       dropoffCoords: DEFAULT_DROPOFF_COORDS,
@@ -981,14 +1035,12 @@ document.addEventListener("DOMContentLoaded", function () {
       const cloudDb = await ensureFirestore();
       if (!cloudDb || unsubscribeRideRequests) return;
 
-      unsubscribeRideRequests = cloudDb.collection("ride_requests")
-        .where("status", "==", "pending")
+      unsubscribeRideRequests = cloudDb.collection(RIDES_COLLECTION)
         .onSnapshot((snap) => {
-          const cloudReqs = snap.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data(),
-            isDemo: false
-          }));
+          const cloudReqs = snap.docs
+            .map(normalizeRideDoc)
+            .filter(item => item.status === "pending" || item.status === "معلق");
+
           cloudReqs.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
 
           if (cloudReqs.length > 0) {
@@ -1132,9 +1184,10 @@ document.addEventListener("DOMContentLoaded", function () {
     nearbyRequestsQueue.forEach((req, idx) => {
       const isSelected = selectedReq && req.id === selectedReq.id;
       const cCoords = Array.isArray(req.customerCoords) ? req.customerCoords : DEFAULT_PICKUP_COORDS;
+      const fareLabel = normalizeFareText(req.fareText, req.fareNumber);
       const pinIcon = L.divIcon({
         className: "",
-        html: `<div style="background:${isSelected ? "#FF7A1A" : "#1D4ED8"};color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.22);">طلب ${idx + 1} • ${req.fareText}</div>`,
+        html: `<div style="background:${isSelected ? "#FF7A1A" : "#1D4ED8"};color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.22);">طلب ${idx + 1} • ${fareLabel}</div>`,
         iconSize: [110, 26],
         iconAnchor: [55, 13]
       });
@@ -1203,7 +1256,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (titleEl) titleEl.textContent = item.isDemo ? "طلب تجريبي قريب" : "طلب زبون مباشر ☁️";
     if (fromEl) fromEl.textContent = item.from;
     if (toEl) toEl.textContent = item.to;
-    if (fareEl) fareEl.textContent = item.fareText;
+    if (fareEl) fareEl.textContent = normalizeFareText(item.fareText, item.fareNumber);
     if (cardEl) cardEl.style.display = "block";
 
     updateTimerBadgeUI(remainingAcceptSeconds);
@@ -1280,7 +1333,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     document.getElementById("acceptedFromText").textContent = trip.from;
     document.getElementById("acceptedToText").textContent = trip.to;
-    document.getElementById("acceptedTripFare").textContent = trip.fareText;
+    document.getElementById("acceptedTripFare").textContent = normalizeFareText(trip.fareText, trip.fareNumber);
     box.style.display = "block";
     renderCaptainMap(trip);
   }
@@ -1296,13 +1349,14 @@ document.addEventListener("DOMContentLoaded", function () {
 
       const item = getActiveRequestItem();
       const cap = getCaptainProfile();
+      const fareFormatted = normalizeFareText(item.fareText, item.fareNumber);
 
       activeTripData = {
         id: item.id,
         isDemo: Boolean(item.isDemo),
         from: item.from,
         to: item.to,
-        fareText: item.fareText,
+        fareText: fareFormatted,
         fareNumber: item.fareNumber,
         paidFromWallet: Boolean(item.paidFromWallet || (lastPaidTrip && lastPaidTrip.paidFromWallet)),
         customerCoords: item.customerCoords,
@@ -1312,8 +1366,10 @@ document.addEventListener("DOMContentLoaded", function () {
       if (!item.isDemo && item.id) {
         const cloudDb = await ensureFirestore();
         if (cloudDb) {
-          await cloudDb.collection("ride_requests").doc(item.id).update({
+          await cloudDb.collection(RIDES_COLLECTION).doc(item.id).update({
+            "الحالة": "مقبول",
             status: "accepted",
+            fareText: fareFormatted,
             captainName: cap.name,
             captainPhone: cap.phone,
             captainCar: cap.car,
@@ -1335,7 +1391,8 @@ document.addEventListener("DOMContentLoaded", function () {
       if (!activeTripData.isDemo && activeTripData.id) {
         const cloudDb = await ensureFirestore();
         if (cloudDb) {
-          await cloudDb.collection("ride_requests").doc(activeTripData.id).update({
+          await cloudDb.collection(RIDES_COLLECTION).doc(activeTripData.id).update({
+            "الحالة": "مكتمل",
             status: "completed",
             completedAt: new Date().toLocaleString("ar-IQ")
           }).catch(() => {});
