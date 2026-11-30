@@ -16,6 +16,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   const OWNER_ACCOUNT_ID = "owner_main_account";
   const CAPTAIN_COMMISSION_RATE = 0.0;
+  const ACCEPT_WINDOW_SECONDS = 30;
 
   let db = null;
   let currentCaptainBalance = 0;
@@ -63,9 +64,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
   function getCaptainProfile() {
     return JSON.parse(localStorage.getItem("saree_cap_data") || "null") || {
-      name: "كابتن تكسي سريع",
+      name: "عبدالله هادي",
       phone: "07700000000",
-      car: "مركبة مسجلة"
+      car: "النترا"
     };
   }
 
@@ -259,7 +260,47 @@ document.addEventListener("DOMContentLoaded", function () {
       white-space: nowrap;
     }
 
-    /* بطاقة الرحلة المقبولة وخريطة الكابتن */
+    /* خريطة الطلبات القريبة ومسار الرحلة وعداد 30 ثانية للكابتن */
+    .captain-radar-section {
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 16px;
+      background: #F8FAFC;
+      border: 1px solid #E5E7EB;
+    }
+    #captain-radar-map {
+      width: 100%;
+      height: 225px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid #E5E7EB;
+      z-index: 1;
+    }
+    .captain-timer-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 900;
+      background: #FFF4EC;
+      color: #E56509;
+      border: 1px solid #FFD8BF;
+    }
+    .captain-timer-badge.urgent {
+      background: #FEF2F2;
+      color: #DC2626;
+      border-color: #FECACA;
+    }
+    .captain-request-card {
+      margin-top: 12px;
+      padding: 14px;
+      border-radius: 16px;
+      background: #FFFFFF;
+      border: 1.5px solid #FFD8BF;
+      box-shadow: 0 3px 12px rgba(0,0,0,0.03);
+    }
     .captain-active-trip {
       margin-top: 14px;
       padding: 14px;
@@ -273,7 +314,7 @@ document.addEventListener("DOMContentLoaded", function () {
       border-radius: 12px;
       padding: 10px 12px;
       border: 1px solid #F0F2F6;
-      margin-bottom: 10px;
+      margin: 8px 0 10px;
     }
     .trip-point-row {
       display: flex;
@@ -300,7 +341,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     #captain-map {
       width: 100%;
-      height: 220px;
+      height: 215px;
       border-radius: 14px;
       overflow: hidden;
       border: 1px solid #E5E7EB;
@@ -459,7 +500,6 @@ document.addEventListener("DOMContentLoaded", function () {
         <button type="button" class="primary-btn" id="redeemVoucherBtn">تفعيل الكرت وإضافة الرصيد</button>
       </div>
 
-      <!-- شراء كارتات مع الخصم من المحفظة والتحذير عند عدم كفاية الرصيد -->
       <div class="saree-panel" id="captainBuyVoucherPanel" style="border:1.5px solid #FF7A1A;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
           <strong style="font-size:14px;color:#1F2937;">🛞 شراء كارتات</strong>
@@ -479,7 +519,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
         <button type="button" class="primary-btn" id="buyCaptainVoucherBtn">شراء الكرت</button>
 
-        <!-- عرض رمز كارت واحد فقط مع زر النسخ بجانبه -->
         <div id="singlePurchasedVoucherBox" class="single-voucher-result" style="display:none;">
           <div>
             <span style="font-size:11px;color:#6B7280;font-weight:700;display:block;">رمز الكرت المولّد</span>
@@ -541,7 +580,7 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   // =========================================================================
-  // 3. إدارة المحفظة والكرتات والخصم والتحذير عند عدم كفاية الرصيد
+  // 3. إدارة المحفظة والكرتات والخصم والتحذير والتحويل
   // =========================================================================
   let lastPaidTrip = null;
 
@@ -685,7 +724,6 @@ document.addEventListener("DOMContentLoaded", function () {
     notify("تم نسخ رمز الكرت: " + val);
   });
 
-  // شراء كارت واحد: يخصم من المحفظة وينبه/يحذر إذا لم يغطِ الرصيد أو كان صفراً
   document.getElementById("buyCaptainVoucherBtn").addEventListener("click", async function () {
     const amount = Number(document.getElementById("capVoucherTier").value || 5000);
     const availableBal = getActivePurchaseWalletBalance();
@@ -1087,63 +1125,283 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   // =========================================================================
-  // 5. وضع الكابتن: من أين وإلى أين + موقع الزبون والوجهة على الخريطة + التحويل
+  // 5. وضع الكابتن: خريطة طلبات قريبة + مسار الرحلة (من أين/إلى أين) + 30 ثانية
   // =========================================================================
+  const nearbyRequestsQueue = [
+    {
+      id: "req_1",
+      from: "التاجي - الشارع العام",
+      to: "باب المعظم - بغداد",
+      fareText: "5,000 د.ع",
+      fareNumber: 5000,
+      customerCoords: [33.4285, 44.2620],
+      dropoffCoords: [33.3455, 44.3832]
+    },
+    {
+      id: "req_2",
+      from: "الكاظمية - ساحة الزهراء",
+      to: "المنصور - شارع 14 رمضان",
+      fareText: "6,000 د.ع",
+      fareNumber: 6000,
+      customerCoords: [33.3792, 44.3388],
+      dropoffCoords: [33.3145, 44.3420]
+    },
+    {
+      id: "req_3",
+      from: "الكرادة - ساحة كهرمانة",
+      to: "الرصافي - ساحة التحرير",
+      fareText: "4,500 د.ع",
+      fareNumber: 4500,
+      customerCoords: [33.3175, 44.4165],
+      dropoffCoords: [33.3298, 44.4052]
+    }
+  ];
+
+  let currentQueueIndex = 0;
+  let countdownInterval = null;
+  let remainingAcceptSeconds = ACCEPT_WINDOW_SECONDS;
+
   let activeTripData = {
-    from: "التاجي - الشارع العام",
-    to: "باب المعظم - بغداد",
-    fareText: "5,000 د.ع",
-    fareNumber: 5000,
+    from: nearbyRequestsQueue[0].from,
+    to: nearbyRequestsQueue[0].to,
+    fareText: nearbyRequestsQueue[0].fareText,
+    fareNumber: nearbyRequestsQueue[0].fareNumber,
     paidFromWallet: false,
-    customerCoords: [33.3469, 44.3821],
-    dropoffCoords: [33.3405, 44.3910]
+    customerCoords: nearbyRequestsQueue[0].customerCoords,
+    dropoffCoords: nearbyRequestsQueue[0].dropoffCoords
   };
+
+  let radarMapInstance = null;
+  let radarCaptainMarker = null;
+  let radarRequestMarkers = [];
+  let radarRouteLayer = null;
 
   let captainMapInstance = null;
   let customerPinMarker = null;
   let dropoffPinMarker = null;
-  let captainTripLine = null;
+  let captainRouteLayer = null;
 
-  const driverView = document.getElementById("driverView");
-  if (driverView && !document.getElementById("captainAcceptedTripBox")) {
-    const tripBox = document.createElement("div");
-    tripBox.id = "captainAcceptedTripBox";
-    tripBox.className = "captain-active-trip";
-    tripBox.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <strong style="font-size:14px;color:#FF7A1A;">✅ الرحلة قيد التنفيذ</strong>
-        <span id="acceptedTripFare" style="font-size:14px;font-weight:900;color:#1D4ED8;">5,000 د.ع</span>
-      </div>
-      <div class="trip-route-box">
-        <div class="trip-point-row">
-          <span class="dot-from"></span>
-          <span>من أين: <strong id="acceptedFromText">التاجي - الشارع العام</strong></span>
-        </div>
-        <div class="trip-point-row">
-          <span class="dot-to"></span>
-          <span>إلى أين: <strong id="acceptedToText">باب المعظم - بغداد</strong></span>
-        </div>
-      </div>
-      <div style="font-size:12px;font-weight:800;color:#374151;margin-bottom:4px;">
-        📍 موقع الزبون والوجهة على خارطة الكابتن:
-      </div>
-      <div id="captain-map"></div>
-      <button type="button" class="primary-btn blue" style="margin-top:10px;padding:10px;font-size:13px;" id="completeCaptainTripBtn">إتمام الرحلة</button>
-    `;
-    const driverCard = driverView.querySelector(".driver-card") || driverView;
-    driverCard.appendChild(tripBox);
+  async function fetchRoadRouteCoords(fromCoords, toCoords) {
+    const fallback = [fromCoords, toCoords];
+    try {
+      const url = `https://router.project-osrm.org/route/v1/driving/${fromCoords[1]},${fromCoords[0]};${toCoords[1]},${toCoords[0]}?overview=full&geometries=geojson`;
+      const res = await fetch(url);
+      if (!res.ok) return fallback;
+      const data = await res.json();
+      const line = data && data.routes && data.routes[0] && data.routes[0].geometry && data.routes[0].geometry.coordinates;
+      if (!Array.isArray(line) || line.length === 0) return fallback;
+      return line.map(pt => [pt[1], pt[0]]);
+    } catch (_) {
+      return fallback;
+    }
   }
 
-  function renderCaptainMap(trip) {
+  const driverView = document.getElementById("driverView");
+  if (driverView) {
+    const oldIncoming = document.getElementById("incomingRequests");
+    if (oldIncoming) {
+      oldIncoming.style.display = "none";
+    }
+
+    if (!document.getElementById("captainRadarAndDispatchBox")) {
+      const dispatchBox = document.createElement("div");
+      dispatchBox.id = "captainRadarAndDispatchBox";
+      dispatchBox.innerHTML = `
+        <div class="captain-radar-section">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong style="font-size:13px;color:#1F2937;">🗺️ خريطة الطلبات القريبة ومسار الرحلة</strong>
+            <span style="font-size:11px;font-weight:800;color:#1D4ED8;">بغداد</span>
+          </div>
+          <div id="captain-radar-map"></div>
+        </div>
+
+        <div class="captain-request-card" id="captainLiveRequestCard">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="font-size:14px;color:#FF7A1A;">طلب رحلة جديد</strong>
+            <span id="captainAcceptTimerBadge" class="captain-timer-badge">⏱️ 30 ثانية للقبول</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+            <span style="font-size:12px;font-weight:800;color:#6B7280;">الأجرة المقدرة</span>
+            <strong id="liveReqFareText" style="font-size:16px;font-weight:900;color:#1D4ED8;">5,000 د.ع</strong>
+          </div>
+          <div class="trip-route-box">
+            <div class="trip-point-row">
+              <span class="dot-from"></span>
+              <span>من أين: <strong id="liveReqFromText">التاجي - الشارع العام</strong></span>
+            </div>
+            <div class="trip-point-row">
+              <span class="dot-to"></span>
+              <span>إلى أين: <strong id="liveReqToText">باب المعظم - بغداد</strong></span>
+            </div>
+          </div>
+          <button type="button" class="primary-btn" id="captainAcceptLiveBtn">قبول الرحلة</button>
+        </div>
+
+        <div class="captain-active-trip" id="captainAcceptedTripBox">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong style="font-size:14px;color:#FF7A1A;">✅ الرحلة قيد التنفيذ</strong>
+            <span id="acceptedTripFare" style="font-size:14px;font-weight:900;color:#1D4ED8;">5,000 د.ع</span>
+          </div>
+          <div class="trip-route-box">
+            <div class="trip-point-row">
+              <span class="dot-from"></span>
+              <span>من أين: <strong id="acceptedFromText">التاجي - الشارع العام</strong></span>
+            </div>
+            <div class="trip-point-row">
+              <span class="dot-to"></span>
+              <span>إلى أين: <strong id="acceptedToText">باب المعظم - بغداد</strong></span>
+            </div>
+          </div>
+          <div style="font-size:12px;font-weight:800;color:#374151;">📍 مسار الرحلة وموقع الزبون والوجهة على الخريطة:</div>
+          <div id="captain-map"></div>
+          <button type="button" class="primary-btn blue" style="margin-top:10px;padding:10px;font-size:13px;" id="completeCaptainTripBtn">إتمام الرحلة</button>
+        </div>
+      `;
+
+      const driverCard = driverView.querySelector(".driver-card") || driverView;
+      driverCard.appendChild(dispatchBox);
+    }
+  }
+
+  function getActiveRequestItem() {
+    return nearbyRequestsQueue[currentQueueIndex % nearbyRequestsQueue.length];
+  }
+
+  async function drawRouteOnMap(mapObj, existingLayerRefSetter, fromCoords, toCoords, color) {
+    if (!mapObj || typeof L === "undefined") return;
+    const coords = await fetchRoadRouteCoords(fromCoords, toCoords);
+    const poly = L.polyline(coords, {
+      color: color || "#FF7A1A",
+      weight: 4,
+      opacity: 0.9
+    }).addTo(mapObj);
+    existingLayerRefSetter(poly);
+    return poly;
+  }
+
+  async function renderRadarMapWithRequests(selectedReq) {
+    if (typeof L === "undefined") return;
+    const radarEl = document.getElementById("captain-radar-map");
+    if (!radarEl) return;
+
+    const captainPos = [33.3680, 44.3550];
+    if (!radarMapInstance) {
+      radarMapInstance = L.map("captain-radar-map", { zoomControl: false }).setView(captainPos, 12);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "© OpenStreetMap",
+        maxZoom: 19
+      }).addTo(radarMapInstance);
+
+      const capIcon = L.divIcon({
+        className: "",
+        html: `<div style="background:#111827;color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #FF7A1A;white-space:nowrap;">موقع الكابتن</div>`,
+        iconSize: [82, 26],
+        iconAnchor: [41, 13]
+      });
+      radarCaptainMarker = L.marker(captainPos, { icon: capIcon }).addTo(radarMapInstance);
+    }
+
+    radarRequestMarkers.forEach(m => radarMapInstance.removeLayer(m));
+    radarRequestMarkers = [];
+
+    nearbyRequestsQueue.forEach((req, idx) => {
+      const isSelected = selectedReq && req.id === selectedReq.id;
+      const pinIcon = L.divIcon({
+        className: "",
+        html: `<div style="background:${isSelected ? "#FF7A1A" : "#1D4ED8"};color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.22);">طلب ${idx + 1} • ${req.fareText}</div>`,
+        iconSize: [96, 26],
+        iconAnchor: [48, 13]
+      });
+
+      const marker = L.marker(req.customerCoords, { icon: pinIcon }).addTo(radarMapInstance);
+      marker.on("click", function () {
+        currentQueueIndex = idx;
+        startRequestCountdownForCurrentItem();
+      });
+      radarRequestMarkers.push(marker);
+    });
+
+    if (radarRouteLayer) {
+      radarMapInstance.removeLayer(radarRouteLayer);
+      radarRouteLayer = null;
+    }
+
+    if (selectedReq) {
+      const routePoly = await drawRouteOnMap(
+        radarMapInstance,
+        (layer) => { radarRouteLayer = layer; },
+        selectedReq.customerCoords,
+        selectedReq.dropoffCoords,
+        "#FF7A1A"
+      );
+      if (routePoly) {
+        const bounds = L.latLngBounds([captainPos, selectedReq.customerCoords, selectedReq.dropoffCoords]);
+        radarMapInstance.fitBounds(bounds, { padding: [24, 24] });
+      }
+    }
+
+    setTimeout(() => radarMapInstance.invalidateSize(), 200);
+  }
+
+  function updateTimerBadgeUI(sec) {
+    const badge = document.getElementById("captainAcceptTimerBadge");
+    if (!badge) return;
+    badge.textContent = `⏱️ ${sec} ثانية للقبول`;
+    if (sec <= 10) {
+      badge.classList.add("urgent");
+    } else {
+      badge.classList.remove("urgent");
+    }
+  }
+
+  function stopRequestCountdown() {
+    if (countdownInterval) {
+      clearInterval(countdownInterval);
+      countdownInterval = null;
+    }
+  }
+
+  function startRequestCountdownForCurrentItem() {
+    stopRequestCountdown();
+    const item = getActiveRequestItem();
+    remainingAcceptSeconds = ACCEPT_WINDOW_SECONDS;
+
+    const fromEl = document.getElementById("liveReqFromText");
+    const toEl = document.getElementById("liveReqToText");
+    const fareEl = document.getElementById("liveReqFareText");
+    const cardEl = document.getElementById("captainLiveRequestCard");
+
+    if (fromEl) fromEl.textContent = item.from;
+    if (toEl) toEl.textContent = item.to;
+    if (fareEl) fareEl.textContent = item.fareText;
+    if (cardEl) cardEl.style.display = "block";
+
+    updateTimerBadgeUI(remainingAcceptSeconds);
+    renderRadarMapWithRequests(item);
+
+    countdownInterval = setInterval(() => {
+      remainingAcceptSeconds -= 1;
+      updateTimerBadgeUI(Math.max(0, remainingAcceptSeconds));
+
+      if (remainingAcceptSeconds <= 0) {
+        stopRequestCountdown();
+        notify("انتهت مهلة الـ 30 ثانية للطلب • الانتقال للطلب القريب التالي");
+        currentQueueIndex = (currentQueueIndex + 1) % nearbyRequestsQueue.length;
+        startRequestCountdownForCurrentItem();
+      }
+    }, 1000);
+  }
+
+  async function renderCaptainMap(trip) {
     if (typeof L === "undefined") return;
     const mapEl = document.getElementById("captain-map");
     if (!mapEl) return;
 
-    const custPos = trip.customerCoords || [33.3469, 44.3821];
-    const dropPos = trip.dropoffCoords || [33.3405, 44.3910];
+    const custPos = trip.customerCoords || [33.4285, 44.2620];
+    const dropPos = trip.dropoffCoords || [33.3455, 44.3832];
 
     if (!captainMapInstance) {
-      captainMapInstance = L.map("captain-map", { zoomControl: false }).setView(custPos, 14);
+      captainMapInstance = L.map("captain-map", { zoomControl: false }).setView(custPos, 13);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: "© OpenStreetMap",
         maxZoom: 19
@@ -1152,85 +1410,45 @@ document.addEventListener("DOMContentLoaded", function () {
 
     if (customerPinMarker) captainMapInstance.removeLayer(customerPinMarker);
     if (dropoffPinMarker) captainMapInstance.removeLayer(dropoffPinMarker);
-    if (captainTripLine) captainMapInstance.removeLayer(captainTripLine);
+    if (captainRouteLayer) captainMapInstance.removeLayer(captainRouteLayer);
 
     const customerIcon = L.divIcon({
       className: "",
-      html: `<div style="background:#FF7A1A;color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.25);">موقع الزبون</div>`,
-      iconSize: [80, 26],
-      iconAnchor: [40, 13]
+      html: `<div style="background:#FF7A1A;color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.25);">من أين • الزبون</div>`,
+      iconSize: [96, 26],
+      iconAnchor: [48, 13]
     });
 
     const dropoffIcon = L.divIcon({
       className: "",
-      html: `<div style="background:#1D4ED8;color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.25);">الوجهة</div>`,
-      iconSize: [60, 26],
-      iconAnchor: [30, 13]
+      html: `<div style="background:#1D4ED8;color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.25);">إلى أين • الوجهة</div>`,
+      iconSize: [96, 26],
+      iconAnchor: [48, 13]
     });
 
     customerPinMarker = L.marker(custPos, { icon: customerIcon }).addTo(captainMapInstance);
     dropoffPinMarker = L.marker(dropPos, { icon: dropoffIcon }).addTo(captainMapInstance);
-    captainTripLine = L.polyline([custPos, dropPos], {
-      color: "#FF7A1A",
-      weight: 4,
-      dashArray: "6, 6"
-    }).addTo(captainMapInstance);
 
-    captainMapInstance.fitBounds(captainTripLine.getBounds(), { padding: [25, 25] });
+    const routePoly = await drawRouteOnMap(
+      captainMapInstance,
+      (layer) => { captainRouteLayer = layer; },
+      custPos,
+      dropPos,
+      "#FF7A1A"
+    );
+
+    if (routePoly) {
+      captainMapInstance.fitBounds(routePoly.getBounds(), { padding: [24, 24] });
+    }
     setTimeout(() => captainMapInstance.invalidateSize(), 200);
-  }
-
-  function extractTripForCaptain() {
-    const pickupInput = document.getElementById("pickupInput");
-    const dropoffInput = document.getElementById("dropoffInput");
-    const fareEl = document.getElementById("fareAmount");
-
-    const fromVal = (pickupInput && pickupInput.value.trim())
-      ? pickupInput.value.trim()
-      : (lastPaidTrip ? lastPaidTrip.from : activeTripData.from);
-
-    const toVal = (dropoffInput && dropoffInput.value.trim())
-      ? dropoffInput.value.trim()
-      : (lastPaidTrip ? lastPaidTrip.to : activeTripData.to);
-
-    const fareTextVal = (fareEl && fareEl.textContent.trim())
-      ? fareEl.textContent.trim()
-      : (lastPaidTrip ? lastPaidTrip.fareText : activeTripData.fareText);
-
-    const fareNumVal = parseFareAmount(fareTextVal) || activeTripData.fareNumber;
-
-    let custCoords = activeTripData.customerCoords;
-    let dropCoords = activeTripData.dropoffCoords;
-
-    if (typeof startLatLng !== "undefined" && Array.isArray(startLatLng)) {
-      custCoords = startLatLng;
-    } else if (typeof startCoords !== "undefined" && Array.isArray(startCoords)) {
-      custCoords = startCoords;
-    }
-
-    if (typeof endLatLng !== "undefined" && Array.isArray(endLatLng)) {
-      dropCoords = endLatLng;
-    } else if (typeof endCoords !== "undefined" && Array.isArray(endCoords)) {
-      dropCoords = endCoords;
-    } else {
-      dropCoords = [custCoords[0] - 0.008, custCoords[1] + 0.01];
-    }
-
-    activeTripData = {
-      from: fromVal,
-      to: toVal,
-      fareText: fareTextVal,
-      fareNumber: fareNumVal,
-      paidFromWallet: Boolean(lastPaidTrip && lastPaidTrip.paidFromWallet),
-      customerCoords: custCoords,
-      dropoffCoords: dropCoords
-    };
-    return activeTripData;
   }
 
   function showAcceptedTripInCaptain(trip) {
     const box = document.getElementById("captainAcceptedTripBox");
+    const reqCard = document.getElementById("captainLiveRequestCard");
     if (!box) return;
+    if (reqCard) reqCard.style.display = "none";
+
     document.getElementById("acceptedFromText").textContent = trip.from;
     document.getElementById("acceptedToText").textContent = trip.to;
     document.getElementById("acceptedTripFare").textContent = trip.fareText;
@@ -1238,24 +1456,47 @@ document.addEventListener("DOMContentLoaded", function () {
     renderCaptainMap(trip);
   }
 
-  function bindCaptainAcceptButtons() {
-    if (!driverView) return;
-    driverView.querySelectorAll("button").forEach(btn => {
-      if (btn.textContent.includes("قبول الرحلة") && !btn.dataset.captainBound) {
-        btn.dataset.captainBound = "true";
-        btn.addEventListener("click", function () {
-          const trip = extractTripForCaptain();
-          showAcceptedTripInCaptain(trip);
-          notify("تم قبول الرحلة • تم عرض المسار وموقع الزبون");
-        });
+  const acceptLiveBtn = document.getElementById("captainAcceptLiveBtn");
+  if (acceptLiveBtn) {
+    acceptLiveBtn.addEventListener("click", function () {
+      if (remainingAcceptSeconds <= 0) {
+        notify("انتهت مهلة الـ 30 ثانية لهذا الطلب");
+        return;
       }
-    });
-  }
-  bindCaptainAcceptButtons();
+      stopRequestCountdown();
 
-  const incomingBox = document.getElementById("incomingRequests");
-  if (incomingBox) {
-    new MutationObserver(bindCaptainAcceptButtons).observe(incomingBox, { childList: true, subtree: true });
+      const item = getActiveRequestItem();
+      const pickupInput = document.getElementById("pickupInput");
+      const dropoffInput = document.getElementById("dropoffInput");
+      const fareEl = document.getElementById("fareAmount");
+
+      const fromVal = (pickupInput && pickupInput.value.trim())
+        ? pickupInput.value.trim()
+        : (lastPaidTrip ? lastPaidTrip.from : item.from);
+
+      const toVal = (dropoffInput && dropoffInput.value.trim())
+        ? dropoffInput.value.trim()
+        : (lastPaidTrip ? lastPaidTrip.to : item.to);
+
+      const fareTextVal = (fareEl && fareEl.textContent.trim())
+        ? fareEl.textContent.trim()
+        : (lastPaidTrip ? lastPaidTrip.fareText : item.fareText);
+
+      const fareNumVal = parseFareAmount(fareTextVal) || item.fareNumber;
+
+      activeTripData = {
+        from: fromVal,
+        to: toVal,
+        fareText: fareTextVal,
+        fareNumber: fareNumVal,
+        paidFromWallet: Boolean(lastPaidTrip && lastPaidTrip.paidFromWallet),
+        customerCoords: item.customerCoords,
+        dropoffCoords: item.dropoffCoords
+      };
+
+      showAcceptedTripInCaptain(activeTripData);
+      notify("تم قبول الرحلة خلال المهلة المحددة • تم عرض المسار");
+    });
   }
 
   const completeTripBtn = document.getElementById("completeCaptainTripBtn");
@@ -1264,6 +1505,8 @@ document.addEventListener("DOMContentLoaded", function () {
       await creditCaptainOnTripComplete(activeTripData);
       if (lastPaidTrip) lastPaidTrip.paidFromWallet = false;
       document.getElementById("captainAcceptedTripBox").style.display = "none";
+      currentQueueIndex = (currentQueueIndex + 1) % nearbyRequestsQueue.length;
+      startRequestCountdownForCurrentItem();
       notify("تم إتمام الرحلة بنجاح");
     });
   }
@@ -1322,10 +1565,12 @@ document.addEventListener("DOMContentLoaded", function () {
       }
     }
     if (viewId === "driverView") {
-      bindCaptainAcceptButtons();
+      startRequestCountdownForCurrentItem();
       if (captainMapInstance) {
         setTimeout(() => captainMapInstance.invalidateSize(), 200);
       }
+    } else {
+      stopRequestCountdown();
     }
     if (viewId === "sareeCardsPatch") {
       refreshWalletDisplays();
