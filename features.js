@@ -2,7 +2,7 @@ document.addEventListener("DOMContentLoaded", function () {
   const shell = document.querySelector(".app-shell");
   if (!shell) return;
 
-  // 1. إعدادات Firebase المصححة لمشروع ساري تاكسي
+  // 1. إعدادات Firebase لمشروع ساري تاكسي
   const FIREBASE_CONFIG = {
     apiKey: "AIzaSyBeuinPd0RCMtsnUTMLhnulbh0NGMlKC4I",
     authDomain: "taxi-saree-d1227.firebaseapp.com",
@@ -17,10 +17,13 @@ document.addEventListener("DOMContentLoaded", function () {
   const OWNER_ACCOUNT_ID = "owner_main_account";
   const CAPTAIN_COMMISSION_RATE = 0.0;
   const ACCEPT_WINDOW_SECONDS = 30;
+  const DEFAULT_PICKUP_COORDS = [33.4352, 44.2738];
+  const DEFAULT_DROPOFF_COORDS = [33.3406, 44.3955];
 
   let db = null;
   let currentCaptainBalance = 0;
   let currentUserBalance = 0;
+  let payLaterEnabledCloud = false;
 
   function hasCloudConfig() {
     return typeof FIREBASE_CONFIG.apiKey === "string" && FIREBASE_CONFIG.apiKey !== "YOUR_API_KEY";
@@ -32,7 +35,7 @@ document.addEventListener("DOMContentLoaded", function () {
       const s = document.createElement("script");
       s.src = src;
       s.onload = resolve;
-      s.onerror = reject;
+      s.onerror = () => reject(new Error("تعذر تحميل السكربت: " + src));
       document.head.appendChild(s);
     });
   }
@@ -42,10 +45,10 @@ document.addEventListener("DOMContentLoaded", function () {
     if (!hasCloudConfig()) return null;
 
     if (typeof firebase === "undefined") {
-      await loadExternalScript("https://gstatic.com");
+      await loadExternalScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js");
     }
     if (typeof firebase.firestore === "undefined") {
-      await loadExternalScript("https://gstatic.com");
+      await loadExternalScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js");
     }
 
     const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(FIREBASE_CONFIG);
@@ -106,6 +109,36 @@ document.addEventListener("DOMContentLoaded", function () {
     const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     const seg = () => Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
     return `SR-${seg()}-${seg()}-${seg()}`;
+  }
+
+  function extractCoordsFromGlobal(globalVal, fallback) {
+    if (!globalVal) return fallback;
+    if (Array.isArray(globalVal) && globalVal.length === 2 && !isNaN(globalVal[0]) && !isNaN(globalVal[1])) {
+      return [Number(globalVal[0]), Number(globalVal[1])];
+    }
+    if (typeof globalVal.lat === "number" && typeof globalVal.lng === "number") {
+      return [globalVal.lat, globalVal.lng];
+    }
+    return fallback;
+  }
+
+  async function resolveRideCoordinates() {
+    const pickupCoords = extractCoordsFromGlobal(window.pickupLatLng || window.sareePickupCoords, DEFAULT_PICKUP_COORDS);
+    const dropoffCoords = extractCoordsFromGlobal(window.dropoffLatLng || window.sareeDropoffCoords, DEFAULT_DROPOFF_COORDS);
+
+    if (pickupCoords === DEFAULT_PICKUP_COORDS && navigator.geolocation) {
+      try {
+        const pos = await new Promise((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 2500 });
+        });
+        return {
+          customerCoords: [pos.coords.latitude, pos.coords.longitude],
+          dropoffCoords
+        };
+      } catch (_) {}
+    }
+
+    return { customerCoords: pickupCoords, dropoffCoords };
   }
 
   // 2. حقن التنسيقات
@@ -267,7 +300,8 @@ document.addEventListener("DOMContentLoaded", function () {
       <div class="saree-panel" style="text-align:center;">
         <div style="font-size:38px;margin-bottom:8px;">🕒</div>
         <h3 style="font-size:16px;font-weight:900;margin-bottom:6px;">خدمة الدفع الآجل</h3>
-        <p style="font-size:12px;color:#6B7280;margin-bottom:14px;">تنقل الآن وسدد قيمة الرحلة لاحقاً ضمن رصيدك المسموح.</p>
+        <p style="font-size:12px;color:#6B7280;margin-bottom:8px;">تنقل الآن وسدد قيمة الرحلة لاحقاً ضمن رصيدك المسموح.</p>
+        <div id="payLaterStatusBadge" style="font-size:12px;font-weight:800;color:#1D4ED8;margin-bottom:14px;">الحالة: غير مفعّل</div>
         <button type="button" class="primary-btn" id="activatePayLaterBtn">تفعيل الدفع بعدين</button>
       </div>
     </div>
@@ -292,7 +326,54 @@ document.addEventListener("DOMContentLoaded", function () {
   } else {
     shell.prepend(extraViewsContainer);
   }
-    // 4. إدارة المحفظة والكرتات
+
+  // 4. مزامنة ملف المستخدم وحالة ادفع بعدين في Firestore
+  function updatePayLaterUI(isEnabled) {
+    payLaterEnabledCloud = Boolean(isEnabled);
+    localStorage.setItem("saree_pay_later_enabled", payLaterEnabledCloud ? "true" : "false");
+    const statusEl = document.getElementById("payLaterStatusBadge");
+    const btnEl = document.getElementById("activatePayLaterBtn");
+    if (statusEl) {
+      statusEl.textContent = payLaterEnabledCloud ? "الحالة: مفعّل في السحابة ✓" : "الحالة: غير مفعّل";
+      statusEl.style.color = payLaterEnabledCloud ? "#16A34A" : "#1D4ED8";
+    }
+    if (btnEl) {
+      btnEl.textContent = payLaterEnabledCloud ? "مفعّل في السحابة ✓" : "تفعيل الدفع بعدين";
+    }
+  }
+
+  async function syncUserProfileToCloud(extraFields = {}) {
+    const userId = getUserId();
+    const cap = JSON.parse(localStorage.getItem("saree_cap_data") || "null");
+    const payload = {
+      userId,
+      role: cap ? "captain" : "customer",
+      payLaterEnabled: payLaterEnabledCloud,
+      updatedAt: new Date().toLocaleString("ar-IQ"),
+      timestamp: Date.now(),
+      ...extraFields
+    };
+    localStorage.setItem("saree_user_profile", JSON.stringify(payload));
+    const cloudDb = await ensureFirestore();
+    if (cloudDb) {
+      await cloudDb.collection("users").doc(userId).set(payload, { merge: true });
+    }
+  }
+
+  async function loadUserProfileFromCloud() {
+    updatePayLaterUI(localStorage.getItem("saree_pay_later_enabled") === "true");
+    try {
+      const cloudDb = await ensureFirestore();
+      if (!cloudDb) return;
+      const doc = await cloudDb.collection("users").doc(getUserId()).get();
+      if (doc.exists) {
+        const data = doc.data();
+        updatePayLaterUI(Boolean(data.payLaterEnabled));
+      }
+    } catch (_) {}
+  }
+
+  // 5. إدارة المحفظة والكرتات
   let lastPaidTrip = null;
 
   function getLocalWallet() {
@@ -373,13 +454,30 @@ document.addEventListener("DOMContentLoaded", function () {
     `).join("");
   }
 
+  function applyLocalWalletFallback(badge, balDisplay, hintEl) {
+    if (badge) badge.textContent = "وضع محلي";
+    const local = getLocalWallet();
+    const capLocal = getLocalCaptainWallet();
+    currentUserBalance = Number(local.balance || 0);
+    currentCaptainBalance = Number(capLocal.balance || 0);
+    if (balDisplay) balDisplay.textContent = currentUserBalance.toLocaleString() + " د.ع";
+    if (hintEl) hintEl.textContent = `رصيد المحفظة: ${currentUserBalance.toLocaleString()} د.ع`;
+    syncWalletWarningState();
+    renderHistoryList(local.history.slice().reverse());
+  }
+
   async function refreshWalletDisplays() {
     const badge = document.getElementById("walletSyncBadge");
     const balDisplay = document.getElementById("walletBalanceDisplay");
     const hintEl = document.getElementById("liveWalletHint");
-    const cloudDb = await ensureFirestore();
 
-    if (cloudDb) {
+    try {
+      const cloudDb = await ensureFirestore();
+      if (!cloudDb) {
+        applyLocalWalletFallback(badge, balDisplay, hintEl);
+        return;
+      }
+
       if (badge) badge.textContent = "متصل بالسحابة ✓";
       const userId = getUserId();
       const capId = getCaptainWalletId();
@@ -390,28 +488,22 @@ document.addEventListener("DOMContentLoaded", function () {
         if (balDisplay) balDisplay.textContent = bal.toLocaleString() + " د.ع";
         if (hintEl) hintEl.textContent = `رصيد المحفظة: ${bal.toLocaleString()} د.ع`;
         syncWalletWarningState();
+      }, () => {
+        if (badge) badge.textContent = "تعذر مزامنة المحفظة";
       });
 
       cloudDb.collection("captain_wallets").doc(capId).onSnapshot((doc) => {
         const capBal = doc.exists ? Number(doc.data().balance || 0) : 0;
         currentCaptainBalance = capBal;
         syncWalletWarningState();
-      });
+      }, () => {});
 
       cloudDb.collection("wallets").doc(userId).collection("transactions")
         .orderBy("timestamp", "desc").limit(20).onSnapshot((snap) => {
           renderHistoryList(snap.docs.map(d => d.data()));
-        });
-    } else {
-      if (badge) badge.textContent = "وضع محلي";
-      const local = getLocalWallet();
-      const capLocal = getLocalCaptainWallet();
-      currentUserBalance = Number(local.balance || 0);
-      currentCaptainBalance = Number(capLocal.balance || 0);
-      if (balDisplay) balDisplay.textContent = currentUserBalance.toLocaleString() + " د.ع";
-      if (hintEl) hintEl.textContent = `رصيد المحفظة: ${currentUserBalance.toLocaleString()} د.ع`;
-      syncWalletWarningState();
-      renderHistoryList(local.history.slice().reverse());
+        }, () => {});
+    } catch (_) {
+      applyLocalWalletFallback(badge, balDisplay, hintEl);
     }
   }
 
@@ -740,7 +832,7 @@ document.addEventListener("DOMContentLoaded", function () {
     notify(`تم تحويل ${netAmount.toLocaleString()} د.ع إلى محفظة الكابتن`);
   }
 
-  // 5. ربط طلبات التكسي من الزبون إلى Firestore مباشرة
+  // 6. ربط طلبات التكسي من الزبون إلى Firestore مع الإحداثيات المتاحة
   async function publishRideRequestToCloud(ridePayload) {
     const cloudDb = await ensureFirestore();
     if (!cloudDb) return null;
@@ -816,6 +908,7 @@ document.addEventListener("DOMContentLoaded", function () {
           await refreshWalletDisplays();
         }
 
+        const coords = await resolveRideCoordinates();
         const ridePayload = {
           customerId: getUserId(),
           from: pickup,
@@ -825,14 +918,15 @@ document.addEventListener("DOMContentLoaded", function () {
           paymentMethod: payMethod,
           paidFromWallet: paidFromWallet,
           status: "pending",
-          customerCoords: [33.4352, 44.2738],
-          dropoffCoords: [33.3406, 44.3955],
+          customerCoords: coords.customerCoords,
+          dropoffCoords: coords.dropoffCoords,
           createdAt: new Date().toLocaleString("ar-IQ"),
           timestamp: Date.now()
         };
 
         const reqId = await publishRideRequestToCloud(ridePayload);
         lastPaidTrip = { ...ridePayload, id: reqId };
+        await syncUserProfileToCloud({ lastRideId: reqId || null });
 
         notify(reqId ? "تم إرسال طلب التكسي إلى السحابة ✓" : "تم تسجيل الطلب محلياً");
 
@@ -850,7 +944,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }, true);
   }
 
-  // 6. وضع الكابتن: استقبال الطلبات الحقيقية من Firestore
+  // 7. وضع الكابتن: استقبال الطلبات الحقيقية من Firestore
   const fallbackRequestsQueue = [
     {
       id: "demo_1",
@@ -858,8 +952,8 @@ document.addEventListener("DOMContentLoaded", function () {
       to: "باب المعظم - بغداد",
       fareText: "5,000 د.ع",
       fareNumber: 5000,
-      customerCoords: [33.4352, 44.2738],
-      dropoffCoords: [33.3406, 44.3955],
+      customerCoords: DEFAULT_PICKUP_COORDS,
+      dropoffCoords: DEFAULT_DROPOFF_COORDS,
       isDemo: true
     }
   ];
@@ -883,35 +977,41 @@ document.addEventListener("DOMContentLoaded", function () {
   let captainRouteLayer = null;
 
   async function listenToCloudRideRequests() {
-    const cloudDb = await ensureFirestore();
-    if (!cloudDb || unsubscribeRideRequests) return;
+    try {
+      const cloudDb = await ensureFirestore();
+      if (!cloudDb || unsubscribeRideRequests) return;
 
-    unsubscribeRideRequests = cloudDb.collection("ride_requests")
-      .where("status", "==", "pending")
-      .onSnapshot((snap) => {
-        const cloudReqs = snap.docs.map(doc => ({
-          id: doc.id,
-          ...doc.data(),
-          isDemo: false
-        }));
-        cloudReqs.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      unsubscribeRideRequests = cloudDb.collection("ride_requests")
+        .where("status", "==", "pending")
+        .onSnapshot((snap) => {
+          const cloudReqs = snap.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data(),
+            isDemo: false
+          }));
+          cloudReqs.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
 
-        if (cloudReqs.length > 0) {
-          nearbyRequestsQueue = cloudReqs;
-          currentQueueIndex = 0;
-          if (document.getElementById("driverView")?.classList.contains("active")) {
-            startRequestCountdownForCurrentItem();
+          if (cloudReqs.length > 0) {
+            nearbyRequestsQueue = cloudReqs;
+            currentQueueIndex = 0;
+            if (document.getElementById("driverView")?.classList.contains("active")) {
+              startRequestCountdownForCurrentItem();
+            }
+          } else {
+            nearbyRequestsQueue = [...fallbackRequestsQueue];
           }
-        } else {
+        }, () => {
           nearbyRequestsQueue = [...fallbackRequestsQueue];
-        }
-      });
+        });
+    } catch (_) {
+      nearbyRequestsQueue = [...fallbackRequestsQueue];
+    }
   }
 
   async function fetchRoadRouteCoords(fromCoords, toCoords) {
     const fallback = [fromCoords, toCoords];
     try {
-      const url = `https://project-osrm.org{fromCoords[1]},${fromCoords[0]};${toCoords[1]},${toCoords[0]}?overview=full&geometries=geojson`;
+      const url = `https://router.project-osrm.org/route/v1/driving/${fromCoords[1]},${fromCoords[0]};${toCoords[1]},${toCoords[0]}?overview=full&geometries=geojson`;
       const res = await fetch(url);
       if (!res.ok) return fallback;
       const data = await res.json();
@@ -1031,7 +1131,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     nearbyRequestsQueue.forEach((req, idx) => {
       const isSelected = selectedReq && req.id === selectedReq.id;
-      const cCoords = Array.isArray(req.customerCoords) ? req.customerCoords : [33.4352, 44.2738];
+      const cCoords = Array.isArray(req.customerCoords) ? req.customerCoords : DEFAULT_PICKUP_COORDS;
       const pinIcon = L.divIcon({
         className: "",
         html: `<div style="background:${isSelected ? "#FF7A1A" : "#1D4ED8"};color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.22);">طلب ${idx + 1} • ${req.fareText}</div>`,
@@ -1053,8 +1153,8 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     if (selectedReq) {
-      const cCoords = Array.isArray(selectedReq.customerCoords) ? selectedReq.customerCoords : [33.4352, 44.2738];
-      const dCoords = Array.isArray(selectedReq.dropoffCoords) ? selectedReq.dropoffCoords : [33.3406, 44.3955];
+      const cCoords = Array.isArray(selectedReq.customerCoords) ? selectedReq.customerCoords : DEFAULT_PICKUP_COORDS;
+      const dCoords = Array.isArray(selectedReq.dropoffCoords) ? selectedReq.dropoffCoords : DEFAULT_DROPOFF_COORDS;
       const routePoly = await drawRouteOnMap(
         radarMapInstance,
         (layer) => { radarRouteLayer = layer; },
@@ -1126,8 +1226,8 @@ document.addEventListener("DOMContentLoaded", function () {
     const mapEl = document.getElementById("captain-map");
     if (!mapEl) return;
 
-    const custPos = Array.isArray(trip.customerCoords) ? trip.customerCoords : [33.4352, 44.2738];
-    const dropPos = Array.isArray(trip.dropoffCoords) ? trip.dropoffCoords : [33.3406, 44.3955];
+    const custPos = Array.isArray(trip.customerCoords) ? trip.customerCoords : DEFAULT_PICKUP_COORDS;
+    const dropPos = Array.isArray(trip.dropoffCoords) ? trip.dropoffCoords : DEFAULT_DROPOFF_COORDS;
 
     if (!captainMapInstance) {
       captainMapInstance = L.map("captain-map", { zoomControl: false }).setView(custPos, 13);
@@ -1250,7 +1350,7 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  // 7. شريط التنقل السفلي وربط تسجيل الكابتن بالسحابة
+  // 8. شريط التنقل السفلي وربط جميع الشاشات بالسحابة
   const bottomBar = document.createElement("nav");
   bottomBar.className = "saree-bottom-nav";
   bottomBar.id = "sareeBottomNav";
@@ -1347,8 +1447,14 @@ document.addEventListener("DOMContentLoaded", function () {
     notify("تم نسخ رمز الخصم BAGHDAD20");
   });
 
-  document.getElementById("activatePayLaterBtn").addEventListener("click", () => {
-    notify("تم تفعيل خدمة ادفع بعدين بنجاح");
+  document.getElementById("activatePayLaterBtn").addEventListener("click", async () => {
+    updatePayLaterUI(true);
+    try {
+      await syncUserProfileToCloud({ payLaterEnabled: true, payLaterActivatedAt: new Date().toLocaleString("ar-IQ") });
+      notify("تم تفعيل خدمة ادفع بعدين وحفظها في السحابة ✓");
+    } catch (_) {
+      notify("تم التفعيل محلياً وسيتم الحفظ عند توفر الاتصال بالسحابة");
+    }
   });
 
   document.getElementById("saveCapBtn").addEventListener("click", async () => {
@@ -1381,6 +1487,7 @@ document.addEventListener("DOMContentLoaded", function () {
         const cleanPhone = phone.replace(/[^\d]/g, "") || getCaptainWalletId();
         await cloudDb.collection("captains").doc("cap_" + cleanPhone).set(capPayload, { merge: true });
       }
+      await syncUserProfileToCloud({ role: "captain", captainName: name, captainPhone: phone, captainCar: car });
 
       notify("تم تسجيل الكابتن وحفظه في السحابة بنجاح ✓");
       openCaptainFlow();
@@ -1393,6 +1500,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   });
 
+  loadUserProfileFromCloud();
   refreshWalletDisplays();
   listenToCloudRideRequests();
 });
