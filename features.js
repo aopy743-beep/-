@@ -3,9 +3,9 @@ document.addEventListener("DOMContentLoaded", function () {
   if (!shell) return;
 
   // =========================================================================
-  // إعدادات Firebase والمنصة (حدّث FIREBASE_CONFIG للربط السحابي الكامل)
+  // 1. إعدادات Firebase المحدثة لمشروع ساري تاكسي (تم تصحيح السطرين)
   // =========================================================================
-    const FIREBASE_CONFIG = {
+  const FIREBASE_CONFIG = {
     apiKey: "AIzaSyBeuinPd0RCMtsnUTMLhnulbh0NGMlKC4I",
     authDomain: "firebaseapp.com",
     databaseURL: "https://firebasedatabase.app",
@@ -14,8 +14,6 @@ document.addEventListener("DOMContentLoaded", function () {
     messagingSenderId: "502855369020",
     appId: "1:502855369020:web:e541f7f0e83790526d9e39",
     measurementId: "G-N9DG0PRING"
-  
-
   };
 
   const OWNER_ACCOUNT_ID = "owner_main_account";
@@ -46,10 +44,10 @@ document.addEventListener("DOMContentLoaded", function () {
     if (!hasCloudConfig()) return null;
 
     if (typeof firebase === "undefined") {
-      await loadExternalScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js");
+      await loadExternalScript("https://gstatic.com");
     }
     if (typeof firebase.firestore === "undefined") {
-      await loadExternalScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js");
+      await loadExternalScript("https://gstatic.com");
     }
 
     const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(FIREBASE_CONFIG);
@@ -113,284 +111,51 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   // =========================================================================
-  // 1. حقن التنسيقات الشاملة فوق الهيكل الأصلي
+  // 2. حقن التنسيقات الشاملة
   // =========================================================================
   const customStyle = document.createElement("style");
   customStyle.id = "saree-overlay-style";
   customStyle.textContent = `
     .app-shell { background: #F5F6F8 !important; padding-bottom: 88px !important; }
     .saree-home-grid { padding: 16px; }
-    .saree-box {
-      background: #fff;
-      border-radius: 24px;
-      padding: 14px;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin-bottom: 14px;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.03);
-    }
-    .saree-sub-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-    }
-    .saree-card {
-      background: #fff;
-      border-radius: 18px;
-      padding: 16px 8px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-      cursor: pointer;
-      font-weight: 800;
-      font-size: 13px;
-      color: #1F2937;
-      box-shadow: 0 3px 12px rgba(0,0,0,0.03);
-      transition: transform 0.14s ease;
-    }
+    .saree-box { background: #fff; border-radius: 24px; padding: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.03); }
+    .saree-sub-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .saree-card { background: #fff; border-radius: 18px; padding: 16px 8px; display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: pointer; font-weight: 800; font-size: 13px; color: #1F2937; box-shadow: 0 3px 12px rgba(0,0,0,0.03); transition: transform 0.14s ease; }
     .saree-card:active { transform: scale(0.96); }
-
-    .saree-sub-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 12px 16px;
-      background: #fff;
-      border-bottom: 1px solid #ECEEF2;
-      gap: 8px;
-    }
-    .saree-back-btn {
-      background: #F3F4F6;
-      border: none;
-      padding: 7px 12px;
-      border-radius: 10px;
-      font-weight: 800;
-      font-size: 13px;
-      color: #1F2937;
-      cursor: pointer;
-    }
-    .saree-panel {
-      margin: 16px;
-      padding: 16px;
-      background: #fff;
-      border-radius: 20px;
-      border: 1px solid #ECEEF2;
-      box-shadow: 0 3px 12px rgba(0,0,0,0.02);
-    }
-    .saree-row-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 12px 0;
-      border-bottom: 1px solid #F3F4F6;
-      gap: 10px;
-    }
+    .saree-sub-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: #fff; border-bottom: 1px solid #ECEEF2; gap: 8px; }
+    .saree-back-btn { background: #F3F4F6; border: none; padding: 7px 12px; border-radius: 10px; font-weight: 800; font-size: 13px; color: #1F2937; cursor: pointer; }
+    .saree-panel { margin: 16px; padding: 16px; background: #fff; border-radius: 20px; border: 1px solid #ECEEF2; box-shadow: 0 3px 12px rgba(0,0,0,0.02); }
+    .saree-row-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #F3F4F6; gap: 10px; }
     .saree-row-item:last-child { border-bottom: none; }
-    .saree-promo-box {
-      background: #FFF4EC;
-      border: 1px dashed #FF7A1A;
-      border-radius: 14px;
-      padding: 12px;
-      margin-bottom: 12px;
-    }
-    .saree-code-badge {
-      display: inline-block;
-      background: #fff;
-      color: #FF7A1A;
-      border: 1px solid #FFD8BF;
-      padding: 4px 10px;
-      border-radius: 8px;
-      font-size: 12px;
-      font-weight: 900;
-      margin-top: 6px;
-    }
+    .saree-promo-box { background: #FFF4EC; border: 1px dashed #FF7A1A; border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+    .saree-code-badge { display: inline-block; background: #fff; color: #FF7A1A; border: 1px solid #FFD8BF; padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 900; margin-top: 6px; }
     .saree-input-group { margin-bottom: 12px; }
-    .saree-input-group label {
-      display: block;
-      font-size: 12px;
-      font-weight: 800;
-      color: #374151;
-      margin-bottom: 5px;
-    }
-    .saree-input-group input,
-    .saree-input-group select {
-      width: 100%;
-      padding: 10px 12px;
-      border: 1.5px solid #E5E7EB;
-      border-radius: 12px;
-      font-size: 14px;
-      font-weight: 700;
-      outline: none;
-      background: #fff;
-    }
-    .saree-input-group input:focus,
-    .saree-input-group select:focus { border-color: #FF7A1A; }
-
-    .wallet-warning-banner {
-      display: none;
-      margin-bottom: 12px;
-      padding: 10px 12px;
-      border-radius: 12px;
-      background: #FEF2F2;
-      border: 1px solid #FECACA;
-      color: #B91C1C;
-      font-size: 12px;
-      font-weight: 800;
-      line-height: 1.5;
-    }
-
-    .single-voucher-result {
-      margin-top: 12px;
-      padding: 12px;
-      background: #FFF4EC;
-      border: 1.5px solid #FF7A1A;
-      border-radius: 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .copy-voucher-btn {
-      background: #FF7A1A;
-      color: #fff;
-      border: none;
-      border-radius: 10px;
-      padding: 8px 12px;
-      font-size: 12px;
-      font-weight: 800;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    /* خريطة الطلبات القريبة ومسار الرحلة وعداد 30 ثانية للكابتن */
-    .captain-radar-section {
-      margin-top: 14px;
-      padding: 12px;
-      border-radius: 16px;
-      background: #F8FAFC;
-      border: 1px solid #E5E7EB;
-    }
-    #captain-radar-map {
-      width: 100%;
-      height: 225px;
-      border-radius: 14px;
-      overflow: hidden;
-      border: 1px solid #E5E7EB;
-      z-index: 1;
-    }
-    .captain-timer-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 900;
-      background: #FFF4EC;
-      color: #E56509;
-      border: 1px solid #FFD8BF;
-    }
-    .captain-timer-badge.urgent {
-      background: #FEF2F2;
-      color: #DC2626;
-      border-color: #FECACA;
-    }
-    .captain-request-card {
-      margin-top: 12px;
-      padding: 14px;
-      border-radius: 16px;
-      background: #FFFFFF;
-      border: 1.5px solid #FFD8BF;
-      box-shadow: 0 3px 12px rgba(0,0,0,0.03);
-    }
-    .captain-active-trip {
-      margin-top: 14px;
-      padding: 14px;
-      border-radius: 16px;
-      background: #FFF4EC;
-      border: 1.5px solid #FFD8BF;
-      display: none;
-    }
-    .trip-route-box {
-      background: #FFFFFF;
-      border-radius: 12px;
-      padding: 10px 12px;
-      border: 1px solid #F0F2F6;
-      margin: 8px 0 10px;
-    }
-    .trip-point-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 13px;
-      font-weight: 800;
-      color: #1F2937;
-      padding: 4px 0;
-    }
-    .dot-from {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: #FF7A1A;
-      flex-shrink: 0;
-    }
-    .dot-to {
-      width: 10px;
-      height: 10px;
-      border-radius: 3px;
-      background: #1D4ED8;
-      flex-shrink: 0;
-    }
-    #captain-map {
-      width: 100%;
-      height: 215px;
-      border-radius: 14px;
-      overflow: hidden;
-      border: 1px solid #E5E7EB;
-      z-index: 1;
-      margin-top: 8px;
-    }
-
-    .saree-bottom-nav {
-      position: fixed;
-      bottom: 0;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 100%;
-      max-width: 480px;
-      background: #fff;
-      border-top: 1px solid #ECEEF2;
-      display: flex;
-      justify-content: space-around;
-      padding: 8px 0 10px;
-      z-index: 1600;
-    }
-    .saree-nav-btn {
-      background: none;
-      border: none;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 3px;
-      font-weight: 800;
-      font-size: 12px;
-      color: #6B7280;
-      cursor: pointer;
-      flex: 1;
-    }
+    .saree-input-group label { display: block; font-size: 12px; font-weight: 800; color: #374151; margin-bottom: 5px; }
+    .saree-input-group input, .saree-input-group select { width: 100%; padding: 10px 12px; border: 1.5px solid #E5E7EB; border-radius: 12px; font-size: 14px; font-weight: 700; outline: none; background: #fff; }
+    .saree-input-group input:focus, .saree-input-group select:focus { border-color: #FF7A1A; }
+    .wallet-warning-banner { display: none; margin-bottom: 12px; padding: 10px 12px; border-radius: 12px; background: #FEF2F2; border: 1px solid #FECACA; color: #B91C1C; font-size: 12px; font-weight: 800; line-height: 1.5; }
+    .single-voucher-result { margin-top: 12px; padding: 12px; background: #FFF4EC; border: 1.5px solid #FF7A1A; border-radius: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .copy-voucher-btn { background: #FF7A1A; color: #fff; border: none; border-radius: 10px; padding: 8px 12px; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+    .captain-radar-section { margin-top: 14px; padding: 12px; border-radius: 16px; background: #F8FAFC; border: 1px solid #E5E7EB; }
+    #captain-radar-map { width: 100%; height: 225px; border-radius: 14px; overflow: hidden; border: 1px solid #E5E7EB; z-index: 1; }
+    .captain-timer-badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 900; background: #FFF4EC; color: #E56509; border: 1px solid #FFD8BF; }
+    .captain-timer-badge.urgent { background: #FEF2F2; color: #DC2626; border-color: #FECACA; }
+    .captain-request-card { margin-top: 12px; padding: 14px; border-radius: 16px; background: #FFFFFF; border: 1.5px solid #FFD8BF; box-shadow: 0 3px 12px rgba(0,0,0,0.03); }
+    .captain-active-trip { margin-top: 14px; padding: 14px; border-radius: 16px; background: #FFF4EC; border: 1.5px solid #FFD8BF; display: none; }
+    .trip-route-box { background: #FFFFFF; border-radius: 12px; padding: 10px 12px; border: 1px solid #F0F2F6; margin: 8px 0 10px; }
+    .trip-point-row { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; color: #1F2937; padding: 4px 0; }
+    .dot-from { width: 10px; height: 10px; border-radius: 50%; background: #FF7A1A; flex-shrink: 0; }
+    .dot-to { width: 10px; height: 10px; border-radius: 3px; background: #1D4ED8; flex-shrink: 0; }
+    #captain-map { width: 100%; height: 215px; border-radius: 14px; overflow: hidden; border: 1px solid #E5E7EB; z-index: 1; margin-top: 8px; }
+    .saree-bottom-nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; background: #fff; border-top: 1px solid #ECEEF2; display: flex; justify-content: space-around; padding: 8px 0 10px; z-index: 1600; }
+    .saree-nav-btn { background: none; border: none; display: flex; flex-direction: column; align-items: center; gap: 3px; font-weight: 800; font-size: 12px; color: #6B7280; cursor: pointer; flex: 1; }
     .saree-nav-btn.active { color: #111827; }
-    .saree-nav-btn.active span:first-child {
-      background: #E5E7EB;
-      padding: 3px 18px;
-      border-radius: 999px;
-    }
+    .saree-nav-btn.active span:first-child { background: #E5E7EB; padding: 3px 18px; border-radius: 999px; }
   `;
   document.head.appendChild(customStyle);
 
   // =========================================================================
-  // 2. إخفاء الأقسام الأصلية مبدئياً وبناء الشاشات الإضافية
+  // 3. بناء الشاشات الإضافية
   // =========================================================================
   shell.querySelectorAll(".view-section").forEach(sec => sec.classList.remove("active"));
 
@@ -400,28 +165,13 @@ document.addEventListener("DOMContentLoaded", function () {
     <div id="sareeHomePatch" class="view-section active">
       <div class="saree-home-grid">
         <div class="saree-box">
-          <div class="saree-card" id="patchFoodBtn">
-            <span style="font-size:34px;">🍔</span>
-            <span>طعام</span>
-          </div>
-          <div class="saree-card" id="patchTaxiBtn">
-            <span style="font-size:34px;">🚖</span>
-            <span>تكسي</span>
-          </div>
+          <div class="saree-card" id="patchFoodBtn"><span style="font-size:34px;">🍔</span><span>طعام</span></div>
+          <div class="saree-card" id="patchTaxiBtn"><span style="font-size:34px;">🚖</span><span>تكسي</span></div>
         </div>
         <div class="saree-sub-grid">
-          <div class="saree-card" id="patchLaterBtn">
-            <span style="font-size:24px;">🕒</span>
-            <span>ادفع بعدين</span>
-          </div>
-          <div class="saree-card" id="patchCaptainBtn">
-            <span style="font-size:24px;">🛞</span>
-            <span>سجل كابتن</span>
-          </div>
-          <div class="saree-card" id="patchCardsBtn">
-            <span style="font-size:24px;">💳</span>
-            <span>بطاقات</span>
-          </div>
+          <div class="saree-card" id="patchLaterBtn"><span style="font-size:24px;">🕒</span><span>ادفع بعدين</span></div>
+          <div class="saree-card" id="patchCaptainBtn"><span style="font-size:24px;">🛞</span><span>سجل كابتن</span></div>
+          <div class="saree-card" id="patchCardsBtn"><span style="font-size:24px;">💳</span><span>بطاقات</span></div>
         </div>
       </div>
     </div>
@@ -429,8 +179,7 @@ document.addEventListener("DOMContentLoaded", function () {
     <div id="sareeDiscountsPatch" class="view-section">
       <div class="saree-sub-header">
         <button type="button" class="saree-back-btn" data-back-home>→ رجوع</button>
-        <strong style="font-size:15px;">الخصومات والعروض</strong>
-        <span></span>
+        <strong style="font-size:15px;">الخصومات والعروض</strong><span></span>
       </div>
       <div class="saree-panel">
         <div class="saree-promo-box">
@@ -439,10 +188,7 @@ document.addEventListener("DOMContentLoaded", function () {
           <span class="saree-code-badge">BAGHDAD20</span>
         </div>
         <div class="saree-row-item">
-          <div>
-            <strong style="font-size:13px;">قسيمة الترحيب الأولى</strong>
-            <p style="font-size:11px;color:#6B7280;">صالحة لرحلة واحدة داخل بغداد</p>
-          </div>
+          <div><strong style="font-size:13px;">قسيمة الترحيب الأولى</strong><p style="font-size:11px;color:#6B7280;">صالحة لرحلة واحدة داخل بغداد</p></div>
           <button type="button" class="primary-btn" style="width:auto;padding:8px 14px;font-size:12px;" id="copyPromoBtn">نسخ الرمز</button>
         </div>
       </div>
@@ -451,8 +197,7 @@ document.addEventListener("DOMContentLoaded", function () {
     <div id="sareeAccountPatch" class="view-section">
       <div class="saree-sub-header">
         <button type="button" class="saree-back-btn" data-back-home>→ رجوع</button>
-        <strong style="font-size:15px;">الحساب</strong>
-        <span></span>
+        <strong style="font-size:15px;">الحساب</strong><span></span>
       </div>
       <div class="saree-panel">
         <div class="saree-row-item">
@@ -464,28 +209,17 @@ document.addEventListener("DOMContentLoaded", function () {
             </div>
           </div>
         </div>
-        <div class="saree-row-item" id="accGoTaxiRow" style="cursor:pointer;">
-          <span style="font-size:13px;font-weight:800;">🚖 حجز رحلة تكسي</span>
-          <span>←</span>
-        </div>
-        <div class="saree-row-item" id="accGoCardsRow" style="cursor:pointer;">
-          <span style="font-size:13px;font-weight:800;">💳 المحفظة وكرتات الرحلات</span>
-          <span>←</span>
-        </div>
-        <div class="saree-row-item" id="accGoCaptainRow" style="cursor:pointer;">
-          <span style="font-size:13px;font-weight:800;">🛞 وضع الكابتن والتسجيل</span>
-          <span>←</span>
-        </div>
+        <div class="saree-row-item" id="accGoTaxiRow" style="cursor:pointer;"><span style="font-size:13px;font-weight:800;">🚖 حجز رحلة تكسي</span><span>←</span></div>
+        <div class="saree-row-item" id="accGoCardsRow" style="cursor:pointer;"><span style="font-size:13px;font-weight:800;">💳 المحفظة وكرتات الرحلات</span><span>←</span></div>
+        <div class="saree-row-item" id="accGoCaptainRow" style="cursor:pointer;"><span style="font-size:13px;font-weight:800;">🛞 وضع الكابتن والتسجيل</span><span>←</span></div>
       </div>
     </div>
 
     <div id="sareeCardsPatch" class="view-section">
       <div class="saree-sub-header">
         <button type="button" class="saree-back-btn" data-back-home>→ رجوع</button>
-        <strong style="font-size:15px;">المحفظة وكرتات الرحلات</strong>
-        <span></span>
+        <strong style="font-size:15px;">المحفظة وكرتات الرحلات</strong><span></span>
       </div>
-
       <div class="saree-panel" style="background:linear-gradient(135deg,#FF7A1A,#E56509);color:#fff;border:none;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <span style="font-size:12px;opacity:0.92;font-weight:700;">الرصيد المتاح في المحفظة</span>
@@ -494,7 +228,6 @@ document.addEventListener("DOMContentLoaded", function () {
         <div style="font-size:28px;font-weight:900;margin:6px 0;" id="walletBalanceDisplay">0 د.ع</div>
         <span style="font-size:11px;opacity:0.9;">معرّف المحفظة: ${getUserId()}</span>
       </div>
-
       <div class="saree-panel">
         <strong style="font-size:14px;display:block;margin-bottom:8px;">🎟️ تعبئة المحفظة بكرت رحلات</strong>
         <div class="saree-input-group">
@@ -503,13 +236,11 @@ document.addEventListener("DOMContentLoaded", function () {
         </div>
         <button type="button" class="primary-btn" id="redeemVoucherBtn">تفعيل الكرت وإضافة الرصيد</button>
       </div>
-
       <div class="saree-panel" id="captainBuyVoucherPanel" style="border:1.5px solid #FF7A1A;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
           <strong style="font-size:14px;color:#1F2937;">🛞 شراء كارتات</strong>
           <span id="capWalletBalanceBadge" style="font-size:11px;font-weight:800;color:#1D4ED8;background:#EFF6FF;padding:3px 8px;border-radius:8px;">رصيد المحفظة: 0 د.ع</span>
         </div>
-
         <div class="saree-input-group">
           <label>اختر فئة الكرت (د.ع)</label>
           <select id="capVoucherTier">
@@ -518,11 +249,8 @@ document.addEventListener("DOMContentLoaded", function () {
             <option value="25000">25,000 د.ع</option>
           </select>
         </div>
-
         <div id="walletLowWarningBox" class="wallet-warning-banner"></div>
-
         <button type="button" class="primary-btn" id="buyCaptainVoucherBtn">شراء الكرت</button>
-
         <div id="singlePurchasedVoucherBox" class="single-voucher-result" style="display:none;">
           <div>
             <span style="font-size:11px;color:#6B7280;font-weight:700;display:block;">رمز الكرت المولّد</span>
@@ -531,7 +259,6 @@ document.addEventListener("DOMContentLoaded", function () {
           <button type="button" class="copy-voucher-btn" id="copySingleVoucherBtn">نسخ الرمز</button>
         </div>
       </div>
-
       <div class="saree-panel">
         <strong style="font-size:14px;display:block;margin-bottom:8px;">📋 سجل الحركات المالية</strong>
         <div id="walletHistoryList"><p style="font-size:12px;color:#6B7280;">لا توجد حركات مالية حتى الآن.</p></div>
@@ -541,8 +268,7 @@ document.addEventListener("DOMContentLoaded", function () {
     <div id="sareePayLaterPatch" class="view-section">
       <div class="saree-sub-header">
         <button type="button" class="saree-back-btn" data-back-home>→ رجوع</button>
-        <strong style="font-size:15px;">ادفع بعدين</strong>
-        <span></span>
+        <strong style="font-size:15px;">ادفع بعدين</strong><span></span>
       </div>
       <div class="saree-panel" style="text-align:center;">
         <div style="font-size:38px;margin-bottom:8px;">🕒</div>
@@ -555,22 +281,12 @@ document.addEventListener("DOMContentLoaded", function () {
     <div id="sareeCaptainRegPatch" class="view-section">
       <div class="saree-sub-header">
         <button type="button" class="saree-back-btn" data-back-home>→ رجوع</button>
-        <strong style="font-size:15px;">تسجيل الكابتن</strong>
-        <span></span>
+        <strong style="font-size:15px;">تسجيل الكابتن</strong><span></span>
       </div>
       <div class="saree-panel">
-        <div class="saree-input-group">
-          <label>اسم الكابتن</label>
-          <input type="text" id="patchCapName" placeholder="أدخل اسم الكابتن" />
-        </div>
-        <div class="saree-input-group">
-          <label>رقم الهاتف</label>
-          <input type="tel" id="patchCapPhone" placeholder="07700000000" />
-        </div>
-        <div class="saree-input-group">
-          <label>نوع المركبة</label>
-          <input type="text" id="patchCapCar" placeholder="مثال: النترا 2022" />
-        </div>
+        <div class="saree-input-group"><label>اسم الكابتن</label><input type="text" id="patchCapName" placeholder="أدخل اسم الكابتن" /></div>
+        <div class="saree-input-group"><label>رقم الهاتف</label><input type="tel" id="patchCapPhone" placeholder="07700000000" /></div>
+        <div class="saree-input-group"><label>نوع المركبة</label><input type="text" id="patchCapCar" placeholder="مثال: النترا 2022" /></div>
         <button type="button" class="primary-btn" id="saveCapBtn">حفظ والانتقال للوحة الكابتن</button>
       </div>
     </div>
@@ -582,9 +298,8 @@ document.addEventListener("DOMContentLoaded", function () {
   } else {
     shell.prepend(extraViewsContainer);
   }
-
   // =========================================================================
-  // 3. إدارة المحفظة والكرتات والخصم والتحذير والتحويل
+  // 4. إدارة المحفظة والكرتات
   // =========================================================================
   let lastPaidTrip = null;
 
@@ -833,6 +548,9 @@ document.addEventListener("DOMContentLoaded", function () {
             dateStr
           });
           saveLocalCaptainWallet(capLocal);
+          const updatedLocal = getLocalWallet();
+          updatedLocal.vouchers.push(voucherObj);
+          saveLocalWallet(updatedLocal);
         } else if (uBal >= amount) {
           localWallet.balance = uBal - amount;
           localWallet.history.push({
@@ -845,12 +563,6 @@ document.addEventListener("DOMContentLoaded", function () {
           saveLocalWallet(localWallet);
         } else {
           throw new Error(buildInsufficientWarningText(amount, Math.max(uBal, cBal)));
-        }
-
-        if (cBal >= amount) {
-          const updatedLocal = getLocalWallet();
-          updatedLocal.vouchers.push(voucherObj);
-          saveLocalWallet(updatedLocal);
         }
 
         const ownerLedger = getLocalOwnerLedger();
@@ -1037,8 +749,15 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   // =========================================================================
-  // 4. إضافة خيار الدفع من المحفظة داخل شاشة التكسي (#customerView)
+  // 5. ربط طلبات التكسي من الزبون إلى Firestore مباشرة (نقداً أو بالمحفظة)
   // =========================================================================
+  async function publishRideRequestToCloud(ridePayload) {
+    const cloudDb = await ensureFirestore();
+    if (!cloudDb) return null;
+    const docRef = await cloudDb.collection("ride_requests").add(ridePayload);
+    return docRef.id;
+  }
+
   const customerView = document.getElementById("customerView");
   if (customerView && !document.getElementById("sareePayMethodBox")) {
     const payBox = document.createElement("div");
@@ -1062,8 +781,8 @@ document.addEventListener("DOMContentLoaded", function () {
         <span id="liveWalletHint" style="color:#E56509;font-size:11px;">رصيد المحفظة: 0 د.ع</span>
       </div>
       <select id="ridePaymentMethod" style="padding:7px 10px;border-radius:10px;border:1px solid #FDBA74;background:#fff;font-weight:800;font-size:12px;color:#1F2937;">
-        <option value="wallet">المحفظة (خصم تلقائي)</option>
         <option value="cash">نقداً للكابتن</option>
+        <option value="wallet">المحفظة (خصم تلقائي)</option>
       </select>
     `;
 
@@ -1079,48 +798,61 @@ document.addEventListener("DOMContentLoaded", function () {
       if (!btn) return;
       const txt = (btn.textContent || "").trim();
       const isOrderBtn = txt.includes("تأكيد") || txt.includes("طلب") || txt.includes("احجز");
-      if (!isOrderBtn || btn.dataset.walletPass === "true") return;
-
-      const methodEl = document.getElementById("ridePaymentMethod");
-      if (!methodEl || methodEl.value !== "wallet") return;
-
-      const fareNum = parseFareAmount();
-      if (fareNum <= 0) return;
+      if (!isOrderBtn || btn.dataset.cloudPass === "true") return;
 
       e.preventDefault();
       e.stopImmediatePropagation();
 
-      const pickup = (document.getElementById("pickupInput")?.value || "").trim() || "نقطة الانطلاق";
-      const dropoff = (document.getElementById("dropoffInput")?.value || "").trim() || "الوجهة";
+      const methodEl = document.getElementById("ridePaymentMethod");
+      const payMethod = methodEl ? methodEl.value : "cash";
+      const fareNum = parseFareAmount() || 5000;
+      const pickup = (document.getElementById("pickupInput")?.value || "").trim() || "التاجي - بغداد";
+      const dropoff = (document.getElementById("dropoffInput")?.value || "").trim() || "باب المعظم - بغداد";
       const label = `رحلة: ${pickup} ← ${dropoff}`;
 
       btn.disabled = true;
       const prevLabel = btn.textContent;
-      btn.textContent = "جاري الخصم...";
+      btn.textContent = "جاري إرسال الطلب للسحابة...";
 
       try {
-        const res = await deductCustomerFare(fareNum, label);
-        if (!res.ok) {
-          notify(res.message || "رصيد المحفظة غير كافٍ");
-          return;
+        let paidFromWallet = false;
+        if (payMethod === "wallet") {
+          const res = await deductCustomerFare(fareNum, label);
+          if (!res.ok) {
+            notify(res.message || "رصيد المحفظة غير كافٍ");
+            return;
+          }
+          paidFromWallet = true;
+          await refreshWalletDisplays();
         }
-        lastPaidTrip = {
+
+        const ridePayload = {
+          customerId: getUserId(),
           from: pickup,
           to: dropoff,
           fareText: fareNum.toLocaleString() + " د.ع",
           fareNumber: fareNum,
-          paidFromWallet: true
+          paymentMethod: payMethod,
+          paidFromWallet: paidFromWallet,
+          status: "pending",
+          customerCoords: [33.4285, 44.2785],
+          dropoffCoords: [33.3406, 44.3955],
+          createdAt: new Date().toLocaleString("ar-IQ"),
+          timestamp: Date.now()
         };
-        await refreshWalletDisplays();
-        notify(`تم خصم ${fareNum.toLocaleString()} د.ع من المحفظة`);
 
-        btn.dataset.walletPass = "true";
+        const reqId = await publishRideRequestToCloud(ridePayload);
+        lastPaidTrip = { ...ridePayload, id: reqId };
+
+        notify(reqId ? "تم إرسال طلب التكسي إلى السحابة ✓" : "تم تسجيل الطلب محلياً");
+
+        btn.dataset.cloudPass = "true";
         btn.disabled = false;
         btn.textContent = prevLabel;
         btn.click();
-        setTimeout(() => { delete btn.dataset.walletPass; }, 400);
+        setTimeout(() => { delete btn.dataset.cloudPass; }, 400);
       } catch (err) {
-        notify(err.message || "تعذر خصم الأجرة من المحفظة");
+        notify(err.message || "تعذر إرسال الطلب");
       } finally {
         btn.disabled = false;
         btn.textContent = prevLabel;
@@ -1129,51 +861,28 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   // =========================================================================
-  // 5. وضع الكابتن: خريطة طلبات قريبة + مسار الرحلة (من أين/إلى أين) + 30 ثانية
+  // 6. وضع الكابتن: استقبال الطلبات الحقيقية من Firestore + الطلبات القريبة
   // =========================================================================
-  const nearbyRequestsQueue = [
+  const fallbackRequestsQueue = [
     {
-      id: "req_1",
+      id: "demo_1",
       from: "التاجي - الشارع العام",
       to: "باب المعظم - بغداد",
       fareText: "5,000 د.ع",
       fareNumber: 5000,
-      customerCoords: [33.4285, 44.2620],
-      dropoffCoords: [33.3455, 44.3832]
-    },
-    {
-      id: "req_2",
-      from: "الكاظمية - ساحة الزهراء",
-      to: "المنصور - شارع 14 رمضان",
-      fareText: "6,000 د.ع",
-      fareNumber: 6000,
-      customerCoords: [33.3792, 44.3388],
-      dropoffCoords: [33.3145, 44.3420]
-    },
-    {
-      id: "req_3",
-      from: "الكرادة - ساحة كهرمانة",
-      to: "الرصافي - ساحة التحرير",
-      fareText: "4,500 د.ع",
-      fareNumber: 4500,
-      customerCoords: [33.3175, 44.4165],
-      dropoffCoords: [33.3298, 44.4052]
+      customerCoords: [33.4285, 44.2785],
+      dropoffCoords: [33.3406, 44.3955],
+      isDemo: true
     }
   ];
 
+  let nearbyRequestsQueue = [...fallbackRequestsQueue];
+  let unsubscribeRideRequests = null;
   let currentQueueIndex = 0;
   let countdownInterval = null;
   let remainingAcceptSeconds = ACCEPT_WINDOW_SECONDS;
 
-  let activeTripData = {
-    from: nearbyRequestsQueue[0].from,
-    to: nearbyRequestsQueue[0].to,
-    fareText: nearbyRequestsQueue[0].fareText,
-    fareNumber: nearbyRequestsQueue[0].fareNumber,
-    paidFromWallet: false,
-    customerCoords: nearbyRequestsQueue[0].customerCoords,
-    dropoffCoords: nearbyRequestsQueue[0].dropoffCoords
-  };
+  let activeTripData = { ...nearbyRequestsQueue[0], paidFromWallet: false };
 
   let radarMapInstance = null;
   let radarCaptainMarker = null;
@@ -1185,10 +894,36 @@ document.addEventListener("DOMContentLoaded", function () {
   let dropoffPinMarker = null;
   let captainRouteLayer = null;
 
+  async function listenToCloudRideRequests() {
+    const cloudDb = await ensureFirestore();
+    if (!cloudDb || unsubscribeRideRequests) return;
+
+    unsubscribeRideRequests = cloudDb.collection("ride_requests")
+      .where("status", "==", "pending")
+      .onSnapshot((snap) => {
+        const cloudReqs = snap.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data(),
+          isDemo: false
+        }));
+        cloudReqs.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+        if (cloudReqs.length > 0) {
+          nearbyRequestsQueue = cloudReqs;
+          currentQueueIndex = 0;
+          if (document.getElementById("driverView")?.classList.contains("active")) {
+            startRequestCountdownForCurrentItem();
+          }
+        } else {
+          nearbyRequestsQueue = [...fallbackRequestsQueue];
+        }
+      });
+  }
+
   async function fetchRoadRouteCoords(fromCoords, toCoords) {
     const fallback = [fromCoords, toCoords];
     try {
-      const url = `https://router.project-osrm.org/route/v1/driving/${fromCoords[1]},${fromCoords[0]};${toCoords[1]},${toCoords[0]}?overview=full&geometries=geojson`;
+      const url = `https://project-osrm.org{fromCoords[1]},${fromCoords[0]};${toCoords[1]},${toCoords[0]}?overview=full&geometries=geojson`;
       const res = await fetch(url);
       if (!res.ok) return fallback;
       const data = await res.json();
@@ -1203,9 +938,7 @@ document.addEventListener("DOMContentLoaded", function () {
   const driverView = document.getElementById("driverView");
   if (driverView) {
     const oldIncoming = document.getElementById("incomingRequests");
-    if (oldIncoming) {
-      oldIncoming.style.display = "none";
-    }
+    if (oldIncoming) oldIncoming.style.display = "none";
 
     if (!document.getElementById("captainRadarAndDispatchBox")) {
       const dispatchBox = document.createElement("div");
@@ -1213,7 +946,7 @@ document.addEventListener("DOMContentLoaded", function () {
       dispatchBox.innerHTML = `
         <div class="captain-radar-section">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <strong style="font-size:13px;color:#1F2937;">🗺️ خريطة الطلبات القريبة ومسار الرحلة</strong>
+            <strong style="font-size:13px;color:#1F2937;">🗺️ خريطة الطلبات السحابية ومسار الرحلة</strong>
             <span style="font-size:11px;font-weight:800;color:#1D4ED8;">بغداد</span>
           </div>
           <div id="captain-radar-map"></div>
@@ -1221,7 +954,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         <div class="captain-request-card" id="captainLiveRequestCard">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <strong style="font-size:14px;color:#FF7A1A;">طلب رحلة جديد</strong>
+            <strong style="font-size:14px;color:#FF7A1A;" id="liveReqBadgeTitle">طلب رحلة جديد</strong>
             <span id="captainAcceptTimerBadge" class="captain-timer-badge">⏱️ 30 ثانية للقبول</span>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
@@ -1288,7 +1021,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const radarEl = document.getElementById("captain-radar-map");
     if (!radarEl) return;
 
-    const captainPos = [33.3680, 44.3550];
+    const captainPos = [33.4250, 44.2810];
     if (!radarMapInstance) {
       radarMapInstance = L.map("captain-radar-map", { zoomControl: false }).setView(captainPos, 12);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -1299,8 +1032,8 @@ document.addEventListener("DOMContentLoaded", function () {
       const capIcon = L.divIcon({
         className: "",
         html: `<div style="background:#111827;color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #FF7A1A;white-space:nowrap;">موقع الكابتن</div>`,
-        iconSize: [82, 26],
-        iconAnchor: [41, 13]
+        iconSize: [86, 26],
+        iconAnchor: [43, 13]
       });
       radarCaptainMarker = L.marker(captainPos, { icon: capIcon }).addTo(radarMapInstance);
     }
@@ -1310,14 +1043,15 @@ document.addEventListener("DOMContentLoaded", function () {
 
     nearbyRequestsQueue.forEach((req, idx) => {
       const isSelected = selectedReq && req.id === selectedReq.id;
+      const cCoords = req.customerCoords || [33.4285, 44.2785];
       const pinIcon = L.divIcon({
         className: "",
         html: `<div style="background:${isSelected ? "#FF7A1A" : "#1D4ED8"};color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.22);">طلب ${idx + 1} • ${req.fareText}</div>`,
-        iconSize: [96, 26],
-        iconAnchor: [48, 13]
+        iconSize: [115, 26],
+        iconAnchor: [57, 13]
       });
 
-      const marker = L.marker(req.customerCoords, { icon: pinIcon }).addTo(radarMapInstance);
+      const marker = L.marker(cCoords, { icon: pinIcon }).addTo(radarMapInstance);
       marker.on("click", function () {
         currentQueueIndex = idx;
         startRequestCountdownForCurrentItem();
@@ -1331,16 +1065,18 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     if (selectedReq) {
+      const cCoords = selectedReq.customerCoords || [33.4285, 44.2785];
+      const dCoords = selectedReq.dropoffCoords || [33.3406, 44.3955];
       const routePoly = await drawRouteOnMap(
         radarMapInstance,
         (layer) => { radarRouteLayer = layer; },
-        selectedReq.customerCoords,
-        selectedReq.dropoffCoords,
+        cCoords,
+        dCoords,
         "#FF7A1A"
       );
       if (routePoly) {
-        const bounds = L.latLngBounds([captainPos, selectedReq.customerCoords, selectedReq.dropoffCoords]);
-        radarMapInstance.fitBounds(bounds, { padding: [24, 24] });
+        const bounds = L.latLngBounds([captainPos, cCoords, dCoords]);
+        radarMapInstance.fitBounds(bounds, { padding: [26, 26] });
       }
     }
 
@@ -1370,11 +1106,13 @@ document.addEventListener("DOMContentLoaded", function () {
     const item = getActiveRequestItem();
     remainingAcceptSeconds = ACCEPT_WINDOW_SECONDS;
 
+    const titleEl = document.getElementById("liveReqBadgeTitle");
     const fromEl = document.getElementById("liveReqFromText");
     const toEl = document.getElementById("liveReqToText");
     const fareEl = document.getElementById("liveReqFareText");
     const cardEl = document.getElementById("captainLiveRequestCard");
 
+    if (titleEl) titleEl.textContent = item.isDemo ? "طلب تجريبي قريب" : "طلب زبون مباشر ☁️";
     if (fromEl) fromEl.textContent = item.from;
     if (toEl) toEl.textContent = item.to;
     if (fareEl) fareEl.textContent = item.fareText;
@@ -1389,7 +1127,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
       if (remainingAcceptSeconds <= 0) {
         stopRequestCountdown();
-        notify("انتهت مهلة الـ 30 ثانية للطلب • الانتقال للطلب القريب التالي");
         currentQueueIndex = (currentQueueIndex + 1) % nearbyRequestsQueue.length;
         startRequestCountdownForCurrentItem();
       }
@@ -1401,8 +1138,8 @@ document.addEventListener("DOMContentLoaded", function () {
     const mapEl = document.getElementById("captain-map");
     if (!mapEl) return;
 
-    const custPos = trip.customerCoords || [33.4285, 44.2620];
-    const dropPos = trip.dropoffCoords || [33.3455, 44.3832];
+    const custPos = trip.customerCoords || [33.4285, 44.2785];
+    const dropPos = trip.dropoffCoords || [33.3406, 44.3955];
 
     if (!captainMapInstance) {
       captainMapInstance = L.map("captain-map", { zoomControl: false }).setView(custPos, 13);
@@ -1419,15 +1156,15 @@ document.addEventListener("DOMContentLoaded", function () {
     const customerIcon = L.divIcon({
       className: "",
       html: `<div style="background:#FF7A1A;color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.25);">من أين • الزبون</div>`,
-      iconSize: [96, 26],
-      iconAnchor: [48, 13]
+      iconSize: [108, 26],
+      iconAnchor: [54, 13]
     });
 
     const dropoffIcon = L.divIcon({
       className: "",
       html: `<div style="background:#1D4ED8;color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.25);">إلى أين • الوجهة</div>`,
-      iconSize: [96, 26],
-      iconAnchor: [48, 13]
+      iconSize: [108, 26],
+      iconAnchor: [54, 13]
     });
 
     customerPinMarker = L.marker(custPos, { icon: customerIcon }).addTo(captainMapInstance);
@@ -1442,7 +1179,7 @@ document.addEventListener("DOMContentLoaded", function () {
     );
 
     if (routePoly) {
-      captainMapInstance.fitBounds(routePoly.getBounds(), { padding: [24, 24] });
+      captainMapInstance.fitBounds(routePoly.getBounds(), { padding: [26, 26] });
     }
     setTimeout(() => captainMapInstance.invalidateSize(), 200);
   }
@@ -1462,7 +1199,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   const acceptLiveBtn = document.getElementById("captainAcceptLiveBtn");
   if (acceptLiveBtn) {
-    acceptLiveBtn.addEventListener("click", function () {
+    acceptLiveBtn.addEventListener("click", async function () {
       if (remainingAcceptSeconds <= 0) {
         notify("انتهت مهلة الـ 30 ثانية لهذا الطلب");
         return;
@@ -1470,36 +1207,35 @@ document.addEventListener("DOMContentLoaded", function () {
       stopRequestCountdown();
 
       const item = getActiveRequestItem();
-      const pickupInput = document.getElementById("pickupInput");
-      const dropoffInput = document.getElementById("dropoffInput");
-      const fareEl = document.getElementById("fareAmount");
-
-      const fromVal = (pickupInput && pickupInput.value.trim())
-        ? pickupInput.value.trim()
-        : (lastPaidTrip ? lastPaidTrip.from : item.from);
-
-      const toVal = (dropoffInput && dropoffInput.value.trim())
-        ? dropoffInput.value.trim()
-        : (lastPaidTrip ? lastPaidTrip.to : item.to);
-
-      const fareTextVal = (fareEl && fareEl.textContent.trim())
-        ? fareEl.textContent.trim()
-        : (lastPaidTrip ? lastPaidTrip.fareText : item.fareText);
-
-      const fareNumVal = parseFareAmount(fareTextVal) || item.fareNumber;
+      const cap = getCaptainProfile();
 
       activeTripData = {
-        from: fromVal,
-        to: toVal,
-        fareText: fareTextVal,
-        fareNumber: fareNumVal,
-        paidFromWallet: Boolean(lastPaidTrip && lastPaidTrip.paidFromWallet),
+        id: item.id,
+        isDemo: Boolean(item.isDemo),
+        from: item.from,
+        to: item.to,
+        fareText: item.fareText,
+        fareNumber: item.fareNumber,
+        paidFromWallet: Boolean(item.paidFromWallet || (lastPaidTrip && lastPaidTrip.paidFromWallet)),
         customerCoords: item.customerCoords,
         dropoffCoords: item.dropoffCoords
       };
 
+      if (!item.isDemo && item.id) {
+        const cloudDb = await ensureFirestore();
+        if (cloudDb) {
+          await cloudDb.collection("ride_requests").doc(item.id).update({
+            status: "accepted",
+            captainName: cap.name,
+            captainPhone: cap.phone,
+            captainCar: cap.car,
+            acceptedAt: new Date().toLocaleString("ar-IQ")
+          }).catch(() => {});
+        }
+      }
+
       showAcceptedTripInCaptain(activeTripData);
-      notify("تم قبول الرحلة خلال المهلة المحددة • تم عرض المسار");
+      notify("تم قبول الرحلة وحفظها في السحابة ✓");
     });
   }
 
@@ -1507,33 +1243,35 @@ document.addEventListener("DOMContentLoaded", function () {
   if (completeTripBtn) {
     completeTripBtn.addEventListener("click", async function () {
       await creditCaptainOnTripComplete(activeTripData);
+
+      if (!activeTripData.isDemo && activeTripData.id) {
+        const cloudDb = await ensureFirestore();
+        if (cloudDb) {
+          await cloudDb.collection("ride_requests").doc(activeTripData.id).update({
+            status: "completed",
+            completedAt: new Date().toLocaleString("ar-IQ")
+          }).catch(() => {});
+        }
+      }
+
       if (lastPaidTrip) lastPaidTrip.paidFromWallet = false;
       document.getElementById("captainAcceptedTripBox").style.display = "none";
       currentQueueIndex = (currentQueueIndex + 1) % nearbyRequestsQueue.length;
       startRequestCountdownForCurrentItem();
-      notify("تم إتمام الرحلة بنجاح");
+      notify("تم إتمام الرحلة وتحديث حالتها في السحابة ✓");
     });
   }
 
   // =========================================================================
-  // 6. شريط التنقل السفلي وربط جميع الشاشات
+  // 7. شريط التنقل السفلي وربط تسجيل الكابتن بالسحابة
   // =========================================================================
   const bottomBar = document.createElement("nav");
   bottomBar.className = "saree-bottom-nav";
   bottomBar.id = "sareeBottomNav";
   bottomBar.innerHTML = `
-    <button type="button" class="saree-nav-btn active" id="pNavHome">
-      <span>🏠</span>
-      <span>الرئيسية</span>
-    </button>
-    <button type="button" class="saree-nav-btn" id="pNavDiscounts">
-      <span>🏷️</span>
-      <span>الخصومات</span>
-    </button>
-    <button type="button" class="saree-nav-btn" id="pNavAccount">
-      <span>👤</span>
-      <span>الحساب</span>
-    </button>
+    <button type="button" class="saree-nav-btn active" id="pNavHome"><span>🏠</span><span>الرئيسية</span></button>
+    <button type="button" class="saree-nav-btn" id="pNavDiscounts"><span>🏷️</span><span>الخصومات</span></button>
+    <button type="button" class="saree-nav-btn" id="pNavAccount"><span>👤</span><span>الحساب</span></button>
   `;
   shell.appendChild(bottomBar);
 
@@ -1569,6 +1307,7 @@ document.addEventListener("DOMContentLoaded", function () {
       }
     }
     if (viewId === "driverView") {
+      listenToCloudRideRequests();
       startRequestCountdownForCurrentItem();
       if (captainMapInstance) {
         setTimeout(() => captainMapInstance.invalidateSize(), 200);
@@ -1626,7 +1365,7 @@ document.addEventListener("DOMContentLoaded", function () {
     notify("تم تفعيل خدمة ادفع بعدين بنجاح");
   });
 
-  document.getElementById("saveCapBtn").addEventListener("click", () => {
+  document.getElementById("saveCapBtn").addEventListener("click", async () => {
     const name = document.getElementById("patchCapName").value.trim();
     const phone = document.getElementById("patchCapPhone").value.trim();
     const car = document.getElementById("patchCapCar").value.trim();
@@ -1634,10 +1373,40 @@ document.addEventListener("DOMContentLoaded", function () {
       notify("يرجى إكمال حقول الكابتن");
       return;
     }
-    localStorage.setItem("saree_cap_data", JSON.stringify({ name, phone, car }));
-    notify("تم حفظ بيانات الكابتن بنجاح");
-    openCaptainFlow();
+
+    const saveBtn = document.getElementById("saveCapBtn");
+    saveBtn.disabled = true;
+    saveBtn.textContent = "جاري الحفظ في السحابة...";
+
+    try {
+      const capPayload = {
+        name,
+        phone,
+        car,
+        status: "active",
+        registeredAt: new Date().toLocaleString("ar-IQ"),
+        timestamp: Date.now()
+      };
+
+      localStorage.setItem("saree_cap_data", JSON.stringify(capPayload));
+
+      const cloudDb = await ensureFirestore();
+      if (cloudDb) {
+        const cleanPhone = phone.replace(/[^\d]/g, "") || getCaptainWalletId();
+        await cloudDb.collection("captains").doc("cap_" + cleanPhone).set(capPayload, { merge: true });
+      }
+
+      notify("تم تسجيل الكابتن وحفظه في السحابة بنجاح ✓");
+      openCaptainFlow();
+    } catch (err) {
+      notify("تم الحفظ محلياً، تعذر الاتصال بالسحابة: " + (err.message || ""));
+      openCaptainFlow();
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = "حفظ والانتقال للوحة الكابتن";
+    }
   });
 
   refreshWalletDisplays();
+  listenToCloudRideRequests();
 });
