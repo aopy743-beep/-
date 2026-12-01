@@ -122,7 +122,41 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     return Math.max(currentCaptainBalance, currentUserBalance);
   }
-function cleanLocationLabel(rawStr, fallbackLabel) {
+
+  function notify(msg) {
+    if (typeof showToast === "function") {
+      showToast(msg);
+    } else {
+      alert(msg);
+    }
+  }
+
+  function formatIQD(amount) {
+    return Number(amount || 0).toLocaleString() + " د.ع";
+  }
+
+  function parseFareAmount(textOverride) {
+    const fareEl = document.getElementById("fareAmount");
+    const raw = typeof textOverride === "string" ? textOverride : (fareEl ? fareEl.textContent : "");
+    const digitsOnly = (raw || "").replace(/[^\d]/g, "");
+    return Number(digitsOnly || 0);
+  }
+
+  function normalizeFareText(rawText, fallbackAmount) {
+    const num = parseFareAmount(rawText) || Number(fallbackAmount || 5000);
+    return formatIQD(num);
+  }
+
+  function getStageMeta(statusRaw) {
+    const s = String(statusRaw || "").trim();
+    if (s === "in_progress" || s === "جاري التنفيذ") return { key: "in_progress", ...RIDE_STAGES.in_progress };
+    if (s === "accepted" || s === "مقبول") return { key: "accepted", ...RIDE_STAGES.accepted };
+    if (s === "completed" || s === "مكتمل") return { key: "completed", ...RIDE_STAGES.completed };
+    if (s === "cancelled" || s === "ملغي") return { key: "cancelled", ...RIDE_STAGES.cancelled };
+    return { key: "pending", ...RIDE_STAGES.pending };
+  }
+
+  function cleanLocationLabel(rawStr, fallbackLabel) {
     if (!rawStr || typeof rawStr !== "string") return fallbackLabel;
     const cleaned = rawStr
       .replace(/\(?\s*-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+\s*\)?/g, "")
@@ -150,42 +184,6 @@ function cleanLocationLabel(rawStr, fallbackLabel) {
       : (Array.isArray(d.dropoffCoords) && d.dropoffCoords.length === 2
           ? [Number(d.dropoffCoords[0]), Number(d.dropoffCoords[1])]
           : null);
-
-    return {
-      id: doc.id,
-      customerId: d["معرف العميل"] || d.customerId || "",
-      from: fromVal,
-      to: toVal,
-      fareNumber: fareNum,
-      fareText: formatIQD(fareNum),
-      paymentMethod: d["طريقة الدفع"] || d.paymentMethod || "نقداً",
-      paidFromWallet: Boolean(d["مدفوع من المحفظة"] ?? d.paidFromWallet ?? false),
-      status: stageMeta.key,
-      stageLabel: d["وصف المرحلة"] || stageMeta.label,
-      stageStep: stageMeta.step,
-      captainName: d.captainName || d["اسم الكابتن"] || "",
-      captainPhone: d.captainPhone || d["هاتف الكابتن"] || "",
-      captainCar: d.captainCar || d["مركبة الكابتن"] || "",
-      customerCoords: cCoords,
-      dropoffCoords: dCoords,
-      timestamp: Number(d["الطابع الزمني"] ?? d.timestamp ?? 0),
-      isDemo: false
-    };
-  }
-  
-
-  function normalizeRideDoc(doc) {
-    const d = doc.data() || {};
-    const fareNum = Number(d["رقم الأجرة"] ?? d.fareNumber ?? parseFareAmount(d.fareText) ?? 5000);
-    const stageMeta = getStageMeta(d["المرحلة"] || d.stage || d["الحالة"] || d.status);
-    const fromVal = d["من"] || d.from || "";
-    const toVal = d["إلى"] || d.to || "";
-    const cCoords = Array.isArray(d["إحداثيات العميل"]) && d["إحداثيات العميل"].length === 2
-      ? d["إحداثيات العميل"].map(Number)
-      : (Array.isArray(d.customerCoords) && d.customerCoords.length === 2 ? d.customerCoords.map(Number) : null);
-    const dCoords = Array.isArray(d["إحداثيات نقطة الإسقاط"]) && d["إحداثيات نقطة الإسقاط"].length === 2
-      ? d["إحداثيات نقطة الإسقاط"].map(Number)
-      : (Array.isArray(d.dropoffCoords) && d.dropoffCoords.length === 2 ? d.dropoffCoords.map(Number) : null);
 
     return {
       id: doc.id,
@@ -1250,7 +1248,12 @@ function cleanLocationLabel(rawStr, fallbackLabel) {
   async function listenToCloudRideRequests() {
     try {
       const cloudDb = await ensureFirestore();
-      if (!cloudDb || unsubscribeRideRequests) return;
+      if (!cloudDb) return;
+
+      if (unsubscribeRideRequests) {
+        try { unsubscribeRideRequests(); } catch (_) {}
+        unsubscribeRideRequests = null;
+      }
 
       unsubscribeRideRequests = cloudDb.collection(RIDES_COLLECTION)
         .onSnapshot((snap) => {
@@ -1262,16 +1265,22 @@ function cleanLocationLabel(rawStr, fallbackLabel) {
               (!item.captainPhone || item.captainPhone === cap.phone)
           );
 
-          if (ongoingTrip && !activeTripData) {
-            activeTripData = ongoingTrip;
-            if (document.getElementById("driverView")?.classList.contains("active")) {
-              showAcceptedTripInCaptain(activeTripData);
-            }
-          }
+          activeTripData = ongoingTrip || null;
 
-          const pendingReqs = allDocs.filter(
-            item => item.status === "pending" && item.from && item.to && Array.isArray(item.customerCoords)
-          );
+          const pendingReqs = allDocs
+            .filter(item => item.status === "pending")
+            .map(item => ({
+              ...item,
+              from: item.from || "نقطة الانطلاق - بغداد",
+              to: item.to || "الوجهة - بغداد",
+              customerCoords: Array.isArray(item.customerCoords) && item.customerCoords.length === 2
+                ? item.customerCoords
+                : BAGHDAD_CENTER,
+              dropoffCoords: Array.isArray(item.dropoffCoords) && item.dropoffCoords.length === 2
+                ? item.dropoffCoords
+                : [33.3406, 44.3955]
+            }));
+
           pendingReqs.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
 
           nearbyRequestsQueue = pendingReqs;
@@ -1279,7 +1288,16 @@ function cleanLocationLabel(rawStr, fallbackLabel) {
             currentQueueIndex = 0;
           }
 
-          if (document.getElementById("driverView")?.classList.contains("active") && !activeTripData) {
+          const countBadge = document.getElementById("radarRequestsCountBadge");
+          if (countBadge) {
+            countBadge.textContent = `${nearbyRequestsQueue.length} طلب نشط`;
+          }
+
+          if (activeTripData) {
+            showAcceptedTripInCaptain(activeTripData);
+          } else {
+            const accBox = document.getElementById("captainAcceptedTripBox");
+            if (accBox) accBox.style.display = "none";
             startRequestCountdownForCurrentItem();
           }
         }, () => {
