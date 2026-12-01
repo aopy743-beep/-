@@ -18,13 +18,45 @@ document.addEventListener("DOMContentLoaded", function () {
   const OWNER_ACCOUNT_ID = "owner_main_account";
   const CAPTAIN_COMMISSION_RATE = 0.0;
   const ACCEPT_WINDOW_SECONDS = 30;
-  const DEFAULT_PICKUP_COORDS = [33.4352, 44.2738];
-  const DEFAULT_DROPOFF_COORDS = [33.3406, 44.3955];
+  const BAGHDAD_CENTER = [33.3152, 44.3661];
+
+  const RIDE_STAGES = {
+    pending: {
+      step: 1,
+      statusAr: "معلق",
+      label: "1️⃣ بانتظار قبول الكابتن"
+    },
+    accepted: {
+      step: 2,
+      statusAr: "مقبول",
+      label: "2️⃣ الكابتن في الطريق إلى نقطة الانطلاق"
+    },
+    in_progress: {
+      step: 3,
+      statusAr: "جاري التنفيذ",
+      label: "3️⃣ تم ركوب الزبون — الرحلة جارية إلى الوجهة"
+    },
+    completed: {
+      step: 4,
+      statusAr: "مكتمل",
+      label: "4️⃣ تم الوصول وإتمام الرحلة"
+    },
+    cancelled: {
+      step: 0,
+      statusAr: "ملغي",
+      label: "❌ تم إلغاء الطلب"
+    }
+  };
 
   let db = null;
   let currentCaptainBalance = 0;
   let currentUserBalance = 0;
   let payLaterEnabledCloud = false;
+
+  // تخزين الإحداثيات الحقيقية المختارة من الخريطة
+  let liveMapPickupCoords = null;
+  let liveMapDropoffCoords = null;
+  let unsubscribeCustomerActiveRide = null;
 
   function hasCloudConfig() {
     return typeof FIREBASE_CONFIG.apiKey === "string" && FIREBASE_CONFIG.apiKey !== "YOUR_API_KEY";
@@ -68,9 +100,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
   function getCaptainProfile() {
     return JSON.parse(localStorage.getItem("saree_cap_data") || "null") || {
-      name: "عبدالله هادي",
+      name: "كابتن ساري",
       phone: "07700000000",
-      car: "النترا"
+      car: "مركبة مسجلة"
     };
   }
 
@@ -115,28 +147,43 @@ document.addEventListener("DOMContentLoaded", function () {
     return formatIQD(num);
   }
 
+  function getStageMeta(statusRaw) {
+    const s = String(statusRaw || "").trim();
+    if (s === "in_progress" || s === "جاري التنفيذ") return { key: "in_progress", ...RIDE_STAGES.in_progress };
+    if (s === "accepted" || s === "مقبول") return { key: "accepted", ...RIDE_STAGES.accepted };
+    if (s === "completed" || s === "مكتمل") return { key: "completed", ...RIDE_STAGES.completed };
+    if (s === "cancelled" || s === "ملغي") return { key: "cancelled", ...RIDE_STAGES.cancelled };
+    return { key: "pending", ...RIDE_STAGES.pending };
+  }
+
   function normalizeRideDoc(doc) {
     const d = doc.data() || {};
     const fareNum = Number(d["رقم الأجرة"] ?? d.fareNumber ?? parseFareAmount(d.fareText) ?? 5000);
-    const statusVal = d["الحالة"] || d.status || "pending";
-    const fromVal = d["من"] || d.from || "نقطة الانطلاق - بغداد";
-    const toVal = d["إلى"] || d.to || "الوجهة - بغداد";
-    const cCoords = Array.isArray(d["إحداثيات العميل"])
-      ? d["إحداثيات العميل"]
-      : (Array.isArray(d.customerCoords) ? d.customerCoords : DEFAULT_PICKUP_COORDS);
-    const dCoords = Array.isArray(d["إحداثيات نقطة الإسقاط"])
-      ? d["إحداثيات نقطة الإسقاط"]
-      : (Array.isArray(d.dropoffCoords) ? d.dropoffCoords : DEFAULT_DROPOFF_COORDS);
+    const stageMeta = getStageMeta(d["المرحلة"] || d.stage || d["الحالة"] || d.status);
+    const fromVal = d["من"] || d.from || "";
+    const toVal = d["إلى"] || d.to || "";
+    const cCoords = Array.isArray(d["إحداثيات العميل"]) && d["إحداثيات العميل"].length === 2
+      ? d["إحداثيات العميل"].map(Number)
+      : (Array.isArray(d.customerCoords) && d.customerCoords.length === 2 ? d.customerCoords.map(Number) : null);
+    const dCoords = Array.isArray(d["إحداثيات نقطة الإسقاط"]) && d["إحداثيات نقطة الإسقاط"].length === 2
+      ? d["إحداثيات نقطة الإسقاط"].map(Number)
+      : (Array.isArray(d.dropoffCoords) && d.dropoffCoords.length === 2 ? d.dropoffCoords.map(Number) : null);
 
     return {
       id: doc.id,
+      customerId: d["معرف العميل"] || d.customerId || "",
       from: fromVal,
       to: toVal,
       fareNumber: fareNum,
       fareText: formatIQD(fareNum),
-      paymentMethod: d["طريقة الدفع"] || d.paymentMethod || "cash",
+      paymentMethod: d["طريقة الدفع"] || d.paymentMethod || "نقداً",
       paidFromWallet: Boolean(d["مدفوع من المحفظة"] ?? d.paidFromWallet ?? false),
-      status: statusVal,
+      status: stageMeta.key,
+      stageLabel: d["وصف المرحلة"] || stageMeta.label,
+      stageStep: stageMeta.step,
+      captainName: d.captainName || d["اسم الكابتن"] || "",
+      captainPhone: d.captainPhone || d["هاتف الكابتن"] || "",
+      captainCar: d.captainCar || d["مركبة الكابتن"] || "",
       customerCoords: cCoords,
       dropoffCoords: dCoords,
       timestamp: Number(d["الطابع الزمني"] ?? d.timestamp ?? 0),
@@ -150,37 +197,106 @@ document.addEventListener("DOMContentLoaded", function () {
     return `SR-${seg()}-${seg()}-${seg()}`;
   }
 
-  function extractCoordsFromGlobal(globalVal, fallback) {
-    if (!globalVal) return fallback;
-    if (Array.isArray(globalVal) && globalVal.length === 2 && !isNaN(globalVal[0]) && !isNaN(globalVal[1])) {
-      return [Number(globalVal[0]), Number(globalVal[1])];
+  // 2. استخراج الإحداثيات الحقيقية من الخريطة أو البحث الجغرافي في بغداد
+  function normalizeCoordPair(val) {
+    if (!val) return null;
+    if (Array.isArray(val) && val.length === 2 && !isNaN(val[0]) && !isNaN(val[1])) {
+      return [Number(val[0]), Number(val[1])];
     }
-    if (typeof globalVal.lat === "number" && typeof globalVal.lng === "number") {
-      return [globalVal.lat, globalVal.lng];
+    if (typeof val.lat === "number" && typeof val.lng === "number") {
+      return [val.lat, val.lng];
     }
-    return fallback;
+    if (typeof val.lat === "function" && typeof val.lng === "function") {
+      return [val.lat(), val.lng()];
+    }
+    return null;
   }
 
-  async function resolveRideCoordinates() {
-    const pickupCoords = extractCoordsFromGlobal(window.pickupLatLng || window.sareePickupCoords, DEFAULT_PICKUP_COORDS);
-    const dropoffCoords = extractCoordsFromGlobal(window.dropoffLatLng || window.sareeDropoffCoords, DEFAULT_DROPOFF_COORDS);
+  function scanCustomerMapMarkers() {
+    const gPick = normalizeCoordPair(window.pickupLatLng || window.sareePickupCoords || window.pickupMarker?.getLatLng?.());
+    const gDrop = normalizeCoordPair(window.dropoffLatLng || window.sareeDropoffCoords || window.dropoffMarker?.getLatLng?.());
+    if (gPick) liveMapPickupCoords = gPick;
+    if (gDrop) liveMapDropoffCoords = gDrop;
 
-    if (pickupCoords === DEFAULT_PICKUP_COORDS && navigator.geolocation) {
+    if ((!liveMapPickupCoords || !liveMapDropoffCoords) && window.map && typeof window.map.eachLayer === "function") {
+      const foundMarkers = [];
+      window.map.eachLayer((layer) => {
+        if (layer && typeof layer.getLatLng === "function" && layer._icon) {
+          const ll = layer.getLatLng();
+          if (ll && typeof ll.lat === "number" && typeof ll.lng === "number") {
+            foundMarkers.push([ll.lat, ll.lng]);
+          }
+        }
+      });
+      if (!liveMapPickupCoords && foundMarkers[0]) liveMapPickupCoords = foundMarkers[0];
+      if (!liveMapDropoffCoords && foundMarkers[1]) liveMapDropoffCoords = foundMarkers[1];
+    }
+  }
+
+  function attachCustomerMapTracker() {
+    if (!window.map || window.map.__sareeTracked) return;
+    window.map.__sareeTracked = true;
+
+    window.map.on("click", function (e) {
+      if (!e || !e.latlng) return;
+      const clicked = [Number(e.latlng.lat.toFixed(6)), Number(e.latlng.lng.toFixed(6))];
+      const activeEl = document.activeElement;
+      if (activeEl && activeEl.id === "dropoffInput") {
+        liveMapDropoffCoords = clicked;
+      } else if (!liveMapPickupCoords) {
+        liveMapPickupCoords = clicked;
+      } else {
+        liveMapDropoffCoords = clicked;
+      }
+    });
+  }
+
+  async function geocodeAddressInIraq(addressText) {
+    if (!addressText || addressText.length < 2) return null;
+    const coordMatch = addressText.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+    if (coordMatch) {
+      return [Number(coordMatch[1]), Number(coordMatch[2])];
+    }
+    try {
+      const query = encodeURIComponent(`${addressText}, بغداد, العراق`);
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${query}`;
+      const res = await fetch(url, { headers: { "Accept-Language": "ar" } });
+      if (!res.ok) return null;
+      const list = await res.json();
+      if (Array.isArray(list) && list[0] && list[0].lat && list[0].lon) {
+        return [Number(list[0].lat), Number(list[0].lon)];
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  async function resolveRealRideCoordinates(pickupText, dropoffText) {
+    attachCustomerMapTracker();
+    scanCustomerMapMarkers();
+
+    let pickupCoords = liveMapPickupCoords;
+    let dropoffCoords = liveMapDropoffCoords;
+
+    if (!pickupCoords && pickupText) {
+      pickupCoords = await geocodeAddressInIraq(pickupText);
+    }
+    if (!pickupCoords && navigator.geolocation) {
       try {
         const pos = await new Promise((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 2500 });
+          navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 3500 });
         });
-        return {
-          customerCoords: [pos.coords.latitude, pos.coords.longitude],
-          dropoffCoords
-        };
+        pickupCoords = [Number(pos.coords.latitude.toFixed(6)), Number(pos.coords.longitude.toFixed(6))];
       } catch (_) {}
     }
 
-    return { customerCoords: pickupCoords, dropoffCoords };
+    if (!dropoffCoords && dropoffText) {
+      dropoffCoords = await geocodeAddressInIraq(dropoffText);
+    }
+
+    return { customerCoords: pickupCoords, dropoffCoords: dropoffCoords };
   }
 
-  // 2. حقن التنسيقات
+  // 3. حقن التنسيقات
   const customStyle = document.createElement("style");
   customStyle.id = "saree-overlay-style";
   customStyle.textContent = `
@@ -204,11 +320,14 @@ document.addEventListener("DOMContentLoaded", function () {
     .wallet-warning-banner { display: none; margin-bottom: 12px; padding: 10px 12px; border-radius: 12px; background: #FEF2F2; border: 1px solid #FECACA; color: #B91C1C; font-size: 12px; font-weight: 800; line-height: 1.5; }
     .single-voucher-result { margin-top: 12px; padding: 12px; background: #FFF4EC; border: 1.5px solid #FF7A1A; border-radius: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .copy-voucher-btn { background: #FF7A1A; color: #fff; border: none; border-radius: 10px; padding: 8px 12px; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+    .customer-live-tracker { margin: 12px 0; padding: 14px; border-radius: 16px; background: #EFF6FF; border: 1.5px solid #93C5FD; display: none; }
+    .stage-pill-live { display: inline-block; padding: 5px 12px; border-radius: 999px; background: #1D4ED8; color: #fff; font-size: 12px; font-weight: 900; margin: 6px 0; }
     .captain-radar-section { margin-top: 14px; padding: 12px; border-radius: 16px; background: #F8FAFC; border: 1px solid #E5E7EB; }
     #captain-radar-map { width: 100%; height: 225px; border-radius: 14px; overflow: hidden; border: 1px solid #E5E7EB; z-index: 1; }
     .captain-timer-badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 900; background: #FFF4EC; color: #E56509; border: 1px solid #FFD8BF; }
     .captain-timer-badge.urgent { background: #FEF2F2; color: #DC2626; border-color: #FECACA; }
     .captain-request-card { margin-top: 12px; padding: 14px; border-radius: 16px; background: #FFFFFF; border: 1.5px solid #FFD8BF; box-shadow: 0 3px 12px rgba(0,0,0,0.03); }
+    .captain-empty-box { margin-top: 12px; padding: 18px; border-radius: 16px; background: #FFFFFF; border: 1px dashed #CBD5E1; text-align: center; color: #64748B; font-size: 13px; font-weight: 800; }
     .captain-active-trip { margin-top: 14px; padding: 14px; border-radius: 16px; background: #FFF4EC; border: 1.5px solid #FFD8BF; display: none; }
     .trip-route-box { background: #FFFFFF; border-radius: 12px; padding: 10px 12px; border: 1px solid #F0F2F6; margin: 8px 0 10px; }
     .trip-point-row { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; color: #1F2937; padding: 4px 0; }
@@ -222,7 +341,7 @@ document.addEventListener("DOMContentLoaded", function () {
   `;
   document.head.appendChild(customStyle);
 
-  // 3. بناء الشاشات الإضافية
+  // 4. بناء الشاشات الإضافية
   shell.querySelectorAll(".view-section").forEach(sec => sec.classList.remove("active"));
 
   const extraViewsContainer = document.createElement("div");
@@ -366,7 +485,7 @@ document.addEventListener("DOMContentLoaded", function () {
     shell.prepend(extraViewsContainer);
   }
 
-  // 4. مزامنة ملف المستخدم وحالة ادفع بعدين في Firestore
+  // 5. مزامنة ملف المستخدم وحالة ادفع بعدين
   function updatePayLaterUI(isEnabled) {
     payLaterEnabledCloud = Boolean(isEnabled);
     localStorage.setItem("saree_pay_later_enabled", payLaterEnabledCloud ? "true" : "false");
@@ -406,13 +525,12 @@ document.addEventListener("DOMContentLoaded", function () {
       if (!cloudDb) return;
       const doc = await cloudDb.collection("users").doc(getUserId()).get();
       if (doc.exists) {
-        const data = doc.data();
-        updatePayLaterUI(Boolean(data.payLaterEnabled));
+        updatePayLaterUI(Boolean(doc.data().payLaterEnabled));
       }
     } catch (_) {}
   }
 
-  // 5. إدارة المحفظة والكرتات
+  // 6. إدارة المحفظة والكرتات
   let lastPaidTrip = null;
 
   function getLocalWallet() {
@@ -459,9 +577,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const badge = document.getElementById("capWalletBalanceBadge");
     const warnBox = document.getElementById("walletLowWarningBox");
 
-    if (badge) {
-      badge.textContent = `رصيد المحفظة: ${formatIQD(availableBal)}`;
-    }
+    if (badge) badge.textContent = `رصيد المحفظة: ${formatIQD(availableBal)}`;
     if (warnBox) {
       if (availableBal < selectedAmount) {
         warnBox.textContent = buildInsufficientWarningText(selectedAmount, availableBal);
@@ -532,8 +648,7 @@ document.addEventListener("DOMContentLoaded", function () {
       });
 
       cloudDb.collection("captain_wallets").doc(capId).onSnapshot((doc) => {
-        const capBal = doc.exists ? Number(doc.data().balance || 0) : 0;
-        currentCaptainBalance = capBal;
+        currentCaptainBalance = doc.exists ? Number(doc.data().balance || 0) : 0;
         syncWalletWarningState();
       }, () => {});
 
@@ -664,24 +779,14 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (cBal >= amount) {
           capLocal.balance = cBal - amount;
-          capLocal.history.unshift({
-            title: `شراء كرت رحلات (${code})`,
-            amount,
-            type: "out",
-            dateStr
-          });
+          capLocal.history.unshift({ title: `شراء كرت رحلات (${code})`, amount, type: "out", dateStr });
           saveLocalCaptainWallet(capLocal);
           const updatedLocal = getLocalWallet();
           updatedLocal.vouchers.push(voucherObj);
           saveLocalWallet(updatedLocal);
         } else if (uBal >= amount) {
           localWallet.balance = uBal - amount;
-          localWallet.history.push({
-            title: `شراء كرت رحلات (${code})`,
-            amount,
-            type: "out",
-            dateStr
-          });
+          localWallet.history.push({ title: `شراء كرت رحلات (${code})`, amount, type: "out", dateStr });
           localWallet.vouchers.push(voucherObj);
           saveLocalWallet(localWallet);
         } else {
@@ -778,12 +883,7 @@ document.addEventListener("DOMContentLoaded", function () {
         v.used = true;
         v.usedAt = dateStr;
         local.balance += Number(v.amount || 0);
-        local.history.push({
-          title: `شحن كرت (${code})`,
-          amount: Number(v.amount || 0),
-          type: "in",
-          dateStr
-        });
+        local.history.push({ title: `شحن كرت (${code})`, amount: Number(v.amount || 0), type: "in", dateStr });
         saveLocalWallet(local);
         inputEl.value = "";
         await refreshWalletDisplays();
@@ -871,7 +971,48 @@ document.addEventListener("DOMContentLoaded", function () {
     notify(`تم تحويل ${formatIQD(netAmount)} إلى محفظة الكابتن`);
   }
 
-  // 6. ربط طلبات التكسي من الزبون إلى مجموعة "طلبات_الركوب" بعملة د.ع
+  // 7. شاشة الزبون: إرسال الموقع الحقيقي ومتابعة المرحلة الحقيقية للطلب
+  function renderCustomerActiveRideTracker(ride) {
+    const tracker = document.getElementById("customerActiveRideTracker");
+    if (!tracker) return;
+
+    if (!ride) {
+      tracker.style.display = "none";
+      return;
+    }
+
+    tracker.style.display = "block";
+    document.getElementById("custTrackRoute").textContent = `${ride.from} ← ${ride.to}`;
+    document.getElementById("custTrackStage").textContent = ride.stageLabel;
+    document.getElementById("custTrackFare").textContent = ride.fareText;
+
+    const capInfoEl = document.getElementById("custTrackCaptainInfo");
+    if (ride.captainName) {
+      capInfoEl.style.display = "block";
+      capInfoEl.textContent = `الكابتن: ${ride.captainName} • ${ride.captainCar || ""} (${ride.captainPhone || ""})`;
+    } else {
+      capInfoEl.style.display = "none";
+    }
+  }
+
+  async function watchCustomerLatestRide(rideId) {
+    if (!rideId) return;
+    localStorage.setItem("saree_active_customer_ride_id", rideId);
+    const cloudDb = await ensureFirestore();
+    if (!cloudDb) return;
+
+    if (unsubscribeCustomerActiveRide) unsubscribeCustomerActiveRide();
+    unsubscribeCustomerActiveRide = cloudDb.collection(RIDES_COLLECTION).doc(rideId)
+      .onSnapshot((doc) => {
+        if (!doc.exists) {
+          renderCustomerActiveRideTracker(null);
+          return;
+        }
+        const ride = normalizeRideDoc(doc);
+        renderCustomerActiveRideTracker(ride);
+      }, () => {});
+  }
+
   async function publishRideRequestToCloud(ridePayload) {
     const cloudDb = await ensureFirestore();
     if (!cloudDb) return null;
@@ -881,6 +1022,19 @@ document.addEventListener("DOMContentLoaded", function () {
 
   const customerView = document.getElementById("customerView");
   if (customerView && !document.getElementById("sareePayMethodBox")) {
+    const trackerBox = document.createElement("div");
+    trackerBox.id = "customerActiveRideTracker";
+    trackerBox.className = "customer-live-tracker";
+    trackerBox.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:13px;color:#1E3A8A;">📡 حالة طلبك الحالي</strong>
+        <strong id="custTrackFare" style="font-size:13px;color:#1D4ED8;">0 د.ع</strong>
+      </div>
+      <div id="custTrackRoute" style="font-size:12px;font-weight:800;color:#1F2937;margin-top:4px;"></div>
+      <div id="custTrackStage" class="stage-pill-live">1️⃣ بانتظار قبول الكابتن</div>
+      <div id="custTrackCaptainInfo" style="font-size:12px;font-weight:800;color:#0F172A;margin-top:4px;display:none;"></div>
+    `;
+
     const payBox = document.createElement("div");
     payBox.id = "sareePayMethodBox";
     payBox.style.cssText = `
@@ -912,12 +1066,18 @@ document.addEventListener("DOMContentLoaded", function () {
       fareEl.textContent = normalizeFareText(fareEl.textContent, 5000);
       if (fareEl.parentElement) {
         fareEl.parentElement.insertAdjacentElement("afterend", payBox);
+        payBox.insertAdjacentElement("afterend", trackerBox);
       } else {
+        customerView.prepend(trackerBox);
         customerView.prepend(payBox);
       }
     } else {
+      customerView.prepend(trackerBox);
       customerView.prepend(payBox);
     }
+
+    const savedRideId = localStorage.getItem("saree_active_customer_ride_id");
+    if (savedRideId) watchCustomerLatestRide(savedRideId);
 
     customerView.addEventListener("click", async function (e) {
       const btn = e.target.closest("button");
@@ -929,18 +1089,32 @@ document.addEventListener("DOMContentLoaded", function () {
       e.preventDefault();
       e.stopImmediatePropagation();
 
+      const pickupInputEl = document.getElementById("pickupInput");
+      const dropoffInputEl = document.getElementById("dropoffInput");
+      const pickup = (pickupInputEl?.value || "").trim();
+      const dropoff = (dropoffInputEl?.value || "").trim();
+
+      if (!pickup || !dropoff) {
+        notify("يرجى تحديد نقطة الانطلاق (من أين) والوجهة (إلى أين) أولاً");
+        return;
+      }
+
       const methodEl = document.getElementById("ridePaymentMethod");
       const payMethod = methodEl ? methodEl.value : "cash";
       const fareNum = parseFareAmount() || 5000;
-      const pickup = (document.getElementById("pickupInput")?.value || "").trim() || "التاجي - بغداد";
-      const dropoff = (document.getElementById("dropoffInput")?.value || "").trim() || "باب المعظم - بغداد";
       const label = `رحلة: ${pickup} ← ${dropoff}`;
 
       btn.disabled = true;
       const prevLabel = btn.textContent;
-      btn.textContent = "جاري إرسال الطلب للسحابة...";
+      btn.textContent = "جاري تحديد الموقع وإرسال الطلب...";
 
       try {
+        const coords = await resolveRealRideCoordinates(pickup, dropoff);
+        if (!coords.customerCoords || !coords.dropoffCoords) {
+          notify("تعذر تحديد إحداثيات الموقع بدقة؛ يرجى اختيار النقطتين على الخريطة أو كتابة اسم المنطقة بوضوح");
+          return;
+        }
+
         let paidFromWallet = false;
         if (payMethod === "wallet") {
           const res = await deductCustomerFare(fareNum, label);
@@ -952,7 +1126,7 @@ document.addEventListener("DOMContentLoaded", function () {
           await refreshWalletDisplays();
         }
 
-        const coords = await resolveRideCoordinates();
+        const initialStage = RIDE_STAGES.pending;
         const ridePayload = {
           "معرف العميل": getUserId(),
           "من": pickup,
@@ -961,8 +1135,10 @@ document.addEventListener("DOMContentLoaded", function () {
           fareText: formatIQD(fareNum),
           "طريقة الدفع": payMethod === "wallet" ? "المحفظة" : "نقداً",
           "مدفوع من المحفظة": paidFromWallet,
-          "الحالة": "معلق",
+          "الحالة": initialStage.statusAr,
           status: "pending",
+          "المرحلة": "pending",
+          "وصف المرحلة": initialStage.label,
           "إحداثيات العميل": coords.customerCoords,
           "إحداثيات نقطة الإسقاط": coords.dropoffCoords,
           "تم إنشاؤه في": new Date().toLocaleString("ar-IQ"),
@@ -980,9 +1156,14 @@ document.addEventListener("DOMContentLoaded", function () {
           customerCoords: coords.customerCoords,
           dropoffCoords: coords.dropoffCoords
         };
-        await syncUserProfileToCloud({ lastRideId: reqId || null });
 
-        notify(reqId ? "تم إرسال طلب التكسي إلى السحابة ✓" : "تم تسجيل الطلب محلياً");
+        if (reqId) {
+          watchCustomerLatestRide(reqId);
+          await syncUserProfileToCloud({ lastRideId: reqId });
+          notify("تم إرسال طلبك الحقيقي بنجاح ✓");
+        } else {
+          notify("تعذر الاتصال بالسحابة لإرسال الطلب");
+        }
 
         btn.dataset.cloudPass = "true";
         btn.disabled = false;
@@ -998,27 +1179,13 @@ document.addEventListener("DOMContentLoaded", function () {
     }, true);
   }
 
-  // 7. وضع الكابتن: استقبال الطلبات الحقيقية من "طلبات_الركوب"
-  const fallbackRequestsQueue = [
-    {
-      id: "demo_1",
-      from: "التاجي - الشارع العام",
-      to: "باب المعظم - بغداد",
-      fareText: formatIQD(5000),
-      fareNumber: 5000,
-      customerCoords: DEFAULT_PICKUP_COORDS,
-      dropoffCoords: DEFAULT_DROPOFF_COORDS,
-      isDemo: true
-    }
-  ];
-
-  let nearbyRequestsQueue = [...fallbackRequestsQueue];
+  // 8. لوحة الكابتن: استقبال الطلبات الحقيقية فقط + التنقل بين المراحل
+  let nearbyRequestsQueue = [];
   let unsubscribeRideRequests = null;
   let currentQueueIndex = 0;
   let countdownInterval = null;
   let remainingAcceptSeconds = ACCEPT_WINDOW_SECONDS;
-
-  let activeTripData = { ...nearbyRequestsQueue[0], paidFromWallet: false };
+  let activeTripData = null;
 
   let radarMapInstance = null;
   let radarCaptainMarker = null;
@@ -1037,26 +1204,40 @@ document.addEventListener("DOMContentLoaded", function () {
 
       unsubscribeRideRequests = cloudDb.collection(RIDES_COLLECTION)
         .onSnapshot((snap) => {
-          const cloudReqs = snap.docs
-            .map(normalizeRideDoc)
-            .filter(item => item.status === "pending" || item.status === "معلق");
+          const allDocs = snap.docs.map(normalizeRideDoc);
 
-          cloudReqs.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+          // استرجاع أي رحلة نشطة للكابتن الحالي
+          const cap = getCaptainProfile();
+          const ongoingTrip = allDocs.find(
+            item => (item.status === "accepted" || item.status === "in_progress") &&
+              (!item.captainPhone || item.captainPhone === cap.phone)
+          );
 
-          if (cloudReqs.length > 0) {
-            nearbyRequestsQueue = cloudReqs;
-            currentQueueIndex = 0;
+          if (ongoingTrip && !activeTripData) {
+            activeTripData = ongoingTrip;
             if (document.getElementById("driverView")?.classList.contains("active")) {
-              startRequestCountdownForCurrentItem();
+              showAcceptedTripInCaptain(activeTripData);
             }
-          } else {
-            nearbyRequestsQueue = [...fallbackRequestsQueue];
+          }
+
+          const pendingReqs = allDocs.filter(
+            item => item.status === "pending" && item.from && item.to && Array.isArray(item.customerCoords)
+          );
+          pendingReqs.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+          nearbyRequestsQueue = pendingReqs;
+          if (currentQueueIndex >= nearbyRequestsQueue.length) {
+            currentQueueIndex = 0;
+          }
+
+          if (document.getElementById("driverView")?.classList.contains("active") && !activeTripData) {
+            startRequestCountdownForCurrentItem();
           }
         }, () => {
-          nearbyRequestsQueue = [...fallbackRequestsQueue];
+          nearbyRequestsQueue = [];
         });
     } catch (_) {
-      nearbyRequestsQueue = [...fallbackRequestsQueue];
+      nearbyRequestsQueue = [];
     }
   }
 
@@ -1086,29 +1267,34 @@ document.addEventListener("DOMContentLoaded", function () {
       dispatchBox.innerHTML = `
         <div class="captain-radar-section">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <strong style="font-size:13px;color:#1F2937;">🗺️ خريطة الطلبات السحابية ومسار الرحلة</strong>
-            <span style="font-size:11px;font-weight:800;color:#1D4ED8;">بغداد</span>
+            <strong style="font-size:13px;color:#1F2937;">🗺️ رادار الطلبات الحقيقية المباشرة</strong>
+            <span style="font-size:11px;font-weight:800;color:#1D4ED8;" id="radarRequestsCountBadge">0 طلب نشط</span>
           </div>
           <div id="captain-radar-map"></div>
         </div>
 
-        <div class="captain-request-card" id="captainLiveRequestCard">
+        <div class="captain-empty-box" id="captainNoRequestsBox">
+          لا توجد طلبات ركوب حقيقية معلقة حالياً — بانتظار طلب جديد من الزبائن...
+        </div>
+
+        <div class="captain-request-card" id="captainLiveRequestCard" style="display:none;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <strong style="font-size:14px;color:#FF7A1A;" id="liveReqBadgeTitle">طلب رحلة جديد</strong>
+            <strong style="font-size:14px;color:#FF7A1A;" id="liveReqBadgeTitle">طلب زبون مباشر ☁️</strong>
             <span id="captainAcceptTimerBadge" class="captain-timer-badge">⏱️ 30 ثانية للقبول</span>
           </div>
+          <div style="font-size:11px;font-weight:800;color:#1D4ED8;margin-top:4px;" id="liveReqStageText">1️⃣ بانتظار قبول الكابتن</div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
-            <span style="font-size:12px;font-weight:800;color:#6B7280;">الأجرة المقدرة</span>
-            <strong id="liveReqFareText" style="font-size:16px;font-weight:900;color:#1D4ED8;">5,000 د.ع</strong>
+            <span style="font-size:12px;font-weight:800;color:#6B7280;">الأجرة المطلوبة</span>
+            <strong id="liveReqFareText" style="font-size:16px;font-weight:900;color:#1D4ED8;">0 د.ع</strong>
           </div>
           <div class="trip-route-box">
             <div class="trip-point-row">
               <span class="dot-from"></span>
-              <span>من أين: <strong id="liveReqFromText">التاجي - الشارع العام</strong></span>
+              <span>من أين: <strong id="liveReqFromText"></strong></span>
             </div>
             <div class="trip-point-row">
               <span class="dot-to"></span>
-              <span>إلى أين: <strong id="liveReqToText">باب المعظم - بغداد</strong></span>
+              <span>إلى أين: <strong id="liveReqToText"></strong></span>
             </div>
           </div>
           <button type="button" class="primary-btn" id="captainAcceptLiveBtn">قبول الرحلة</button>
@@ -1116,22 +1302,23 @@ document.addEventListener("DOMContentLoaded", function () {
 
         <div class="captain-active-trip" id="captainAcceptedTripBox">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <strong style="font-size:14px;color:#FF7A1A;">✅ الرحلة قيد التنفيذ</strong>
-            <span id="acceptedTripFare" style="font-size:14px;font-weight:900;color:#1D4ED8;">5,000 د.ع</span>
+            <strong style="font-size:14px;color:#FF7A1A;" id="activeTripStageHeading">2️⃣ الكابتن في الطريق إلى نقطة الانطلاق</strong>
+            <span id="acceptedTripFare" style="font-size:14px;font-weight:900;color:#1D4ED8;">0 د.ع</span>
           </div>
           <div class="trip-route-box">
             <div class="trip-point-row">
               <span class="dot-from"></span>
-              <span>من أين: <strong id="acceptedFromText">التاجي - الشارع العام</strong></span>
+              <span>من أين: <strong id="acceptedFromText"></strong></span>
             </div>
             <div class="trip-point-row">
               <span class="dot-to"></span>
-              <span>إلى أين: <strong id="acceptedToText">باب المعظم - بغداد</strong></span>
+              <span>إلى أين: <strong id="acceptedToText"></strong></span>
             </div>
           </div>
-          <div style="font-size:12px;font-weight:800;color:#374151;">📍 مسار الرحلة وموقع الزبون والوجهة على الخريطة:</div>
+          <div style="font-size:12px;font-weight:800;color:#374151;">📍 مسار الرحلة الفعلي على الخريطة:</div>
           <div id="captain-map"></div>
-          <button type="button" class="primary-btn blue" style="margin-top:10px;padding:10px;font-size:13px;" id="completeCaptainTripBtn">إتمام الرحلة</button>
+          <button type="button" class="primary-btn" style="margin-top:10px;padding:10px;font-size:13px;" id="startCaptainTripBtn">تأكيد الوصول للزبون وبدء الرحلة</button>
+          <button type="button" class="primary-btn blue" style="margin-top:8px;padding:10px;font-size:13px;display:none;" id="completeCaptainTripBtn">إتمام الرحلة والوصول</button>
         </div>
       `;
 
@@ -1141,11 +1328,12 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function getActiveRequestItem() {
+    if (!nearbyRequestsQueue.length) return null;
     return nearbyRequestsQueue[currentQueueIndex % nearbyRequestsQueue.length];
   }
 
   async function drawRouteOnMap(mapObj, existingLayerRefSetter, fromCoords, toCoords, color) {
-    if (!mapObj || typeof L === "undefined") return;
+    if (!mapObj || typeof L === "undefined" || !fromCoords || !toCoords) return null;
     const coords = await fetchRoadRouteCoords(fromCoords, toCoords);
     const poly = L.polyline(coords, {
       color: color || "#FF7A1A",
@@ -1161,38 +1349,31 @@ document.addEventListener("DOMContentLoaded", function () {
     const radarEl = document.getElementById("captain-radar-map");
     if (!radarEl) return;
 
-    const captainPos = [33.4280, 44.2810];
+    const countBadge = document.getElementById("radarRequestsCountBadge");
+    if (countBadge) countBadge.textContent = `${nearbyRequestsQueue.length} طلب نشط`;
+
     if (!radarMapInstance) {
-      radarMapInstance = L.map("captain-radar-map", { zoomControl: false }).setView(captainPos, 12);
+      radarMapInstance = L.map("captain-radar-map", { zoomControl: false }).setView(BAGHDAD_CENTER, 12);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: "© OpenStreetMap",
         maxZoom: 19
       }).addTo(radarMapInstance);
-
-      const capIcon = L.divIcon({
-        className: "",
-        html: `<div style="background:#111827;color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #FF7A1A;white-space:nowrap;">موقع الكابتن</div>`,
-        iconSize: [86, 26],
-        iconAnchor: [43, 13]
-      });
-      radarCaptainMarker = L.marker(captainPos, { icon: capIcon }).addTo(radarMapInstance);
     }
 
     radarRequestMarkers.forEach(m => radarMapInstance.removeLayer(m));
     radarRequestMarkers = [];
 
     nearbyRequestsQueue.forEach((req, idx) => {
+      if (!Array.isArray(req.customerCoords)) return;
       const isSelected = selectedReq && req.id === selectedReq.id;
-      const cCoords = Array.isArray(req.customerCoords) ? req.customerCoords : DEFAULT_PICKUP_COORDS;
-      const fareLabel = normalizeFareText(req.fareText, req.fareNumber);
       const pinIcon = L.divIcon({
         className: "",
-        html: `<div style="background:${isSelected ? "#FF7A1A" : "#1D4ED8"};color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.22);">طلب ${idx + 1} • ${fareLabel}</div>`,
+        html: `<div style="background:${isSelected ? "#FF7A1A" : "#1D4ED8"};color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.22);">طلب ${idx + 1} • ${req.fareText}</div>`,
         iconSize: [110, 26],
         iconAnchor: [55, 13]
       });
 
-      const marker = L.marker(cCoords, { icon: pinIcon }).addTo(radarMapInstance);
+      const marker = L.marker(req.customerCoords, { icon: pinIcon }).addTo(radarMapInstance);
       marker.on("click", function () {
         currentQueueIndex = idx;
         startRequestCountdownForCurrentItem();
@@ -1205,18 +1386,16 @@ document.addEventListener("DOMContentLoaded", function () {
       radarRouteLayer = null;
     }
 
-    if (selectedReq) {
-      const cCoords = Array.isArray(selectedReq.customerCoords) ? selectedReq.customerCoords : DEFAULT_PICKUP_COORDS;
-      const dCoords = Array.isArray(selectedReq.dropoffCoords) ? selectedReq.dropoffCoords : DEFAULT_DROPOFF_COORDS;
+    if (selectedReq && Array.isArray(selectedReq.customerCoords) && Array.isArray(selectedReq.dropoffCoords)) {
       const routePoly = await drawRouteOnMap(
         radarMapInstance,
         (layer) => { radarRouteLayer = layer; },
-        cCoords,
-        dCoords,
+        selectedReq.customerCoords,
+        selectedReq.dropoffCoords,
         "#FF7A1A"
       );
       if (routePoly) {
-        const bounds = L.latLngBounds([captainPos, cCoords, dCoords]);
+        const bounds = L.latLngBounds([selectedReq.customerCoords, selectedReq.dropoffCoords]);
         radarMapInstance.fitBounds(bounds, { padding: [30, 30] });
       }
     }
@@ -1245,18 +1424,24 @@ document.addEventListener("DOMContentLoaded", function () {
   function startRequestCountdownForCurrentItem() {
     stopRequestCountdown();
     const item = getActiveRequestItem();
+    const cardEl = document.getElementById("captainLiveRequestCard");
+    const emptyEl = document.getElementById("captainNoRequestsBox");
+
+    if (!item) {
+      if (cardEl) cardEl.style.display = "none";
+      if (emptyEl) emptyEl.style.display = "block";
+      renderRadarMapWithRequests(null);
+      return;
+    }
+
+    if (emptyEl) emptyEl.style.display = "none";
     remainingAcceptSeconds = ACCEPT_WINDOW_SECONDS;
 
-    const titleEl = document.getElementById("liveReqBadgeTitle");
-    const fromEl = document.getElementById("liveReqFromText");
-    const toEl = document.getElementById("liveReqToText");
-    const fareEl = document.getElementById("liveReqFareText");
-    const cardEl = document.getElementById("captainLiveRequestCard");
-
-    if (titleEl) titleEl.textContent = item.isDemo ? "طلب تجريبي قريب" : "طلب زبون مباشر ☁️";
-    if (fromEl) fromEl.textContent = item.from;
-    if (toEl) toEl.textContent = item.to;
-    if (fareEl) fareEl.textContent = normalizeFareText(item.fareText, item.fareNumber);
+    document.getElementById("liveReqBadgeTitle").textContent = "طلب زبون مباشر ☁️";
+    document.getElementById("liveReqStageText").textContent = item.stageLabel;
+    document.getElementById("liveReqFromText").textContent = item.from;
+    document.getElementById("liveReqToText").textContent = item.to;
+    document.getElementById("liveReqFareText").textContent = item.fareText;
     if (cardEl) cardEl.style.display = "block";
 
     updateTimerBadgeUI(remainingAcceptSeconds);
@@ -1268,19 +1453,21 @@ document.addEventListener("DOMContentLoaded", function () {
 
       if (remainingAcceptSeconds <= 0) {
         stopRequestCountdown();
-        currentQueueIndex = (currentQueueIndex + 1) % nearbyRequestsQueue.length;
+        if (nearbyRequestsQueue.length > 1) {
+          currentQueueIndex = (currentQueueIndex + 1) % nearbyRequestsQueue.length;
+        }
         startRequestCountdownForCurrentItem();
       }
     }, 1000);
   }
 
   async function renderCaptainMap(trip) {
-    if (typeof L === "undefined") return;
+    if (typeof L === "undefined" || !trip) return;
     const mapEl = document.getElementById("captain-map");
     if (!mapEl) return;
 
-    const custPos = Array.isArray(trip.customerCoords) ? trip.customerCoords : DEFAULT_PICKUP_COORDS;
-    const dropPos = Array.isArray(trip.dropoffCoords) ? trip.dropoffCoords : DEFAULT_DROPOFF_COORDS;
+    const custPos = Array.isArray(trip.customerCoords) ? trip.customerCoords : BAGHDAD_CENTER;
+    const dropPos = Array.isArray(trip.dropoffCoords) ? trip.dropoffCoords : custPos;
 
     if (!captainMapInstance) {
       captainMapInstance = L.map("captain-map", { zoomControl: false }).setView(custPos, 13);
@@ -1328,12 +1515,25 @@ document.addEventListener("DOMContentLoaded", function () {
   function showAcceptedTripInCaptain(trip) {
     const box = document.getElementById("captainAcceptedTripBox");
     const reqCard = document.getElementById("captainLiveRequestCard");
+    const emptyEl = document.getElementById("captainNoRequestsBox");
     if (!box) return;
-    if (reqCard) reqCard.style.display = "none";
 
+    if (reqCard) reqCard.style.display = "none";
+    if (emptyEl) emptyEl.style.display = "none";
+
+    const isStarted = trip.status === "in_progress";
+    document.getElementById("activeTripStageHeading").textContent = isStarted
+      ? RIDE_STAGES.in_progress.label
+      : RIDE_STAGES.accepted.label;
     document.getElementById("acceptedFromText").textContent = trip.from;
     document.getElementById("acceptedToText").textContent = trip.to;
-    document.getElementById("acceptedTripFare").textContent = normalizeFareText(trip.fareText, trip.fareNumber);
+    document.getElementById("acceptedTripFare").textContent = trip.fareText;
+
+    const startBtn = document.getElementById("startCaptainTripBtn");
+    const completeBtn = document.getElementById("completeCaptainTripBtn");
+    if (startBtn) startBtn.style.display = isStarted ? "none" : "block";
+    if (completeBtn) completeBtn.style.display = isStarted ? "block" : "none";
+
     box.style.display = "block";
     renderCaptainMap(trip);
   }
@@ -1341,73 +1541,89 @@ document.addEventListener("DOMContentLoaded", function () {
   const acceptLiveBtn = document.getElementById("captainAcceptLiveBtn");
   if (acceptLiveBtn) {
     acceptLiveBtn.addEventListener("click", async function () {
-      if (remainingAcceptSeconds <= 0) {
-        notify("انتهت مهلة الـ 30 ثانية لهذا الطلب");
-        return;
-      }
-      stopRequestCountdown();
-
       const item = getActiveRequestItem();
+      if (!item) return;
+
+      stopRequestCountdown();
       const cap = getCaptainProfile();
-      const fareFormatted = normalizeFareText(item.fareText, item.fareNumber);
+      const stageInfo = RIDE_STAGES.accepted;
 
       activeTripData = {
-        id: item.id,
-        isDemo: Boolean(item.isDemo),
-        from: item.from,
-        to: item.to,
-        fareText: fareFormatted,
-        fareNumber: item.fareNumber,
-        paidFromWallet: Boolean(item.paidFromWallet || (lastPaidTrip && lastPaidTrip.paidFromWallet)),
-        customerCoords: item.customerCoords,
-        dropoffCoords: item.dropoffCoords
+        ...item,
+        status: "accepted",
+        stageLabel: stageInfo.label
       };
 
-      if (!item.isDemo && item.id) {
-        const cloudDb = await ensureFirestore();
-        if (cloudDb) {
-          await cloudDb.collection(RIDES_COLLECTION).doc(item.id).update({
-            "الحالة": "مقبول",
-            status: "accepted",
-            fareText: fareFormatted,
-            captainName: cap.name,
-            captainPhone: cap.phone,
-            captainCar: cap.car,
-            acceptedAt: new Date().toLocaleString("ar-IQ")
-          }).catch(() => {});
-        }
+      const cloudDb = await ensureFirestore();
+      if (cloudDb && item.id) {
+        await cloudDb.collection(RIDES_COLLECTION).doc(item.id).update({
+          "الحالة": stageInfo.statusAr,
+          status: "accepted",
+          "المرحلة": "accepted",
+          "وصف المرحلة": stageInfo.label,
+          captainName: cap.name,
+          captainPhone: cap.phone,
+          captainCar: cap.car,
+          acceptedAt: new Date().toLocaleString("ar-IQ")
+        }).catch(() => {});
       }
 
       showAcceptedTripInCaptain(activeTripData);
-      notify("تم قبول الرحلة وحفظها في السحابة ✓");
+      notify("تم قبول الرحلة — المرحلة الآن: الكابتن في الطريق");
+    });
+  }
+
+  const startTripBtn = document.getElementById("startCaptainTripBtn");
+  if (startTripBtn) {
+    startTripBtn.addEventListener("click", async function () {
+      if (!activeTripData) return;
+      const stageInfo = RIDE_STAGES.in_progress;
+      activeTripData.status = "in_progress";
+      activeTripData.stageLabel = stageInfo.label;
+
+      const cloudDb = await ensureFirestore();
+      if (cloudDb && activeTripData.id) {
+        await cloudDb.collection(RIDES_COLLECTION).doc(activeTripData.id).update({
+          "الحالة": stageInfo.statusAr,
+          status: "in_progress",
+          "المرحلة": "in_progress",
+          "وصف المرحلة": stageInfo.label,
+          startedAt: new Date().toLocaleString("ar-IQ")
+        }).catch(() => {});
+      }
+
+      showAcceptedTripInCaptain(activeTripData);
+      notify("تم بدء الرحلة إلى الوجهة ✓");
     });
   }
 
   const completeTripBtn = document.getElementById("completeCaptainTripBtn");
   if (completeTripBtn) {
     completeTripBtn.addEventListener("click", async function () {
+      if (!activeTripData) return;
       await creditCaptainOnTripComplete(activeTripData);
 
-      if (!activeTripData.isDemo && activeTripData.id) {
-        const cloudDb = await ensureFirestore();
-        if (cloudDb) {
-          await cloudDb.collection(RIDES_COLLECTION).doc(activeTripData.id).update({
-            "الحالة": "مكتمل",
-            status: "completed",
-            completedAt: new Date().toLocaleString("ar-IQ")
-          }).catch(() => {});
-        }
+      const stageInfo = RIDE_STAGES.completed;
+      const cloudDb = await ensureFirestore();
+      if (cloudDb && activeTripData.id) {
+        await cloudDb.collection(RIDES_COLLECTION).doc(activeTripData.id).update({
+          "الحالة": stageInfo.statusAr,
+          status: "completed",
+          "المرحلة": "completed",
+          "وصف المرحلة": stageInfo.label,
+          completedAt: new Date().toLocaleString("ar-IQ")
+        }).catch(() => {});
       }
 
+      activeTripData = null;
       if (lastPaidTrip) lastPaidTrip.paidFromWallet = false;
       document.getElementById("captainAcceptedTripBox").style.display = "none";
-      currentQueueIndex = (currentQueueIndex + 1) % nearbyRequestsQueue.length;
       startRequestCountdownForCurrentItem();
-      notify("تم إتمام الرحلة وتحديث حالتها في السحابة ✓");
+      notify("تم إتمام الرحلة بنجاح ✓");
     });
   }
 
-  // 8. شريط التنقل السفلي وربط جميع الشاشات بالسحابة
+  // 9. شريط التنقل السفلي
   const bottomBar = document.createElement("nav");
   bottomBar.className = "saree-bottom-nav";
   bottomBar.id = "sareeBottomNav";
@@ -1445,25 +1661,26 @@ document.addEventListener("DOMContentLoaded", function () {
 
     if (viewId === "customerView") {
       refreshWalletDisplays();
+      attachCustomerMapTracker();
       if (typeof window.map !== "undefined" && window.map) {
         setTimeout(() => window.map.invalidateSize(), 200);
       }
     }
     if (viewId === "driverView") {
       listenToCloudRideRequests();
-      startRequestCountdownForCurrentItem();
+      if (activeTripData) {
+        showAcceptedTripInCaptain(activeTripData);
+      } else {
+        startRequestCountdownForCurrentItem();
+      }
       if (captainMapInstance) {
         setTimeout(() => captainMapInstance.invalidateSize(), 200);
       }
     } else {
       stopRequestCountdown();
     }
-    if (viewId === "sareeCardsPatch") {
-      refreshWalletDisplays();
-    }
-    if (viewId === "sareeAccountPatch") {
-      refreshAccountInfo();
-    }
+    if (viewId === "sareeCardsPatch") refreshWalletDisplays();
+    if (viewId === "sareeAccountPatch") refreshAccountInfo();
   }
 
   function openCaptainFlow() {
