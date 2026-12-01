@@ -191,15 +191,22 @@ window.addEventListener("load", function () {
   `;
   document.body.appendChild(view);
 
-  function renderSuggestions(items) {
-    const listEl = document.getElementById("sSugList");
+  function escHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function renderSuggestions(items, listEl) {
+    listEl = listEl || document.getElementById("sSugList");
     if (!listEl) return;
-    listEl.innerHTML = items.map(it =>
-      '<div class="s-item" data-n="' + it.name + '" data-lat="' + it.lat + '" data-lng="' + it.lng + '">' +
-      '<div><strong style="font-size:13px;color:#111827;display:block">' + it.name + '</strong>' +
-      '<span style="font-size:11px;color:#6B7280">' + (it.sub || "بغداد، العراق") + '</span></div>' +
-      '<span style="font-size:16px">📍</span></div>'
-    ).join("");
+    listEl._items = items;
+    listEl.innerHTML = items.map(function (it, i) {
+      return '<div class="s-item" data-i="' + i + '">' +
+        '<div style="min-width:0"><strong style="font-size:13px;color:#111827;display:block">' + escHtml(it.name) + '</strong>' +
+        '<span style="font-size:11px;color:#6B7280">' + escHtml(it.subLabel || it.sub || "بغداد، العراق") + '</span></div>' +
+        '<span style="font-size:20px">' + (it.icon || "📍") + '</span></div>';
+    }).join("");
   }
 
   function initMap() {
@@ -210,8 +217,11 @@ window.addEventListener("load", function () {
         attribution: "© OpenStreetMap",
         maxZoom: 19
       });
+      let tileFallbackUsed = false;
       osmLayer.on("tileerror", function () {
-        L.tileLayer("https://{s}{z}/{x}/{y}{r}.png", {
+        if (tileFallbackUsed) return;
+        tileFallbackUsed = true;
+        L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
           subdomains: "abcd",
           maxZoom: 19
         }).addTo(sMap);
@@ -240,11 +250,13 @@ window.addEventListener("load", function () {
     clearTimeout(geoTimer);
     geoTimer = setTimeout(async () => {
       try {
-        const url = "https://openstreetmap.org" + lat + "&lon=" + lng + "&accept-language=ar";
+        const url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=ar&lat=" + lat + "&lon=" + lng;
         const r = await fetch(url);
         const d = await r.json();
-        const road = (d && d.address && (d.address.road || d.address.suburb || d.address.neighbourhood)) || "طريق بغداد";
-        cb("بغداد، " + road);
+        const a = (d && d.address) || {};
+        const road = a.road || a.pedestrian || a.neighbourhood || a.suburb || (d && d.name) || "طريق بغداد";
+        const area = a.suburb || a.city_district || a.neighbourhood || "";
+        cb("بغداد، " + (area && area !== road ? area + " - " + road : road));
       } catch (_) {
         cb("بغداد (" + lat.toFixed(4) + ", " + lng.toFixed(4) + ")");
       }
@@ -351,78 +363,329 @@ window.addEventListener("load", function () {
     setStep("dropoff");
   };
 
-  // البحث التفاعلي التوقعي في الأماكن (محلي + خرائط OpenStreetMap الحية)
+  /* =====================================================================
+     محرك البحث الذكي عن الأماكن
+     يدعم: اسم مكان / نوع مكان (مستشفى، جامعة، مطعم...) / الأقرب إليك
+     المصادر: قائمة معالم بغداد + Overpass (أماكن قريبة) + Photon + Nominatim
+     ===================================================================== */
+  const IRAQ_BBOX = "38.79,29.06,48.57,37.38"; // minLon,minLat,maxLon,maxLat
+  const OVERPASS_URLS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+  const opCache = new Map();
+
+  /*PURE_START*/
+  const PLACE_CATS = [
+    { label: "مستشفى", icon: "🏥", keys: ["مستشفى", "مستشفيات", "مشفى", "طوارئ"], q: ['"amenity"="hospital"'] },
+    { label: "عيادة", icon: "🩺", keys: ["عيادة", "عيادات", "طبيب", "دكتور", "مستوصف", "مركز صحي"], q: ['"amenity"="clinic"', '"amenity"="doctors"'] },
+    { label: "صيدلية", icon: "💊", keys: ["صيدلية", "صيدليات"], q: ['"amenity"="pharmacy"'] },
+    { label: "جامعة", icon: "🎓", keys: ["جامعة", "جامعات", "كلية", "كليات", "معهد"], q: ['"amenity"="university"', '"amenity"="college"'] },
+    { label: "مدرسة", icon: "🏫", keys: ["مدرسة", "مدارس", "ثانوية", "اعدادية", "ابتدائية", "روضة"], q: ['"amenity"="school"', '"amenity"="kindergarten"'] },
+    { label: "مطعم", icon: "🍽️", keys: ["مطعم", "مطاعم", "اكل", "وجبات", "برجر", "شاورما"], q: ['"amenity"="restaurant"', '"amenity"="fast_food"'] },
+    { label: "كافيه", icon: "☕", keys: ["كافيه", "كافي", "كوفي", "مقهى", "قهوة", "كافتريا"], q: ['"amenity"="cafe"'] },
+    { label: "مول", icon: "🛍️", keys: ["مول", "مولات", "مجمع", "مجمع تجاري", "تسوق", "سوبرماركت", "ماركت"], q: ['"shop"="mall"', '"shop"="supermarket"'] },
+    { label: "سوق", icon: "🏪", keys: ["سوق", "اسواق"], q: ['"amenity"="marketplace"'] },
+    { label: "فندق", icon: "🏨", keys: ["فندق", "فنادق", "نزل"], q: ['"tourism"="hotel"'] },
+    { label: "بنك", icon: "🏦", keys: ["بنك", "بنوك", "مصرف", "مصارف", "صراف"], q: ['"amenity"="bank"'] },
+    { label: "مطار", icon: "✈️", keys: ["مطار"], q: ['"aeroway"="aerodrome"'] },
+    { label: "محطة وقود", icon: "⛽", keys: ["محطة وقود", "وقود", "بنزين", "كازية"], q: ['"amenity"="fuel"'] },
+    { label: "مسجد", icon: "🕌", keys: ["مسجد", "جامع", "حسينية", "كنيسة", "مرقد", "حرم"], q: ['"amenity"="place_of_worship"'] },
+    { label: "حديقة", icon: "🌳", keys: ["حديقة", "حدائق", "متنزه", "منتزه", "بارك"], q: ['"leisure"="park"'] },
+    { label: "ملعب", icon: "🏟️", keys: ["ملعب", "ملاعب", "نادي", "رياضي"], q: ['"leisure"="stadium"', '"leisure"="sports_centre"'] },
+    { label: "كراج", icon: "🚌", keys: ["كراج", "محطة", "باص", "قطار", "نقل"], q: ['"amenity"="bus_station"', '"railway"="station"'] },
+    { label: "شرطة", icon: "👮", keys: ["شرطة", "مركز شرطة", "مرور"], q: ['"amenity"="police"'] },
+    { label: "دائرة", icon: "🏛️", keys: ["دائرة", "مديرية", "وزارة", "بلدية", "جوازات", "احوال"], q: ['"amenity"="townhall"', '"office"="government"'] }
+  ];
+
+  function normAr(s) {
+    return String(s || "").toLowerCase()
+      .replace(/[\u064B-\u065F\u0640]/g, "")
+      .replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه")
+      .replace(/ؤ/g, "و").replace(/ئ/g, "ي").replace(/\s+/g, " ").trim();
+  }
+
+  // يتعرف على نوع المكان من النص. rest = بقية النص بعد كلمة النوع (اسم مكان محدد)
+  function detectCategory(nq) {
+    if (!nq) return null;
+    let i, j, nk;
+    for (i = 0; i < PLACE_CATS.length; i++)
+      for (j = 0; j < PLACE_CATS[i].keys.length; j++)
+        if (normAr(PLACE_CATS[i].keys[j]) === nq) return { cat: PLACE_CATS[i], rest: "" };
+    for (i = 0; i < PLACE_CATS.length; i++)
+      for (j = 0; j < PLACE_CATS[i].keys.length; j++) {
+        nk = normAr(PLACE_CATS[i].keys[j]);
+        if (nq.length >= 3 && nk.indexOf(nq) === 0) return { cat: PLACE_CATS[i], rest: "" };
+        if (nq.indexOf(nk + " ") === 0) return { cat: PLACE_CATS[i], rest: nq.slice(nk.length + 1) };
+      }
+    return null;
+  }
+
+  function kmBetween(a, b) {
+    const R = 6371, rad = function (x) { return x * Math.PI / 180; };
+    const dLat = rad(b[0] - a[0]), dLon = rad(b[1] - a[1]);
+    const x = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+  }
+  /*PURE_END*/
+
+  function iconFor(key, val) {
+    const m = {
+      hospital: "🏥", clinic: "🩺", doctors: "🩺", pharmacy: "💊", university: "🎓", college: "🎓", school: "🏫",
+      restaurant: "🍽️", fast_food: "🍽️", cafe: "☕", bank: "🏦", fuel: "⛽", place_of_worship: "🕌",
+      hotel: "🏨", mall: "🛍️", supermarket: "🛍️", park: "🌳", stadium: "🏟️", aerodrome: "✈️", police: "👮",
+      bus_station: "🚌", station: "🚌"
+    };
+    return m[val] || "📍";
+  }
+
+  function fmtKm(km) { return km < 1 ? Math.round(km * 1000) + " م" : km.toFixed(1) + " كم"; }
+
+  function withDist(list, ref) {
+    return list.map(function (p) {
+      const km = kmBetween(ref, [p.lat, p.lng]);
+      return Object.assign({}, p, { km: km, subLabel: (p.sub || "بغداد، العراق") + " • " + fmtKm(km) });
+    });
+  }
+
+  function mergePlaces(local, remote, ref, byDist) {
+    const seen = new Set(), out = [];
+    withDist(local.concat(remote), ref).forEach(function (p) {
+      if (!isFinite(p.lat) || !isFinite(p.lng)) return;
+      const k = normAr(p.name) + "|" + p.lat.toFixed(3) + "|" + p.lng.toFixed(3);
+      if (seen.has(k)) return;
+      seen.add(k); out.push(p);
+    });
+    if (byDist) out.sort(function (a, b) { return a.km - b.km; });
+    return out.slice(0, 8);
+  }
+
+  async function overpass(body, signal) {
+    let lastErr = new Error("overpass");
+    for (const ep of OVERPASS_URLS) {
+      try {
+        const r = await fetch(ep, {
+          method: "POST", signal: signal,
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: "data=" + encodeURIComponent(body)
+        });
+        if (!r.ok) throw new Error("http " + r.status);
+        return await r.json();
+      } catch (e) {
+        if (e.name === "AbortError") throw e;
+        lastErr = e;
+      }
+    }
+    throw lastErr;
+  }
+
+  // أقرب الأماكن من نوع معين (مثلاً كل المستشفيات حولك)
+  async function nearbyCategory(cat, ref, signal) {
+    const radii = [4000, 12000];
+    let items = [];
+    for (const r of radii) {
+      const key = cat.label + "|" + ref[0].toFixed(2) + "|" + ref[1].toFixed(2) + "|" + r;
+      let res = opCache.get(key);
+      if (!res) {
+        const body = "[out:json][timeout:10];(" + cat.q.map(function (t) {
+          return "nwr[" + t + "](around:" + r + "," + ref[0] + "," + ref[1] + ");";
+        }).join("") + ");out center tags 60;";
+        const data = await overpass(body, signal);
+        res = (data.elements || []).map(function (el) {
+          const t = el.tags || {};
+          const name = t["name:ar"] || t.name || t["name:en"];
+          const lat = el.lat != null ? el.lat : (el.center && el.center.lat);
+          const lng = el.lon != null ? el.lon : (el.center && el.center.lon);
+          if (!name || lat == null || lng == null) return null;
+          return { name: name, sub: t["addr:suburb"] || t["addr:district"] || t["addr:street"] || t["addr:city"] || "بغداد", lat: Number(lat), lng: Number(lng), icon: cat.icon };
+        }).filter(Boolean);
+        opCache.set(key, res);
+      }
+      items = res;
+      if (items.length >= 6) break;
+    }
+    return items;
+  }
+
+  async function photonSearch(q, ref, signal) {
+    const url = "https://photon.komoot.io/api/?limit=10&q=" + encodeURIComponent(q) +
+      "&lat=" + ref[0] + "&lon=" + ref[1] + "&bbox=" + IRAQ_BBOX;
+    const r = await fetch(url, { signal: signal });
+    if (!r.ok) throw new Error("photon " + r.status);
+    const d = await r.json();
+    return (d.features || []).map(function (f) {
+      const p = f.properties || {}, c = (f.geometry && f.geometry.coordinates) || [];
+      const name = p.name || p.street;
+      if (!name || c.length < 2) return null;
+      const sub = [p.street && p.street !== name ? p.street : null, p.district || p.locality || p.suburb, p.city || p.county || p.state]
+        .filter(Boolean).join("، ");
+      return { name: name, sub: sub || "العراق", lat: Number(c[1]), lng: Number(c[0]), icon: iconFor(p.osm_key, p.osm_value) };
+    }).filter(Boolean);
+  }
+
+  async function nominatimSearch(q, ref, signal) {
+    const d = 0.5;
+    const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&accept-language=ar&countrycodes=iq&q=" +
+      encodeURIComponent(q) + "&viewbox=" + [ref[1] - d, ref[0] + d, ref[1] + d, ref[0] - d].join(",");
+    const r = await fetch(url, { signal: signal });
+    if (!r.ok) throw new Error("nominatim " + r.status);
+    const arr = await r.json();
+    return (Array.isArray(arr) ? arr : []).map(function (x) {
+      const parts = String(x.display_name || "").split(",");
+      const name = String(x.name || parts[0] || "").trim();
+      if (!name) return null;
+      return { name: name, sub: parts.slice(1, 3).join("،").trim() || "العراق", lat: Number(x.lat), lng: Number(x.lon), icon: iconFor(x.category, x.type) };
+    }).filter(Boolean);
+  }
+
+  async function searchPlaces(q, ref, signal, onPartial) {
+    const det = detectCategory(normAr(q));
+    let acc = [];
+    const push = function (arr) { acc = acc.concat(arr); onPartial(acc); return arr; };
+    const jobs = [];
+    if (det && !det.rest) jobs.push(nearbyCategory(det.cat, ref, signal).then(push));
+    jobs.push(photonSearch(q, ref, signal).then(push));
+    const settled = await Promise.allSettled(jobs);
+    if (signal.aborted) throw new DOMException("aborted", "AbortError");
+    if (!acc.length) {
+      const nom = await nominatimSearch(q, ref, signal).catch(function () { return []; });
+      if (nom.length) push(nom);
+    }
+    if (!acc.length && settled.every(function (s) { return s.status === "rejected"; })) throw settled[0].reason;
+    return acc;
+  }
+
+  function setStatus(el, msg) {
+    if (!msg) { el.style.display = "none"; return; }
+    el.style.display = "block";
+    el.textContent = msg;
+  }
+
+  function attachPlaceSearch(cfg) {
+    let timer = null, seq = 0, ctrl = null;
+    cfg.input.addEventListener("input", function () {
+      const q = cfg.input.value.trim();
+      clearTimeout(timer);
+      if (ctrl) ctrl.abort();
+      const my = ++seq;
+      if (q.length < 2) { setStatus(cfg.status, ""); cfg.render(cfg.defaults()); return; }
+      const nq = normAr(q);
+      const ref = cfg.getRef();
+      const local = BAGHDAD_PRESETS.filter(function (p) {
+        return normAr(p.name).indexOf(nq) !== -1 || normAr(p.sub).indexOf(nq) !== -1;
+      });
+      const det = detectCategory(nq);
+      const byDist = !!(det && !det.rest);
+      if (local.length) cfg.render(mergePlaces(local, [], ref, byDist));
+      setStatus(cfg.status, "جاري البحث عن \"" + q + "\"...");
+      timer = setTimeout(async function () {
+        ctrl = new AbortController();
+        let got = 0;
+        const show = function (remote) {
+          if (my !== seq) return;
+          const merged = mergePlaces(local, remote, ref, byDist);
+          got = merged.length;
+          if (got) { setStatus(cfg.status, ""); cfg.render(merged); }
+        };
+        try {
+          await searchPlaces(q, ref, ctrl.signal, show);
+          if (my === seq && !got && !local.length) setStatus(cfg.status, "لم نجد نتائج لـ \"" + q + "\" — جرّب كلمة أخرى أو حدد المكان بالدبوس");
+          else if (my === seq && !got) setStatus(cfg.status, "");
+        } catch (e) {
+          if (my !== seq || e.name === "AbortError") return;
+          setStatus(cfg.status, got || local.length ? "" : "تعذر البحث الآن. تحقق من الإنترنت أو استخدم الدبوس");
+        }
+      }, 450);
+    });
+  }
+
+  const QUICK_CHIPS = [["🏥", "مستشفى"], ["🎓", "جامعة"], ["🍽️", "مطعم"], ["☕", "كافيه"], ["🛍️", "مول"], ["💊", "صيدلية"], ["🏨", "فندق"], ["⛽", "محطة وقود"], ["🕌", "مسجد"], ["🏦", "بنك"]];
+  function buildChips(afterEl, input) {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:6px;overflow-x:auto;padding:8px 0 6px;-webkit-overflow-scrolling:touch";
+    row.innerHTML = QUICK_CHIPS.map(function (c) {
+      return '<button type="button" data-q="' + c[1] + '" style="flex:none;border:1px solid #E5E7EB;background:#fff;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:800;color:#374151;cursor:pointer;white-space:nowrap">' + c[0] + " " + c[1] + "</button>";
+    }).join("");
+    row.addEventListener("click", function (e) {
+      const b = e.target.closest("button[data-q]");
+      if (!b) return;
+      input.value = b.getAttribute("data-q");
+      input.dispatchEvent(new Event("input"));
+      input.focus();
+    });
+    afterEl.insertAdjacentElement("afterend", row);
+    return row;
+  }
+
+  /* ----- البحث في «إلى أين؟» ----- */
   const dropInput = document.getElementById("sDropoffInp");
   const clearDropBtn = document.getElementById("sClearDropBtn");
   const sugStatus = document.getElementById("sSugStatus");
+  const sugList = document.getElementById("sSugList");
+  buildChips(dropInput.closest(".s-box"), dropInput);
 
   clearDropBtn.onclick = () => {
     dropInput.value = "";
     clearDropBtn.style.display = "none";
-    sugStatus.style.display = "none";
+    setStatus(sugStatus, "");
     renderSuggestions(BAGHDAD_PRESETS.slice(0, 4));
     dropInput.focus();
   };
+  dropInput.addEventListener("input", () => { clearDropBtn.style.display = dropInput.value.trim() ? "inline" : "none"; });
 
-  dropInput.oninput = (e) => {
-    const q = e.target.value.trim();
-    clearDropBtn.style.display = q ? "inline" : "none";
-    clearTimeout(sugTimer);
+  attachPlaceSearch({
+    input: dropInput,
+    status: sugStatus,
+    render: (items) => renderSuggestions(items, sugList),
+    defaults: () => BAGHDAD_PRESETS.slice(0, 4),
+    getRef: () => [pickupLat, pickupLng]
+  });
 
-    if (!q) {
-      sugStatus.style.display = "none";
-      renderSuggestions(BAGHDAD_PRESETS.slice(0, 4));
-      return;
-    }
-
-    // 1. تصفية فورية من قائمة معالم وجامعات بغداد
-    const localMatches = BAGHDAD_PRESETS.filter(p => p.name.includes(q) || p.sub.includes(q));
-    if (localMatches.length > 0) {
-      renderSuggestions(localMatches);
-    }
-
-    // 2. جلب اقتراحات حية من الخريطة (Nominatim API)
-    sugStatus.style.display = "block";
-    sugStatus.textContent = "جاري البحث عن \"" + q + "\" على الخريطة...";
-
-    sugTimer = setTimeout(async () => {
-      try {
-        const searchUrl = "https://openstreetmap.org" + encodeURIComponent(q + " بغداد") + "&accept-language=ar";
-        const r = await fetch(searchUrl);
-        const arr = await r.json();
-        sugStatus.style.display = "none";
-
-        const apiMatches = (Array.isArray(arr) ? arr : new Array()).map(x => {
-          const parts = String(x.display_name || "").split("،");
-          return {
-            name: parts.at(0) || q,
-            sub: parts.slice(1, 3).join("، ") || "بغداد، العراق",
-            lat: Number(x.lat),
-            lng: Number(x.lon)
-          };
-        });
-
-        const combined = localMatches.concat(apiMatches);
-        if (combined.length > 0) {
-          renderSuggestions(combined.slice(0, 5));
-        } else {
-          sugStatus.style.display = "block";
-          sugStatus.textContent = "لم يتم العثور على تطابق، يمكنك تحديد المكان بالدبوس أدناه";
-        }
-      } catch (_) {
-        sugStatus.style.display = "none";
-      }
-    }, 350);
-  };
-
-  // عند اختيار أي اقتراح: إظهاره على الخريطة فوراً والانتقال للأسعار
-  document.getElementById("sSugList").onclick = (e) => {
+  sugList.onclick = (e) => {
     const it = e.target.closest(".s-item");
     if (!it) return;
-    dropoffAddr = it.dataset.n;
-    dropoffLat = Number(it.dataset.lat);
-    dropoffLng = Number(it.dataset.lng);
+    const item = (sugList._items || [])[Number(it.getAttribute("data-i"))];
+    if (!item) return;
+    dropoffAddr = item.name;
+    dropoffLat = Number(item.lat);
+    dropoffLng = Number(item.lng);
     setStep("tiers");
+  };
+
+  /* ----- البحث في «من أين؟» (لم يكن له بحث من قبل) ----- */
+  const pickInput = document.getElementById("sPickupInp");
+  const pickBox = pickInput.closest(".s-box");
+  const pickList = document.createElement("div");
+  pickList.style.cssText = "max-height:30vh;overflow-y:auto";
+  const pickStatus = document.createElement("div");
+  pickStatus.style.cssText = "font-size:11px;color:#0D25E8;font-weight:800;margin:4px 0;display:none";
+  pickBox.insertAdjacentElement("afterend", pickList);
+  pickBox.insertAdjacentElement("afterend", pickStatus);
+  pickInput.setAttribute("autocomplete", "off");
+  pickInput.addEventListener("focus", () => pickInput.select());
+
+  attachPlaceSearch({
+    input: pickInput,
+    status: pickStatus,
+    render: (items) => renderSuggestions(items, pickList),
+    defaults: () => [],
+    getRef: () => { const c = sMap ? sMap.getCenter() : null; return c ? [c.lat, c.lng] : [pickupLat, pickupLng]; }
+  });
+
+  pickList.onclick = (e) => {
+    const it = e.target.closest(".s-item");
+    if (!it) return;
+    const item = (pickList._items || [])[Number(it.getAttribute("data-i"))];
+    if (!item) return;
+    pickupLat = Number(item.lat);
+    pickupLng = Number(item.lng);
+    pickupAddr = item.name;
+    pickInput.value = item.name;
+    pickList.innerHTML = "";
+    setStatus(pickStatus, "");
+    pickInput.blur();
+    if (sMap) {
+      progMove = true;
+      sMap.setView([pickupLat, pickupLng], 16);
+      setTimeout(() => { progMove = false; }, 700);
+    }
   };
 
   document.getElementById("sPickByPin").onclick = () => setStep("pin");
