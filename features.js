@@ -20,6 +20,9 @@ document.addEventListener("DOMContentLoaded", function () {
   const ACCEPT_WINDOW_SECONDS = 30;
   const BAGHDAD_CENTER = [33.3152, 44.3661];
 
+  const PRIMARY_TILE_URL = "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+  const FALLBACK_TILE_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+
   const RIDE_STAGES = {
     pending: {
       step: 1,
@@ -53,9 +56,10 @@ document.addEventListener("DOMContentLoaded", function () {
   let currentUserBalance = 0;
   let payLaterEnabledCloud = false;
 
-  // تخزين الإحداثيات الحقيقية المختارة من الخريطة
   let liveMapPickupCoords = null;
   let liveMapDropoffCoords = null;
+  let liveCaptainCoords = [...BAGHDAD_CENTER];
+  let captainWatchId = null;
   let unsubscribeCustomerActiveRide = null;
 
   function hasCloudConfig() {
@@ -213,6 +217,56 @@ document.addEventListener("DOMContentLoaded", function () {
     return `SR-${seg()}-${seg()}-${seg()}`;
   }
 
+  // خريطة ذكية محدثة مع احتياطي تلقائي لبلاط الخريطة
+  function addSmartMapTiles(mapInstance) {
+    if (!mapInstance || typeof L === "undefined") return;
+    let fallbackAdded = false;
+    const primaryLayer = L.tileLayer(PRIMARY_TILE_URL, {
+      attribution: "© CartoDB © OpenStreetMap",
+      subdomains: "abcd",
+      maxZoom: 19
+    });
+    primaryLayer.on("tileerror", function () {
+      if (fallbackAdded) return;
+      fallbackAdded = true;
+      try { mapInstance.removeLayer(primaryLayer); } catch (_) {}
+      L.tileLayer(FALLBACK_TILE_URL, {
+        attribution: "© OpenStreetMap",
+        maxZoom: 19
+      }).addTo(mapInstance);
+    });
+    primaryLayer.addTo(mapInstance);
+  }
+
+  function haversineDistanceKm(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== 2 || b.length !== 2) return 0;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const R = 6371;
+    const dLat = toRad(b[0] - a[0]);
+    const dLon = toRad(b[1] - a[1]);
+    const lat1 = toRad(a[0]);
+    const lat2 = toRad(b[0]);
+    const x = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+  }
+
+  // تتبع موقع سيارة الكابتن الحي
+  function startCaptainLiveLocationTracking(onUpdate) {
+    if (navigator.geolocation && captainWatchId === null) {
+      captainWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          liveCaptainCoords = [
+            Number(pos.coords.latitude.toFixed(6)),
+            Number(pos.coords.longitude.toFixed(6))
+          ];
+          if (typeof onUpdate === "function") onUpdate(liveCaptainCoords);
+        },
+        () => {},
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 6000 }
+      );
+    }
+  }
+
   // 2. استخراج الإحداثيات الحقيقية من الخريطة أو النص أو البحث الجغرافي في بغداد
   function normalizeCoordPair(val) {
     if (!val) return null;
@@ -259,7 +313,12 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function attachCustomerMapTracker() {
-    if (!window.map || window.map.__sareeTracked) return;
+    if (!window.map) return;
+    if (!window.map.__sareeSmartTiles) {
+      window.map.__sareeSmartTiles = true;
+      addSmartMapTiles(window.map);
+    }
+    if (window.map.__sareeTracked) return;
     window.map.__sareeTracked = true;
 
     window.map.on("click", function (e) {
@@ -320,12 +379,13 @@ document.addEventListener("DOMContentLoaded", function () {
     return { customerCoords: pickupCoords, dropoffCoords: dropoffCoords };
   }
 
-  // 3. حقن التنسيقات
+  // 3. حقن التنسيقات ومنع السحب للأسفل من إعادة التوجيه للرئيسية
   const customStyle = document.createElement("style");
   customStyle.id = "saree-overlay-style";
   customStyle.textContent = `
+    html, body, .app-shell { overscroll-behavior-y: none !important; }
     .app-shell { background: #F5F6F8 !important; padding-bottom: 88px !important; }
-    #customerView .leaflet-container, #customerView [id*="map"] { min-height: 220px !important; }
+    #customerView .leaflet-container, #customerView [id*="map"] { min-height: 230px !important; }
     .saree-home-grid { padding: 16px; }
     .saree-box { background: #fff; border-radius: 24px; padding: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.03); }
     .saree-sub-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -348,7 +408,8 @@ document.addEventListener("DOMContentLoaded", function () {
     .customer-live-tracker { margin: 12px 0; padding: 14px; border-radius: 16px; background: #EFF6FF; border: 1.5px solid #93C5FD; display: none; }
     .stage-pill-live { display: inline-block; padding: 5px 12px; border-radius: 999px; background: #1D4ED8; color: #fff; font-size: 12px; font-weight: 900; margin: 6px 0; }
     .captain-radar-section { margin-top: 14px; padding: 12px; border-radius: 16px; background: #F8FAFC; border: 1px solid #E5E7EB; }
-    #captain-radar-map { width: 100%; height: 225px; border-radius: 14px; overflow: hidden; border: 1px solid #E5E7EB; z-index: 1; }
+    .radar-legend-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: 11px; font-weight: 800; color: #334155; }
+    #captain-radar-map { width: 100%; height: 245px; border-radius: 14px; overflow: hidden; border: 1px solid #E5E7EB; z-index: 1; }
     .captain-timer-badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 900; background: #FFF4EC; color: #E56509; border: 1px solid #FFD8BF; }
     .captain-timer-badge.urgent { background: #FEF2F2; color: #DC2626; border-color: #FECACA; }
     .captain-request-card { margin-top: 12px; padding: 14px; border-radius: 16px; background: #FFFFFF; border: 1.5px solid #FFD8BF; box-shadow: 0 3px 12px rgba(0,0,0,0.03); }
@@ -358,13 +419,30 @@ document.addEventListener("DOMContentLoaded", function () {
     .trip-point-row { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; color: #1F2937; padding: 4px 0; }
     .dot-from { width: 10px; height: 10px; border-radius: 50%; background: #FF7A1A; flex-shrink: 0; }
     .dot-to { width: 10px; height: 10px; border-radius: 3px; background: #1D4ED8; flex-shrink: 0; }
-    #captain-map { width: 100%; height: 215px; border-radius: 14px; overflow: hidden; border: 1px solid #E5E7EB; z-index: 1; margin-top: 8px; }
+    #captain-map { width: 100%; height: 225px; border-radius: 14px; overflow: hidden; border: 1px solid #E5E7EB; z-index: 1; margin-top: 8px; }
     .saree-bottom-nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; background: #fff; border-top: 1px solid #ECEEF2; display: flex; justify-content: space-around; padding: 8px 0 10px; z-index: 1600; }
     .saree-nav-btn { background: none; border: none; display: flex; flex-direction: column; align-items: center; gap: 3px; font-weight: 800; font-size: 12px; color: #6B7280; cursor: pointer; flex: 1; }
     .saree-nav-btn.active { color: #111827; }
     .saree-nav-btn.active span:first-child { background: #E5E7EB; padding: 3px 18px; border-radius: 999px; }
   `;
   document.head.appendChild(customStyle);
+
+  // منع السحب للأسفل في أعلى الشاشة من إعادة التحميل أو الرجوع للشاشة الرئيسية
+  let pullStartY = 0;
+  document.addEventListener("touchstart", function (e) {
+    if (e.touches && e.touches.length === 1) {
+      pullStartY = e.touches[0].clientY;
+    }
+  }, { passive: true });
+
+  document.addEventListener("touchmove", function (e) {
+    if (!e.touches || e.touches.length !== 1) return;
+    const currentY = e.touches[0].clientY;
+    const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+    if (scrollTop <= 0 && currentY > pullStartY + 8) {
+      e.preventDefault();
+    }
+  }, { passive: false });
 
   // 4. بناء الشاشات الإضافية
   shell.querySelectorAll(".view-section").forEach(sec => sec.classList.remove("active"));
@@ -1109,7 +1187,6 @@ document.addEventListener("DOMContentLoaded", function () {
       if (!btn) return;
       const txt = (btn.textContent || "").trim();
 
-      // السماح لزر تأكيد نقطة الانطلاق والعودة بالعمل دون اعتراض لإظهار نقطة الوصول
       if (txt.includes("نقطة الانطلاق") || txt.includes("العودة")) {
         const pickupEl = document.getElementById("pickupInput");
         const pickupVal = (pickupEl?.value || pickupEl?.textContent || "").trim();
@@ -1228,7 +1305,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }, true);
   }
 
-  // 8. لوحة الكابتن: استقبال الطلبات الحقيقية فقط + التنقل بين المراحل
+  // 8. لوحة الكابتن: رادار مباشر عند التبديل العلوي + سيارة الكابتن + الطلبات القريبة
   let nearbyRequestsQueue = [];
   let unsubscribeRideRequests = null;
   let currentQueueIndex = 0;
@@ -1237,13 +1314,26 @@ document.addEventListener("DOMContentLoaded", function () {
   let activeTripData = null;
 
   let radarMapInstance = null;
+  let radarCaptainMarker = null;
   let radarRequestMarkers = [];
   let radarRouteLayer = null;
 
   let captainMapInstance = null;
+  let tripCarMarker = null;
   let customerPinMarker = null;
   let dropoffPinMarker = null;
   let captainRouteLayer = null;
+
+  function isCaptainModeVisible() {
+    const drv = document.getElementById("driverView");
+    if (!drv) return false;
+    if (drv.classList.contains("active")) return true;
+    const style = window.getComputedStyle(drv);
+    const roleLabelText = (document.getElementById("roleLabel")?.textContent || "");
+    const headerText = (document.querySelector(".top-header")?.textContent || "");
+    const isRoleCap = roleLabelText.includes("الكابتن") || headerText.includes("وضع الكابتن");
+    return isRoleCap && style.display !== "none" && drv.offsetParent !== null;
+  }
 
   async function listenToCloudRideRequests() {
     try {
@@ -1269,17 +1359,23 @@ document.addEventListener("DOMContentLoaded", function () {
 
           const pendingReqs = allDocs
             .filter(item => item.status === "pending")
-            .map(item => ({
-              ...item,
-              from: item.from || "نقطة الانطلاق - بغداد",
-              to: item.to || "الوجهة - بغداد",
-              customerCoords: Array.isArray(item.customerCoords) && item.customerCoords.length === 2
+            .map(item => {
+              const cCoords = Array.isArray(item.customerCoords) && item.customerCoords.length === 2
                 ? item.customerCoords
-                : BAGHDAD_CENTER,
-              dropoffCoords: Array.isArray(item.dropoffCoords) && item.dropoffCoords.length === 2
+                : BAGHDAD_CENTER;
+              const dCoords = Array.isArray(item.dropoffCoords) && item.dropoffCoords.length === 2
                 ? item.dropoffCoords
-                : [33.3406, 44.3955]
-            }));
+                : [33.3406, 44.3955];
+              const distKm = haversineDistanceKm(liveCaptainCoords, cCoords);
+              return {
+                ...item,
+                from: item.from || "نقطة الانطلاق - بغداد",
+                to: item.to || "الوجهة - بغداد",
+                customerCoords: cCoords,
+                dropoffCoords: dCoords,
+                distanceKm: distKm
+              };
+            });
 
           pendingReqs.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
 
@@ -1338,6 +1434,10 @@ document.addEventListener("DOMContentLoaded", function () {
             <span style="font-size:11px;font-weight:800;color:#1D4ED8;" id="radarRequestsCountBadge">0 طلب نشط</span>
           </div>
           <div id="captain-radar-map"></div>
+          <div class="radar-legend-row">
+            <span id="captainCarPinStatus">🚗 سيارة الكابتن: محدّثة على الخريطة</span>
+            <span id="nearestRequestDistLabel">📍 الطلبات القريبة: 0</span>
+          </div>
         </div>
 
         <div class="captain-empty-box" id="captainNoRequestsBox">
@@ -1349,7 +1449,10 @@ document.addEventListener("DOMContentLoaded", function () {
             <strong style="font-size:14px;color:#FF7A1A;" id="liveReqBadgeTitle">طلب زبون مباشر ☁️</strong>
             <span id="captainAcceptTimerBadge" class="captain-timer-badge">⏱️ 30 ثانية للقبول</span>
           </div>
-          <div style="font-size:11px;font-weight:800;color:#1D4ED8;margin-top:4px;" id="liveReqStageText">1️⃣ بانتظار قبول الكابتن</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;">
+            <span style="font-size:11px;font-weight:800;color:#1D4ED8;" id="liveReqStageText">1️⃣ بانتظار قبول الكابتن</span>
+            <span style="font-size:11px;font-weight:800;color:#0F766E;" id="liveReqDistText"></span>
+          </div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
             <span style="font-size:12px;font-weight:800;color:#6B7280;">الأجرة المطلوبة</span>
             <strong id="liveReqFareText" style="font-size:16px;font-weight:900;color:#1D4ED8;">0 د.ع</strong>
@@ -1382,7 +1485,7 @@ document.addEventListener("DOMContentLoaded", function () {
               <span>إلى أين: <strong id="acceptedToText"></strong></span>
             </div>
           </div>
-          <div style="font-size:12px;font-weight:800;color:#374151;">📍 مسار الرحلة الفعلي على الخريطة:</div>
+          <div style="font-size:12px;font-weight:800;color:#374151;">📍 مسار الرحلة الفعلي وسيارة الكابتن على الخريطة:</div>
           <div id="captain-map"></div>
           <button type="button" class="primary-btn" style="margin-top:10px;padding:10px;font-size:13px;" id="startCaptainTripBtn">تأكيد الوصول للزبون وبدء الرحلة</button>
           <button type="button" class="primary-btn blue" style="margin-top:8px;padding:10px;font-size:13px;display:none;" id="completeCaptainTripBtn">إتمام الرحلة والوصول</button>
@@ -1411,6 +1514,17 @@ document.addEventListener("DOMContentLoaded", function () {
     return poly;
   }
 
+  function buildCaptainCarMarkerIcon() {
+    const cap = getCaptainProfile();
+    const carLabel = cap.car ? ` • ${cap.car}` : "";
+    return L.divIcon({
+      className: "",
+      html: `<div style="background:#111827;color:#FBBF24;font-size:11px;font-weight:900;padding:4px 9px;border-radius:999px;border:2px solid #FBBF24;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,0.32);">🚗 كابتن${carLabel}</div>`,
+      iconSize: [120, 28],
+      iconAnchor: [60, 14]
+    });
+  }
+
   async function renderRadarMapWithRequests(selectedReq) {
     if (typeof L === "undefined") return;
     const radarEl = document.getElementById("captain-radar-map");
@@ -1419,23 +1533,45 @@ document.addEventListener("DOMContentLoaded", function () {
     const countBadge = document.getElementById("radarRequestsCountBadge");
     if (countBadge) countBadge.textContent = `${nearbyRequestsQueue.length} طلب نشط`;
 
-    if (!radarMapInstance) {
-      radarMapInstance = L.map("captain-radar-map", { zoomControl: false }).setView(BAGHDAD_CENTER, 12);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "© OpenStreetMap",
-        maxZoom: 19
-      }).addTo(radarMapInstance);
+    const nearLabel = document.getElementById("nearestRequestDistLabel");
+    if (nearLabel) {
+      nearLabel.textContent = nearbyRequestsQueue.length
+        ? `📍 الطلبات القريبة: ${nearbyRequestsQueue.length} (أقرب مسافة ${selectedReq ? selectedReq.distanceKm.toFixed(1) : "0.0"} كم)`
+        : "📍 الطلبات القريبة: 0";
     }
+
+    const carPinStatus = document.getElementById("captainCarPinStatus");
+    if (carPinStatus) {
+      const cap = getCaptainProfile();
+      carPinStatus.textContent = `🚗 ${cap.name} (${cap.car || "مركبة"})`;
+    }
+
+    if (!radarMapInstance) {
+      radarMapInstance = L.map("captain-radar-map", { zoomControl: false }).setView(liveCaptainCoords || BAGHDAD_CENTER, 12);
+      addSmartMapTiles(radarMapInstance);
+    }
+
+    if (radarCaptainMarker) {
+      radarMapInstance.removeLayer(radarCaptainMarker);
+      radarCaptainMarker = null;
+    }
+    radarCaptainMarker = L.marker(liveCaptainCoords || BAGHDAD_CENTER, {
+      icon: buildCaptainCarMarkerIcon(),
+      zIndexOffset: 1000
+    }).addTo(radarMapInstance);
 
     radarRequestMarkers.forEach(m => radarMapInstance.removeLayer(m));
     radarRequestMarkers = [];
 
+    const boundsPoints = [liveCaptainCoords || BAGHDAD_CENTER];
+
     nearbyRequestsQueue.forEach((req, idx) => {
       if (!Array.isArray(req.customerCoords)) return;
+      boundsPoints.push(req.customerCoords);
       const isSelected = selectedReq && req.id === selectedReq.id;
       const pinIcon = L.divIcon({
         className: "",
-        html: `<div style="background:${isSelected ? "#FF7A1A" : "#1D4ED8"};color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.22);">طلب ${idx + 1} • ${req.fareText}</div>`,
+        html: `<div style="background:${isSelected ? "#FF7A1A" : "#1D4ED8"};color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.25);">طلب ${idx + 1} • ${req.fareText}</div>`,
         iconSize: [110, 26],
         iconAnchor: [55, 13]
       });
@@ -1454,6 +1590,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     if (selectedReq && Array.isArray(selectedReq.customerCoords) && Array.isArray(selectedReq.dropoffCoords)) {
+      boundsPoints.push(selectedReq.dropoffCoords);
       const routePoly = await drawRouteOnMap(
         radarMapInstance,
         (layer) => { radarRouteLayer = layer; },
@@ -1462,12 +1599,16 @@ document.addEventListener("DOMContentLoaded", function () {
         "#FF7A1A"
       );
       if (routePoly) {
-        const bounds = L.latLngBounds([selectedReq.customerCoords, selectedReq.dropoffCoords]);
-        radarMapInstance.fitBounds(bounds, { padding: [30, 30] });
+        const b = L.latLngBounds(boundsPoints);
+        radarMapInstance.fitBounds(b, { padding: [28, 28], maxZoom: 15 });
       }
+    } else if (boundsPoints.length > 1) {
+      radarMapInstance.fitBounds(L.latLngBounds(boundsPoints), { padding: [28, 28], maxZoom: 15 });
     }
 
-    setTimeout(() => radarMapInstance.invalidateSize(), 200);
+    setTimeout(() => {
+      if (radarMapInstance) radarMapInstance.invalidateSize();
+    }, 200);
   }
 
   function updateTimerBadgeUI(sec) {
@@ -1506,6 +1647,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
     document.getElementById("liveReqBadgeTitle").textContent = "طلب زبون مباشر ☁️";
     document.getElementById("liveReqStageText").textContent = item.stageLabel;
+    const distEl = document.getElementById("liveReqDistText");
+    if (distEl) distEl.textContent = `📏 المسافة: ${Number(item.distanceKm || 0).toFixed(1)} كم`;
     document.getElementById("liveReqFromText").textContent = item.from;
     document.getElementById("liveReqToText").textContent = item.to;
     document.getElementById("liveReqFareText").textContent = item.fareText;
@@ -1535,18 +1678,19 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const custPos = Array.isArray(trip.customerCoords) ? trip.customerCoords : BAGHDAD_CENTER;
     const dropPos = Array.isArray(trip.dropoffCoords) ? trip.dropoffCoords : custPos;
+    const carPos = liveCaptainCoords || custPos;
 
     if (!captainMapInstance) {
       captainMapInstance = L.map("captain-map", { zoomControl: false }).setView(custPos, 13);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "© OpenStreetMap",
-        maxZoom: 19
-      }).addTo(captainMapInstance);
+      addSmartMapTiles(captainMapInstance);
     }
 
+    if (tripCarMarker) captainMapInstance.removeLayer(tripCarMarker);
     if (customerPinMarker) captainMapInstance.removeLayer(customerPinMarker);
     if (dropoffPinMarker) captainMapInstance.removeLayer(dropoffPinMarker);
     if (captainRouteLayer) captainMapInstance.removeLayer(captainRouteLayer);
+
+    tripCarMarker = L.marker(carPos, { icon: buildCaptainCarMarkerIcon(), zIndexOffset: 1000 }).addTo(captainMapInstance);
 
     const customerIcon = L.divIcon({
       className: "",
@@ -1565,18 +1709,23 @@ document.addEventListener("DOMContentLoaded", function () {
     customerPinMarker = L.marker(custPos, { icon: customerIcon }).addTo(captainMapInstance);
     dropoffPinMarker = L.marker(dropPos, { icon: dropoffIcon }).addTo(captainMapInstance);
 
+    const routeFrom = trip.status === "accepted" ? carPos : custPos;
+    const routeTo = trip.status === "accepted" ? custPos : dropPos;
+
     const routePoly = await drawRouteOnMap(
       captainMapInstance,
       (layer) => { captainRouteLayer = layer; },
-      custPos,
-      dropPos,
+      routeFrom,
+      routeTo,
       "#FF7A1A"
     );
 
     if (routePoly) {
-      captainMapInstance.fitBounds(routePoly.getBounds(), { padding: [32, 32] });
+      captainMapInstance.fitBounds(L.latLngBounds([carPos, custPos, dropPos]), { padding: [30, 30] });
     }
-    setTimeout(() => captainMapInstance.invalidateSize(), 200);
+    setTimeout(() => {
+      if (captainMapInstance) captainMapInstance.invalidateSize();
+    }, 200);
   }
 
   function showAcceptedTripInCaptain(trip) {
@@ -1690,7 +1839,7 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  // 9. شريط التنقل السفلي
+  // 9. شريط التنقل السفلي ومزامنة التبديل العلوي للوضع
   const bottomBar = document.createElement("nav");
   bottomBar.className = "saree-bottom-nav";
   bottomBar.id = "sareeBottomNav";
@@ -1720,7 +1869,33 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   }
 
+  function syncCaptainViewActivation() {
+    const cap = JSON.parse(localStorage.getItem("saree_cap_data") || "null");
+    const drvTitle = document.querySelector("#driverView h3");
+    if (cap && drvTitle) {
+      drvTitle.textContent = `لوحة الكابتن - ${cap.name} (${cap.car})`;
+    }
+    startCaptainLiveLocationTracking(() => {
+      if (activeTripData) {
+        renderCaptainMap(activeTripData);
+      } else {
+        renderRadarMapWithRequests(getActiveRequestItem());
+      }
+    });
+    listenToCloudRideRequests();
+    if (activeTripData) {
+      showAcceptedTripInCaptain(activeTripData);
+    } else {
+      startRequestCountdownForCurrentItem();
+    }
+    setTimeout(() => {
+      if (radarMapInstance) radarMapInstance.invalidateSize();
+      if (captainMapInstance) captainMapInstance.invalidateSize();
+    }, 220);
+  }
+
   function openPatchView(viewId, bottomTabId) {
+    localStorage.setItem("saree_last_active_view", viewId);
     shell.querySelectorAll(".view-section").forEach(sec => sec.classList.remove("active"));
     const target = document.getElementById(viewId);
     if (target) target.classList.add("active");
@@ -1734,15 +1909,7 @@ document.addEventListener("DOMContentLoaded", function () {
       }
     }
     if (viewId === "driverView") {
-      listenToCloudRideRequests();
-      if (activeTripData) {
-        showAcceptedTripInCaptain(activeTripData);
-      } else {
-        startRequestCountdownForCurrentItem();
-      }
-      if (captainMapInstance) {
-        setTimeout(() => captainMapInstance.invalidateSize(), 200);
-      }
+      syncCaptainViewActivation();
     } else {
       stopRequestCountdown();
     }
@@ -1755,12 +1922,34 @@ document.addEventListener("DOMContentLoaded", function () {
     if (cap) {
       const roleLabel = document.getElementById("roleLabel");
       if (roleLabel) roleLabel.textContent = "وضع الكابتن (تبديل)";
-      const drvTitle = document.querySelector("#driverView h3");
-      if (drvTitle) drvTitle.textContent = `لوحة الكابتن - ${cap.name} (${cap.car})`;
       openPatchView("driverView", "pNavAccount");
     } else {
       openPatchView("sareeCaptainRegPatch", "pNavAccount");
     }
+  }
+
+  // مراقبة التبديل المباشر من أعلى الشاشة إلى وضع الكابتن
+  if (header) {
+    header.addEventListener("click", function () {
+      setTimeout(() => {
+        if (isCaptainModeVisible()) {
+          localStorage.setItem("saree_last_active_view", "driverView");
+          syncCaptainViewActivation();
+        }
+      }, 120);
+    });
+  }
+
+  if (driverView) {
+    const drvObserver = new MutationObserver(() => {
+      if (isCaptainModeVisible()) {
+        localStorage.setItem("saree_last_active_view", "driverView");
+        syncCaptainViewActivation();
+      } else {
+        stopRequestCountdown();
+      }
+    });
+    drvObserver.observe(driverView, { attributes: true, attributeFilter: ["class", "style"] });
   }
 
   shell.querySelectorAll("[data-back-home]").forEach(btn => {
