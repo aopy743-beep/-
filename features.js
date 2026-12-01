@@ -2034,3 +2034,226 @@ document.addEventListener("DOMContentLoaded", function () {
   refreshWalletDisplays();
   listenToCloudRideRequests();
 });
+// === ربط تطبيق تكسي سريع بـ OpenStreetMap (خرائط + تحديد نقاط + مسار) ===
+(function initOpenStreetMapBridge() {
+  const BAGHDAD_CENTER = [33.3152, 44.3661];
+  const OSM_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+  const OSM_ATTRIBUTION = "&copy; OpenStreetMap contributors";
+
+  let customerOsmMap = null;
+  let osmPickupMarker = null;
+  let osmDropoffMarker = null;
+  let osmRoutePolyline = null;
+  let pickingStage = "pickup"; // "pickup" ثم "dropoff"
+
+  function ensureLeafletAssets() {
+    return new Promise((resolve, reject) => {
+      if (!document.querySelector('link[href*="leaflet.css"]')) {
+        const css = document.createElement("link");
+        css.rel = "stylesheet";
+        css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+        document.head.appendChild(css);
+      }
+
+      if (typeof L !== "undefined") {
+        resolve(L);
+        return;
+      }
+
+      const existingScript = document.querySelector('script[src*="leaflet.js"]');
+      if (existingScript) {
+        existingScript.addEventListener("load", () => resolve(L));
+        existingScript.addEventListener("error", reject);
+        return;
+      }
+
+      const js = document.createElement("script");
+      js.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+      js.onload = () => resolve(L);
+      js.onerror = reject;
+      document.head.appendChild(js);
+    });
+  }
+
+  function addOsmTileLayer(mapInstance) {
+    const layer = L.tileLayer(OSM_TILE_URL, {
+      attribution: OSM_ATTRIBUTION,
+      maxZoom: 19
+    });
+    layer.on("tileerror", function () {
+      if (typeof showToast === "function") {
+        showToast("تعذر تحميل بعض أجزاء خريطة OpenStreetMap، تحقق من الاتصال");
+      }
+    });
+    layer.addTo(mapInstance);
+    return layer;
+  }
+
+  function ensureCustomerMapContainer() {
+    const customerView = document.getElementById("customerView");
+    if (!customerView) return null;
+
+    let mapBox = document.getElementById("sareeOsmCustomerMap");
+    if (!mapBox) {
+      mapBox = document.createElement("div");
+      mapBox.id = "sareeOsmCustomerMap";
+      mapBox.style.cssText = `
+        width: 100%;
+        height: 230px;
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid #E5E7EB;
+        margin: 10px 0;
+        z-index: 1;
+      `;
+
+      const pickupInput = document.getElementById("pickupInput");
+      if (pickupInput && pickupInput.parentElement) {
+        pickupInput.parentElement.insertAdjacentElement("afterend", mapBox);
+      } else {
+        customerView.prepend(mapBox);
+      }
+    }
+    return mapBox;
+  }
+
+  async function drawOsmTripRoute(fromLatLng, toLatLng) {
+    if (!customerOsmMap || !fromLatLng || !toLatLng) return;
+
+    if (osmRoutePolyline) {
+      customerOsmMap.removeLayer(osmRoutePolyline);
+      osmRoutePolyline = null;
+    }
+
+    let coords = [fromLatLng, toLatLng];
+    let distanceKm = null;
+
+    try {
+      const url = `https://router.project-osrm.org/route/v1/driving/${fromLatLng[1]},${fromLatLng[0]};${toLatLng[1]},${toLatLng[0]}?overview=full&geometries=geojson`;
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        const route = data && data.routes && data.routes[0];
+        if (route && route.geometry && Array.isArray(route.geometry.coordinates)) {
+          coords = route.geometry.coordinates.map(pt => [pt[1], pt[0]]);
+        }
+        if (route && typeof route.distance === "number") {
+          distanceKm = route.distance / 1000;
+        }
+      }
+    } catch (_) {
+      // استخدام الخط المباشر الاحتياطي عند تعذر الاتصال بـ OSRM
+    }
+
+    osmRoutePolyline = L.polyline(coords, {
+      color: "#FF7A1A",
+      weight: 4,
+      opacity: 0.92
+    }).addTo(customerOsmMap);
+
+    customerOsmMap.fitBounds(osmRoutePolyline.getBounds(), { padding: [24, 24] });
+
+    if (distanceKm !== null) {
+      const estimatedFare = Math.max(3000, Math.round((2000 + distanceKm * 1000) / 500) * 500);
+      const fareEl = document.getElementById("fareAmount");
+      if (fareEl && (!fareEl.textContent || fareEl.textContent.trim() === "0 د.ع")) {
+        fareEl.textContent = estimatedFare.toLocaleString() + " د.ع";
+      }
+    }
+  }
+
+  function setOsmPoint(type, latLng) {
+    const pickupInput = document.getElementById("pickupInput");
+    const dropoffInput = document.getElementById("dropoffInput");
+    const coordLabel = `${latLng[0].toFixed(4)}, ${latLng[1].toFixed(4)}`;
+
+    if (type === "pickup") {
+      if (osmPickupMarker) customerOsmMap.removeLayer(osmPickupMarker);
+      osmPickupMarker = L.marker(latLng).addTo(customerOsmMap).bindPopup("نقطة الانطلاق").openPopup();
+      if (pickupInput && !pickupInput.value.trim()) {
+        pickupInput.value = `موقع محدد (${coordLabel})`;
+      }
+      window.startLatLng = latLng;
+      pickingStage = "dropoff";
+    } else {
+      if (osmDropoffMarker) customerOsmMap.removeLayer(osmDropoffMarker);
+      osmDropoffMarker = L.marker(latLng).addTo(customerOsmMap).bindPopup("الوجهة").openPopup();
+      if (dropoffInput && !dropoffInput.value.trim()) {
+        dropoffInput.value = `وجهة محددة (${coordLabel})`;
+      }
+      window.endLatLng = latLng;
+      pickingStage = "pickup";
+    }
+
+    if (window.startLatLng && window.endLatLng) {
+      drawOsmTripRoute(window.startLatLng, window.endLatLng);
+    }
+  }
+
+  async function mountCustomerOsmMap() {
+    const mapContainer = ensureCustomerMapContainer();
+    if (!mapContainer) return;
+
+    await ensureLeafletAssets();
+
+    if (!customerOsmMap) {
+      customerOsmMap = L.map(mapContainer.id, { zoomControl: true }).setView(BAGHDAD_CENTER, 12);
+      addOsmTileLayer(customerOsmMap);
+      window.map = customerOsmMap;
+
+      customerOsmMap.on("click", function (e) {
+        const clicked = [e.latlng.lat, e.latlng.lng];
+        setOsmPoint(pickingStage, clicked);
+      });
+
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          function (pos) {
+            const userPos = [pos.coords.latitude, pos.coords.longitude];
+            customerOsmMap.setView(userPos, 14);
+            if (!window.startLatLng) {
+              setOsmPoint("pickup", userPos);
+            }
+          },
+          function () {
+            customerOsmMap.setView(BAGHDAD_CENTER, 12);
+          },
+          { enableHighAccuracy: true, timeout: 6000 }
+        );
+      }
+    }
+
+    setTimeout(() => {
+      if (customerOsmMap) customerOsmMap.invalidateSize();
+    }, 250);
+  }
+
+  function hookCustomerViewActivation() {
+    const taxiBtn = document.getElementById("patchTaxiBtn");
+    const accTaxiRow = document.getElementById("accGoTaxiRow");
+    const navHome = document.getElementById("pNavHome");
+
+    [taxiBtn, accTaxiRow, navHome].forEach(el => {
+      if (el) {
+        el.addEventListener("click", () => {
+          setTimeout(mountCustomerOsmMap, 120);
+        });
+      }
+    });
+
+    const customerView = document.getElementById("customerView");
+    if (customerView) {
+      new MutationObserver(() => {
+        if (customerView.classList.contains("active")) {
+          mountCustomerOsmMap();
+        }
+      }).observe(customerView, { attributes: true, attributeFilter: ["class"] });
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", hookCustomerViewActivation);
+  } else {
+    hookCustomerViewActivation();
+  }
+})();
