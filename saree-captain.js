@@ -1,4 +1,36 @@
+/* =====================================================================
+   تكسي سريع - شاشة الكابتن (نسخة مصحّحة ومحسّنة)
+   - إصلاح الخريطة (رابط البلاطات كان ناقصاً)
+   - إصلاح أزرار: الدعم / الرسائل / المنزل (لوحات حقيقية بدل رسالة مخفية)
+   - إصلاح ظهور الرسائل (toast كان خلف الشاشة)
+   - موقع السيارة الفعلي عبر GPS (تتبع حي)
+   - الطلبات القريبة: مسافة + نطاق بحث + قائمة + دبابيس على الخريطة
+   ===================================================================== */
 window.addEventListener("load", function () {
+  /* ---------- إعدادات يمكنك تعديلها ---------- */
+  const SUPPORT_PHONE = "07700000000";      // ← ضع رقم الدعم الحقيقي هنا
+  const SUPPORT_WHATSAPP = "9647700000000"; // ← رقم واتساب الدعم بصيغة دولية بدون +
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyBeuinPd0RCMtsnUTMLhnulbh0NGMlKC4I",
+    authDomain: "taxi-saree-d1227.firebaseapp.com",
+    projectId: "taxi-saree-d1227",
+    storageBucket: "taxi-saree-d1227.firebasestorage.app",
+    messagingSenderId: "502855369020",
+    appId: "1:502855369020:web:e541f7f0e83790526d9e39"
+  };
+  const TILE_PRIMARY = "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+  const TILE_FALLBACK = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+  const DEST_PRESETS = [
+    { name: "أي وجهة", lat: null, lng: null },
+    { name: "المنصور", lat: 33.3145, lng: 44.3418 },
+    { name: "الكرادة", lat: 33.3000, lng: 44.4300 },
+    { name: "الأعظمية", lat: 33.3718, lng: 44.3615 },
+    { name: "الكاظمية", lat: 33.3798, lng: 44.3375 },
+    { name: "الجادرية", lat: 33.2725, lng: 44.3782 },
+    { name: "زيونة", lat: 33.3256, lng: 44.4485 },
+    { name: "مطار بغداد", lat: 33.2625, lng: 44.2346 }
+  ];
+
   const App = window.SareeApp || {
     BAGHDAD_LAT: 33.3152,
     BAGHDAD_LNG: 44.3661,
@@ -6,24 +38,91 @@ window.addEventListener("load", function () {
     fmtDinar: (n) => Number(n || 0).toLocaleString("en-US") + " دينار",
     openOverlay: (id) => {
       document.querySelectorAll(".saree-overlay-screen").forEach(el => el.classList.remove("active"));
-      document.getElementById(id)?.classList.add("active");
+      const t = document.getElementById(id);
+      if (t) t.classList.add("active");
     },
     closeAllOverlays: () => {
       document.querySelectorAll(".saree-overlay-screen").forEach(el => el.classList.remove("active"));
     }
   };
 
+  /* ---------- الحالة ---------- */
   let isOnline = false;
   let capBalance = 0;
   let capMap = null;
   let ordersLayer = null;
+  let tripLayer = null;
+  let carMarker = null;
+  let accCircle = null;
   let unsubOrders = null;
   let unsubWallet = null;
+  let watchId = null;
   let activeTrip = null;
+  let follow = true;
+  let gotFirstFix = false;
+  let lastPublish = 0;
+  let lastRender = 0;
+  let allPending = [];
+  let selectedId = null;
+  const skipped = new Set();
 
-  // 1. حقن التنسيقات الدقيقة المطابقة للصور الثلاث
+  const FALLBACK_POS = [App.BAGHDAD_LAT, App.BAGHDAD_LNG];
+  let capPos = (function () {
+    try {
+      const p = JSON.parse(localStorage.getItem("saree_cap_last_pos") || "null");
+      if (Array.isArray(p) && p.length === 2) return p;
+    } catch (e) {}
+    return FALLBACK_POS.slice();
+  })();
+
+  const prefs = (function () {
+    const d = { radius: 5, cats: { "توفير": true, "سوبر": true, "بلس": true }, intercity: false, destIdx: 0 };
+    try {
+      const s = JSON.parse(localStorage.getItem("saree_cap_prefs") || "null");
+      if (s) return Object.assign(d, s, { cats: Object.assign(d.cats, s.cats || {}) });
+    } catch (e) {}
+    return d;
+  })();
+  function savePrefs() { localStorage.setItem("saree_cap_prefs", JSON.stringify(prefs)); }
+
+  /* ---------- أدوات ---------- */
+  const $ = (id) => document.getElementById(id);
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  function getDb() {
+    try {
+      if (typeof firebase === "undefined" || !firebase.firestore) return null;
+      const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(FIREBASE_CONFIG);
+      return firebase.firestore(app);
+    } catch (e) { console.warn("Firebase:", e); return null; }
+  }
+  function distKm(a, b) {
+    const R = 6371, rad = (x) => x * Math.PI / 180;
+    const dLat = rad(b[0] - a[0]), dLon = rad(b[1] - a[1]);
+    const x = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+  }
+  function fmtDist(km) { return km < 1 ? Math.round(km * 1000) + " م" : km.toFixed(1) + " كم"; }
+  function fmtEta(km) { return Math.max(1, Math.round(km / 25 * 60)) + " د"; }
+  function validPt(p) { return Array.isArray(p) && p.length === 2 && isFinite(Number(p[0])) && isFinite(Number(p[1])); }
+  function capIdOf(cap) { return "cap_" + String((cap && cap.phone) || "07700000000").replace(/[^\d]/g, ""); }
+  function loadCaptainProfile() {
+    let cap = null;
+    try { cap = JSON.parse(localStorage.getItem("saree_cap_data") || "null"); } catch (e) {}
+    if (cap) {
+      $("cProfName").textContent = cap.name || "كابتن سريع";
+      $("cProfPhone").textContent = cap.phone || "";
+    }
+    return cap;
+  }
+
+  /* ---------- التنسيقات ---------- */
   const st = document.createElement("style");
   st.textContent = `
+    /* إصلاح: رسالة toast كانت خلف شاشة الكابتن */
+    #toast { z-index: 99999 !important; }
+
     #sareeCaptainScreen {
       position: fixed !important; inset: 0 !important; max-width: 480px; margin: 0 auto;
       background: #E5E7EB; z-index: 9500 !important; display: none; flex-direction: column; overflow: hidden;
@@ -31,7 +130,6 @@ window.addEventListener("load", function () {
     #sareeCaptainScreen.active { display: flex !important; }
     #capFullMap { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
 
-    /* الشريط العلوي: القائمة + بطاقة الرصيد + زر الإحصائيات والتقييم */
     .c-top-bar {
       position: absolute; top: 14px; left: 14px; right: 14px; z-index: 500;
       display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none;
@@ -42,14 +140,8 @@ window.addEventListener("load", function () {
       border: none; box-shadow: 0 4px 12px rgba(0,0,0,.15); font-size: 18px; font-weight: 900; cursor: pointer;
       display: flex; align-items: center; justify-content: center;
     }
-    .c-rating-pill {
-      background: #fff; border-radius: 8px; padding: 2px 10px; font-size: 11px; font-weight: 900;
-      color: #1F2937; box-shadow: 0 2px 8px rgba(0,0,0,.12);
-    }
-    .c-bal-card {
-      pointer-events: auto; background: #fff; border-radius: 16px; padding: 10px 14px;
-      box-shadow: 0 6px 18px rgba(0,0,0,.15); min-width: 205px; text-align: center;
-    }
+    .c-rating-pill { background: #fff; border-radius: 8px; padding: 2px 10px; font-size: 11px; font-weight: 900; color: #1F2937; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+    .c-bal-card { pointer-events: auto; background: #fff; border-radius: 16px; padding: 10px 14px; box-shadow: 0 6px 18px rgba(0,0,0,.15); min-width: 205px; text-align: center; }
     .c-bal-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; font-weight: 900; font-size: 15px; }
     .c-bal-exp { display: none; margin-top: 10px; padding-top: 8px; border-top: 1px solid #F3F4F6; }
     .c-bal-exp.open { display: block; }
@@ -57,60 +149,89 @@ window.addEventListener("load", function () {
     .c-prog { height: 7px; background: #E5E7EB; border-radius: 99px; overflow: hidden; }
     .c-prog-fill { height: 100%; background: #10B981; width: 70%; transition: all .25s; }
     .c-prog-fill.neg { background: #DC2626; width: 35%; }
-    .c-bal-bubble {
-      position: absolute; top: -22px; right: 22%; background: #059669; color: #fff;
-      font-size: 10px; font-weight: 900; padding: 2px 7px; border-radius: 99px;
-    }
+    .c-bal-bubble { position: absolute; top: -22px; right: 22%; background: #059669; color: #fff; font-size: 10px; font-weight: 900; padding: 2px 7px; border-radius: 99px; }
     .c-bal-bubble.neg { background: #DC2626; }
 
-    /* الأزرار العائمة فوق الشريط السفلي (الصورة 1) */
-    .c-gps-btn {
-      position: absolute; left: 14px; bottom: 132px; z-index: 500; width: 42px; height: 42px;
-      border-radius: 50%; background: #fff; border: none; box-shadow: 0 4px 12px rgba(0,0,0,.15);
-      font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    /* شريط حالة GPS */
+    .c-gps-banner {
+      position: absolute; left: 14px; right: 14px; top: 78px; z-index: 480; display: none;
+      background: #FEF3C7; color: #92400E; border-radius: 12px; padding: 8px 12px; font-size: 12px; font-weight: 800;
+      align-items: center; justify-content: space-between; gap: 8px; box-shadow: 0 3px 10px rgba(0,0,0,.12);
     }
-    .c-float-pills {
-      position: absolute; left: 14px; right: 14px; bottom: 80px; z-index: 500;
-      display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none;
-    }
-    .c-pill {
-      pointer-events: auto; background: #fff; border: none; border-radius: 12px; padding: 10px 14px;
-      font-size: 12px; font-weight: 800; color: #374151; box-shadow: 0 4px 12px rgba(0,0,0,.12);
-      display: flex; align-items: center; gap: 6px; cursor: pointer; margin-top: 8px;
-    }
+    .c-gps-banner.show { display: flex; }
+    .c-gps-banner button { background: #92400E; color: #fff; border: none; border-radius: 8px; padding: 5px 10px; font-weight: 800; font-size: 11px; cursor: pointer; }
 
-    /* الشريط السفلي (الدعم - الحوافز - زر التشغيل الأزرق - الرسائل - المنزل) */
-    .c-nav {
-      position: absolute; left: 0; right: 0; bottom: 0; height: 68px; background: #fff; z-index: 520;
-      display: flex; justify-content: space-around; align-items: center; border-top: 1px solid #E5E7EB; padding: 0 6px;
+    .c-gps-btn, .c-near-btn {
+      position: absolute; bottom: 176px; z-index: 500; border: none; background: #fff;
+      box-shadow: 0 4px 12px rgba(0,0,0,.15); cursor: pointer; display: flex; align-items: center; justify-content: center;
     }
-    .c-nitem {
-      background: none; border: none; display: flex; flex-direction: column; align-items: center; gap: 3px;
-      font-size: 11px; font-weight: 800; color: #6B7280; cursor: pointer; flex: 1;
-    }
+    .c-gps-btn { right: 14px; width: 42px; height: 42px; border-radius: 50%; font-size: 18px; }
+    .c-gps-btn.following { background: #0D25E8; color: #fff; }
+    .c-near-btn { left: 14px; height: 42px; border-radius: 21px; padding: 0 14px; gap: 6px; font-size: 12px; font-weight: 900; color: #111827; }
+    .c-near-btn b { background: #FF6B00; color: #fff; border-radius: 99px; min-width: 20px; height: 20px; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
+
+    .c-float-pills { position: absolute; left: 14px; right: 14px; bottom: 80px; z-index: 500; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+    .c-pill { pointer-events: auto; background: #fff; border: none; border-radius: 12px; padding: 10px 14px; font-size: 12px; font-weight: 800; color: #374151; box-shadow: 0 4px 12px rgba(0,0,0,.12); display: flex; align-items: center; gap: 6px; cursor: pointer; margin-top: 8px; }
+    .c-pill.on { background: #0D25E8; color: #fff; }
+
+    .c-nav { position: absolute; left: 0; right: 0; bottom: 0; height: 68px; background: #fff; z-index: 560; display: flex; justify-content: space-around; align-items: center; border-top: 1px solid #E5E7EB; padding: 0 6px; }
+    .c-nitem { background: none; border: none; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; font-weight: 800; color: #6B7280; cursor: pointer; flex: 1; position: relative; }
     .c-nitem.active { color: #111827; }
-    .c-power-btn {
-      width: 52px; height: 52px; border-radius: 50%; background: #0D25E8; color: #fff; border: 4px solid #fff;
-      box-shadow: 0 4px 14px rgba(13,37,232,.38); font-size: 21px; display: flex; align-items: center; justify-content: center;
-      margin-top: -16px; cursor: pointer;
-    }
+    .c-nitem .c-dot { position: absolute; top: -2px; right: 28%; background: #EF4444; color: #fff; border-radius: 99px; min-width: 16px; height: 16px; font-size: 10px; display: none; align-items: center; justify-content: center; padding: 0 4px; }
+    .c-nitem .c-dot.show { display: inline-flex; }
+    .c-power-btn { width: 52px; height: 52px; border-radius: 50%; background: #0D25E8; color: #fff; border: 4px solid #fff; box-shadow: 0 4px 14px rgba(13,37,232,.38); display: flex; align-items: center; justify-content: center; margin-top: -16px; cursor: pointer; }
     .c-power-btn.online { background: #10B981; box-shadow: 0 4px 14px rgba(16,185,129,.45); }
+    .c-power-btn svg { width: 24px; height: 24px; }
 
-    /* بطاقة الطلب الوارد */
-    .c-req-sheet {
-      position: absolute; left: 12px; right: 12px; bottom: 78px; z-index: 650; background: #fff;
-      border-radius: 20px; padding: 16px; box-shadow: 0 8px 28px rgba(0,0,0,.22); border: 2px solid #0D25E8; display: none;
-    }
+    .c-req-sheet { position: absolute; left: 12px; right: 12px; bottom: 78px; z-index: 650; background: #fff; border-radius: 20px; padding: 16px; box-shadow: 0 8px 28px rgba(0,0,0,.22); border: 2px solid #0D25E8; display: none; }
     .c-req-sheet.open { display: block; }
+    .c-req-meta { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .c-chip { background: #EFF6FF; color: #1D4ED8; border-radius: 99px; padding: 3px 10px; font-size: 11px; font-weight: 900; }
+    .c-chip.warn { background: #FFF1E6; color: #C2410C; }
 
-    /* القائمة الجانبية السوداء (الصورة 2) */
+    /* قائمة الطلبات القريبة */
+    .c-near-sheet { position: absolute; left: 0; right: 0; bottom: 68px; max-height: 58%; z-index: 640; background: #fff; border-radius: 22px 22px 0 0; box-shadow: 0 -8px 28px rgba(0,0,0,.2); display: none; flex-direction: column; }
+    .c-near-sheet.open { display: flex; }
+    .c-near-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 8px; font-weight: 900; font-size: 15px; }
+    .c-near-list { overflow-y: auto; padding: 0 12px 12px; }
+    .c-near-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px; border: 1px solid #ECEEF2; border-radius: 14px; margin-bottom: 8px; cursor: pointer; background: #FAFBFD; }
+    .c-near-item:active { background: #EFF6FF; }
+    .c-near-empty { text-align: center; padding: 28px 12px; color: #6B7280; font-size: 13px; font-weight: 700; }
+
+    /* لوحات الدعم والرسائل */
+    .c-panel { position: absolute; left: 0; right: 0; top: 0; bottom: 68px; z-index: 540; background: #F5F6F8; display: none; flex-direction: column; overflow-y: auto; }
+    .c-panel.open { display: flex; }
+    .c-panel-head { background: #fff; padding: 16px; font-weight: 900; font-size: 17px; border-bottom: 1px solid #ECEEF2; text-align: right; position: sticky; top: 0; }
+    .c-card { background: #fff; border-radius: 16px; padding: 14px; margin: 12px 14px 0; box-shadow: 0 2px 10px rgba(0,0,0,.04); text-align: right; }
+    .c-act { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: calc(100% - 28px); margin: 10px 14px 0; background: #fff; border: none; border-radius: 16px; padding: 16px; font-weight: 900; font-size: 14px; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.04); color: #111827; }
+    .c-faq summary { font-weight: 800; font-size: 13px; cursor: pointer; padding: 6px 0; }
+    .c-faq p { font-size: 12px; color: #4B5563; padding: 4px 0 8px; line-height: 1.7; }
+    .c-msg { border-right: 4px solid #0D25E8; }
+    .c-msg small { color: #9CA3AF; font-size: 11px; }
+
+    /* نافذة إعدادات الرحلة */
+    .c-modal-bg { position: absolute; inset: 0; background: rgba(0,0,0,.55); z-index: 700; display: none; align-items: flex-end; }
+    .c-modal-bg.open { display: flex; }
+    .c-modal { width: 100%; background: #fff; border-radius: 22px 22px 0 0; padding: 18px 16px 22px; max-height: 85%; overflow-y: auto; text-align: right; }
+    .c-modal h3 { font-size: 16px; font-weight: 900; margin-bottom: 12px; }
+    .c-lbl { font-size: 12px; font-weight: 800; color: #374151; margin: 12px 0 6px; display: block; }
+    .c-seg { display: flex; gap: 6px; flex-wrap: wrap; }
+    .c-seg button { flex: 1; min-width: 56px; border: 1.5px solid #E5E7EB; background: #fff; border-radius: 10px; padding: 9px 6px; font-weight: 800; font-size: 12px; cursor: pointer; }
+    .c-seg button.on { background: #0D25E8; border-color: #0D25E8; color: #fff; }
+    .c-select { width: 100%; padding: 10px; border: 1.5px solid #E5E7EB; border-radius: 10px; font-weight: 700; font-size: 13px; background: #fff; }
+    .c-primary { width: 100%; background: #0D25E8; color: #fff; border: none; padding: 13px; border-radius: 12px; font-weight: 900; font-size: 14px; cursor: pointer; margin-top: 16px; }
+
+    .c-ord-pin { background: #FF6B00; color: #fff; font-weight: 900; font-size: 11px; padding: 3px 8px; border-radius: 99px; border: 2px solid #fff; box-shadow: 0 3px 8px rgba(0,0,0,.3); white-space: nowrap; transform: translate(-50%, -50%); display: inline-block; }
+    .c-ord-pin.rush { background: #DC2626; }
+    .c-ord-pin.sel { background: #0D25E8; transform: translate(-50%, -50%) scale(1.2); }
+    .c-car-pin { font-size: 30px; filter: drop-shadow(0 3px 6px rgba(0,0,0,.4)); }
+
     .c-drawer-bg { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 9600; display: none; }
     .c-drawer-bg.open { display: flex; }
     .c-drawer { width: 86%; max-width: 350px; background: #18191C; color: #fff; height: 100%; padding: 20px 16px; display: flex; flex-direction: column; margin-left: auto; }
     .c-ditem { display: flex; align-items: center; justify-content: space-between; padding: 16px 8px; border-bottom: 1px solid #27292E; font-size: 14px; font-weight: 700; cursor: pointer; }
     .c-ditem.highlight { border: 1.5px solid #EF4444; border-radius: 10px; margin: 4px 0; }
 
-    /* شاشة المستحقات والأرباح السوداء (الصورة 3) */
     .c-fin-modal { position: fixed; inset: 0; max-width: 480px; margin: 0 auto; background: #141518; color: #fff; z-index: 9700; display: none; flex-direction: column; overflow-y: auto; }
     .c-fin-modal.open { display: flex; }
     .c-tx-row { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid #24262B; }
@@ -119,7 +240,8 @@ window.addEventListener("load", function () {
   `;
   document.head.appendChild(st);
 
-  // 2. بناء شاشة وضع الكابتن
+  /* ---------- بناء الشاشة ---------- */
+  const POWER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>';
   const capView = document.createElement("div");
   capView.id = "sareeCaptainScreen";
   capView.className = "saree-overlay-screen";
@@ -131,7 +253,6 @@ window.addEventListener("load", function () {
         <button type="button" class="c-sq-btn" id="cStatBtn" title="الأرباح">📊</button>
         <div class="c-rating-pill" id="cRatingVal">4.9</div>
       </div>
-
       <div class="c-bal-card">
         <div class="c-bal-row" id="cToggleBal">
           <span style="font-size:12px">⌃</span>
@@ -149,11 +270,16 @@ window.addEventListener("load", function () {
           <button type="button" id="cTopUpBtn" style="width:100%;background:none;color:#0D25E8;border:none;padding:4px;font-weight:900;font-size:14px;cursor:pointer">زيادة الحساب</button>
         </div>
       </div>
-
       <button type="button" class="c-sq-btn" id="cOpenMenuBtn" title="القائمة">☰</button>
     </div>
 
-    <button type="button" class="c-gps-btn" id="cGpsBtn" title="موقعي">🎯</button>
+    <div class="c-gps-banner" id="cGpsBanner">
+      <span id="cGpsBannerTxt">فعّل الموقع (GPS) ليظهر موقع سيارتك الفعلي</span>
+      <button type="button" id="cGpsRetry">إعادة المحاولة</button>
+    </div>
+
+    <button type="button" class="c-gps-btn following" id="cGpsBtn" title="موقعي">🎯</button>
+    <button type="button" class="c-near-btn" id="cNearBtn">📍 الطلبات القريبة <b id="cNearCount">0</b></button>
 
     <div class="c-float-pills">
       <div>
@@ -165,28 +291,67 @@ window.addEventListener("load", function () {
       </div>
     </div>
 
+    <div class="c-near-sheet" id="cNearSheet">
+      <div class="c-near-head">
+        <button type="button" id="cNearClose" style="background:none;border:none;font-size:18px;cursor:pointer">✕</button>
+        <span id="cNearTitle">الطلبات القريبة</span>
+      </div>
+      <div class="c-near-list" id="cNearList"></div>
+    </div>
+
     <div class="c-req-sheet" id="cReqSheet">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
         <strong style="font-size:15px;color:#0D25E8" id="cReqTitle">🔔 طلب رحلة جديد</strong>
         <strong style="font-size:16px;color:#059669" id="cReqFare">2,500 دينار</strong>
       </div>
+      <div class="c-req-meta" id="cReqMeta"></div>
       <div style="font-size:13px;font-weight:700;color:#111827;margin-bottom:4px" id="cReqFrom">🟠 من: بغداد</div>
       <div style="font-size:13px;font-weight:700;color:#111827;margin-bottom:12px" id="cReqTo">🔵 إلى: بغداد</div>
-      <div style="display:flex;gap:8px" id="cReqActions">
-        <button type="button" id="cAcceptBtn" style="flex:2;background:#0D25E8;color:#fff;border:none;padding:12px;border-radius:12px;font-weight:900;cursor:pointer">قبول الرحلة ✓</button>
-        <button type="button" id="cSkipBtn" style="flex:1;background:#F3F4F6;color:#374151;border:none;padding:12px;border-radius:12px;font-weight:800;cursor:pointer">تخطي</button>
+      <div style="display:flex;gap:8px" id="cReqActions"></div>
+    </div>
+
+    <!-- لوحة الرسائل -->
+    <div class="c-panel" id="cMsgPanel">
+      <div class="c-panel-head">💬 الرسائل</div>
+      <div id="cMsgList"></div>
+    </div>
+
+    <!-- لوحة الدعم -->
+    <div class="c-panel" id="cSupportPanel">
+      <div class="c-panel-head">🎧 الدعم</div>
+      <div class="c-card" style="font-size:13px;font-weight:700">فريق دعم الكباتن متاح على مدار الساعة. اختر الطريقة المناسبة للتواصل:</div>
+      <button type="button" class="c-act" id="cSupCall"><span>‹</span><span>📞 اتصال هاتفي بالدعم</span></button>
+      <button type="button" class="c-act" id="cSupWa"><span>‹</span><span>💬 مراسلة عبر واتساب</span></button>
+      <div class="c-card c-faq">
+        <strong style="font-size:14px">أسئلة شائعة</strong>
+        <details><summary>كيف أبدأ باستقبال الطلبات؟</summary><p>اضغط على الزر الأزرق في المنتصف ليتحول إلى الأخضر، وتأكد من تفعيل GPS.</p></details>
+        <details><summary>لا تظهر لي طلبات قريبة</summary><p>زد نطاق البحث من «إعدادات الرحلة» وتأكد من اتصالك بالإنترنت وتفعيل الموقع.</p></details>
+        <details><summary>كيف أزيد رصيدي؟</summary><p>اضغط «زيادة الحساب» أعلى الشاشة واختر طريقة الشحن المناسبة.</p></details>
       </div>
     </div>
 
     <div class="c-nav">
       <button type="button" class="c-nitem" id="cNavSupport"><span>🎧</span><span>الدعم</span></button>
       <button type="button" class="c-nitem" id="cNavBonus"><span>📊</span><span>الحوافز</span></button>
-      <button type="button" class="c-power-btn" id="cPowerBtn" title="تفعيل/إيقاف">⏻</button>
-      <button type="button" class="c-nitem" id="cNavMsgs"><span>💬</span><span>الرسائل</span></button>
+      <button type="button" class="c-power-btn" id="cPowerBtn" title="تفعيل/إيقاف">${POWER_SVG}</button>
+      <button type="button" class="c-nitem" id="cNavMsgs"><span>💬</span><span>الرسائل</span><i class="c-dot" id="cMsgDot">0</i></button>
       <button type="button" class="c-nitem active" id="cNavHome"><span>🏠</span><span>المنزل</span></button>
     </div>
 
-    <!-- القائمة الجانبية السوداء (الصورة 2) -->
+    <!-- نافذة إعدادات الرحلة -->
+    <div class="c-modal-bg" id="cSetModal">
+      <div class="c-modal">
+        <h3>⚙️ إعدادات الرحلة</h3>
+        <span class="c-lbl">نطاق البحث عن الطلبات</span>
+        <div class="c-seg" id="cRadiusSeg"></div>
+        <span class="c-lbl">فئات الرحلات المقبولة</span>
+        <div class="c-seg" id="cCatSeg"></div>
+        <span class="c-lbl">نقطة الوصول المفضلة (تُظهر الطلبات المتجهة نحوها)</span>
+        <select class="c-select" id="cDestSel"></select>
+        <button type="button" class="c-primary" id="cSetSave">حفظ</button>
+      </div>
+    </div>
+
     <div class="c-drawer-bg" id="cDrawerBg">
       <div class="c-drawer">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:22px">
@@ -203,11 +368,10 @@ window.addEventListener("load", function () {
         <div class="c-ditem highlight" id="cMenuEarnings"><span>‹</span><span>المستحقات والارباح 📈</span></div>
         <div class="c-ditem" id="cMenuSettings"><span>‹</span><span>اعدادات التطبيق ⚙️</span></div>
         <div class="c-ditem" id="cMenuCustomer"><span>‹</span><span>العودة إلى وضع الزبون 🚖</span></div>
-        <div style="margin-top:auto;text-align:center;font-size:11px;color:#6B7280">سريع كابتن • إصدار 3.5.0</div>
+        <div style="margin-top:auto;text-align:center;font-size:11px;color:#6B7280">سريع كابتن • إصدار 3.6.0</div>
       </div>
     </div>
 
-    <!-- شاشة المستحقات والأرباح السوداء (الصورة 3) -->
     <div class="c-fin-modal" id="cFinModal">
       <div style="padding:16px;display:flex;justify-content:space-between;align-items:center">
         <button type="button" id="cCloseFin" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer">✕</button>
@@ -228,50 +392,128 @@ window.addEventListener("load", function () {
   `;
   document.body.appendChild(capView);
 
+  /* ---------- الخريطة وموقع السيارة ---------- */
+  function carIcon() {
+    return L.divIcon({ className: "", html: '<div class="c-car-pin">🚘</div>', iconSize: [34, 34], iconAnchor: [17, 17] });
+  }
+
   function initCapMap() {
     if (capMap || typeof L === "undefined") return;
-    const center = new Array(App.BAGHDAD_LAT, App.BAGHDAD_LNG);
-    capMap = L.map("capFullMap", { zoomControl: false }).setView(center, 15);
-    L.tileLayer("https://{s}{z}/{x}/{y}{r}.png", { maxZoom: 19 }).addTo(capMap);
+    capMap = L.map("capFullMap", { zoomControl: false, attributionControl: false }).setView(capPos, 15);
+    const primary = L.tileLayer(TILE_PRIMARY, { maxZoom: 19, subdomains: "abcd" }).addTo(capMap);
+    let switched = false;
+    primary.on("tileerror", function () {
+      if (switched) return;
+      switched = true;
+      capMap.removeLayer(primary);
+      L.tileLayer(TILE_FALLBACK, { maxZoom: 19, subdomains: "abc" }).addTo(capMap);
+    });
+    L.control.attribution({ prefix: false, position: "bottomleft" }).addAttribution("© OpenStreetMap").addTo(capMap);
+
     ordersLayer = L.layerGroup().addTo(capMap);
-    L.marker(center, {
-      icon: L.divIcon({ className: "", html: '<div style="font-size:28px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))">🚘</div>', iconSize: new Array(32, 32), iconAnchor: new Array(16, 16) })
-    }).addTo(capMap);
+    tripLayer = L.layerGroup().addTo(capMap);
+    accCircle = L.circle(capPos, { radius: 30, color: "#0D25E8", weight: 1, fillColor: "#0D25E8", fillOpacity: 0.08 }).addTo(capMap);
+    carMarker = L.marker(capPos, { icon: carIcon(), zIndexOffset: 1000 }).addTo(capMap);
+
+    // إيقاف التتبع التلقائي عند تحريك الخريطة يدوياً
+    capMap.on("dragstart", function () { setFollow(false); });
   }
 
-  function loadCaptainProfile() {
-    const cap = JSON.parse(localStorage.getItem("saree_cap_data") || "null");
-    if (cap) {
-      document.getElementById("cProfName").textContent = cap.name || "كابتن سريع";
-      document.getElementById("cProfPhone").textContent = cap.phone || "";
+  function setFollow(v) {
+    follow = v;
+    $("cGpsBtn").classList.toggle("following", v);
+  }
+
+  function showGpsBanner(msg) {
+    $("cGpsBannerTxt").textContent = msg;
+    $("cGpsBanner").classList.add("show");
+  }
+  function hideGpsBanner() { $("cGpsBanner").classList.remove("show"); }
+
+  function onPosition(pos) {
+    capPos = [pos.coords.latitude, pos.coords.longitude];
+    try { localStorage.setItem("saree_cap_last_pos", JSON.stringify(capPos)); } catch (e) {}
+    hideGpsBanner();
+    if (carMarker) carMarker.setLatLng(capPos);
+    if (accCircle) { accCircle.setLatLng(capPos); accCircle.setRadius(Math.max(15, pos.coords.accuracy || 30)); }
+    if (capMap && (follow || !gotFirstFix)) {
+      if (!gotFirstFix) capMap.setView(capPos, 16); else capMap.panTo(capPos, { animate: true });
     }
-    return cap;
+    gotFirstFix = true;
+    publishLocation();
+    // إعادة ترتيب الطلبات القريبة حسب الموقع الجديد (بحد أقصى مرة كل 4 ثوانٍ)
+    if (Date.now() - lastRender > 4000) renderOrders();
   }
 
+  function onPositionError(err) {
+    if (err && err.code === 1) showGpsBanner("تم رفض إذن الموقع. فعّله من إعدادات المتصفح/التطبيق ثم أعد المحاولة");
+    else showGpsBanner("تعذر تحديد موقعك الحالي. تأكد من تشغيل GPS");
+  }
+
+  function startTracking() {
+    if (!navigator.geolocation) { showGpsBanner("جهازك لا يدعم تحديد الموقع"); return; }
+    if (watchId !== null) return;
+    watchId = navigator.geolocation.watchPosition(onPosition, onPositionError, {
+      enableHighAccuracy: true, maximumAge: 3000, timeout: 15000
+    });
+  }
+  function stopTracking() {
+    if (watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+  }
+
+  // نشر موقع الكابتن ليتمكن الزبون من رؤيته (كل 10 ثوانٍ وأثناء الاتصال فقط)
+  function publishLocation() {
+    if (!isOnline || Date.now() - lastPublish < 10000) return;
+    const db = getDb();
+    if (!db) return;
+    lastPublish = Date.now();
+    const cap = loadCaptainProfile();
+    db.collection("captain_locations").doc(capIdOf(cap)).set({
+      lat: capPos[0], lng: capPos[1], ts: Date.now(), online: true,
+      name: (cap && cap.name) || "كابتن سريع", car: (cap && cap.car) || ""
+    }, { merge: true }).catch(function () {});
+  }
+  function markOffline() {
+    const db = getDb();
+    if (!db) return;
+    db.collection("captain_locations").doc(capIdOf(loadCaptainProfile())).set({ online: false, ts: Date.now() }, { merge: true }).catch(function () {});
+  }
+
+  /* ---------- فتح/إغلاق الشاشة ---------- */
   App.openCaptainScreen = function () {
     loadCaptainProfile();
     App.openOverlay("sareeCaptainScreen");
     initCapMap();
-    setTimeout(() => capMap && capMap.invalidateSize(), 150);
+    setTimeout(function () { if (capMap) { capMap.invalidateSize(); capMap.setView(capPos, 16); } }, 150);
+    startTracking();
     syncCaptainWallet();
+    showPanel(null);
+    refreshMsgDot();
   };
 
-  // اعتراض أي ضغطة أو فتح لشاشة الكابتن القديمة (#driverView) واستبدالها بالشاشة الجديدة فوراً
+  // عند مغادرة شاشة الكابتن: أوقف التتبع والاستماع
+  new MutationObserver(function () {
+    if (!capView.classList.contains("active")) {
+      stopTracking();
+      if (isOnline) goOffline(true);
+      if (unsubWallet) { unsubWallet(); unsubWallet = null; }
+    }
+  }).observe(capView, { attributes: true, attributeFilter: ["class"] });
+
+  // استبدال شاشة الكابتن القديمة
   const oldDriverView = document.getElementById("driverView");
   if (oldDriverView) {
-    const obs = new MutationObserver(() => {
+    new MutationObserver(function () {
       if (oldDriverView.classList.contains("active")) {
         oldDriverView.classList.remove("active");
         App.openCaptainScreen();
       }
-    });
-    obs.observe(oldDriverView, { attributes: true, attributeFilter: new Array("class") });
+    }).observe(oldDriverView, { attributes: true, attributeFilter: ["class"] });
   }
 
   document.addEventListener("click", function (e) {
-    if (e.target.closest("#saveCapBtn, #roleDriverBtn")) {
-      setTimeout(App.openCaptainScreen, 200);
-    }
+    if (e.target.closest("#saveCapBtn, #roleDriverBtn")) setTimeout(App.openCaptainScreen, 200);
     if (e.target.closest("#patchCaptainBtn, #bannerCaptainRegBtn, #accGoCaptainRow")) {
       if (localStorage.getItem("saree_cap_data")) {
         e.preventDefault();
@@ -281,151 +523,433 @@ window.addEventListener("load", function () {
     }
   }, true);
 
-  document.getElementById("cToggleBal").onclick = () => document.getElementById("cBalExp").classList.toggle("open");
-
-  document.getElementById("cGpsBtn").onclick = () => {
-    navigator.geolocation?.getCurrentPosition(pos => {
-      capMap?.setView(new Array(pos.coords.latitude, pos.coords.longitude), 16);
-      App.toast("تم تحديد موقعك الحالي ✓");
-    }, () => App.toast("تأكد من تفعيل GPS"));
-  };
-
-  function toggleOnline() {
-    isOnline = !isOnline;
-    document.getElementById("cPowerBtn").classList.toggle("online", isOnline);
-    if (isOnline) {
-      App.toast("أنت متصل الآن • جاري استقبال الطلبات ✓");
-      listenRides();
-    } else {
-      App.toast("تم إيقاف استقبال الطلبات");
-      if (unsubOrders) unsubOrders();
-      if (ordersLayer) ordersLayer.clearLayers();
-      document.getElementById("cReqSheet").classList.remove("open");
-    }
+  /* ---------- الاتصال / الطلبات القريبة ---------- */
+  function goOnline() {
+    isOnline = true;
+    $("cPowerBtn").classList.add("online");
+    App.toast("أنت متصل الآن • جاري البحث عن الطلبات القريبة ✓");
+    lastPublish = 0;
+    publishLocation();
+    listenRides();
   }
-  document.getElementById("cPowerBtn").onclick = toggleOnline;
+  function goOffline(silent) {
+    isOnline = false;
+    $("cPowerBtn").classList.remove("online");
+    if (!silent) App.toast("تم إيقاف استقبال الطلبات");
+    if (unsubOrders) { unsubOrders(); unsubOrders = null; }
+    allPending = [];
+    selectedId = null;
+    if (ordersLayer) ordersLayer.clearLayers();
+    $("cReqSheet").classList.remove("open");
+    $("cNearSheet").classList.remove("open");
+    updateNearCount(0);
+    markOffline();
+  }
+  $("cPowerBtn").onclick = function () { if (isOnline) goOffline(); else goOnline(); };
 
   function listenRides() {
-    if (typeof firebase === "undefined" || !firebase.apps.length) return;
+    const db = getDb();
+    if (!db) { App.toast("تعذر الاتصال بالخادم، تحقق من الإنترنت"); return; }
     if (unsubOrders) unsubOrders();
-    unsubOrders = firebase.firestore().collection("طلبات_الركوب").where("status", "==", "pending").onSnapshot(snap => {
-      if (!isOnline || activeTrip) return;
-      if (ordersLayer) ordersLayer.clearLayers();
-      const list = new Array();
-      snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-      list.sort((a, b) => (b["مستعجل"] ? 1 : 0) - (a["مستعجل"] ? 1 : 0));
-      list.forEach(o => {
-        const pt = o["إحداثيات العميل"];
-        if (ordersLayer && Array.isArray(pt) && pt.length === 2) {
-          L.circleMarker(pt, { radius: 9, color: "#FF6B00", fillColor: "#FF6B00", fillOpacity: 0.9 }).addTo(ordersLayer);
-        }
-      });
-      if (list.length > 0) showOrder(list.at(0));
-      else document.getElementById("cReqSheet").classList.remove("open");
+    unsubOrders = db.collection("طلبات_الركوب").where("status", "==", "pending").onSnapshot(function (snap) {
+      const list = [];
+      snap.forEach(function (d) { list.push(Object.assign({ id: d.id }, d.data())); });
+      allPending = list;
+      renderOrders();
+    }, function (err) {
+      console.warn(err);
+      App.toast("تعذر جلب الطلبات حالياً");
     });
   }
 
-  function showOrder(order) {
-    const sheet = document.getElementById("cReqSheet");
-    document.getElementById("cReqTitle").textContent = "🔔 طلب (" + (order["فئة الرحلة"] || "سوبر") + ")" + (order["مستعجل"] ? " ⚡ مستعجل" : "");
-    document.getElementById("cReqFare").textContent = App.fmtDinar(order["رقم الأجرة"]);
-    document.getElementById("cReqFrom").textContent = "🟠 من: " + order["من"];
-    document.getElementById("cReqTo").textContent = "🔵 إلى: " + order["إلى"];
-    sheet.classList.add("open");
-
-    document.getElementById("cAcceptBtn").onclick = async () => {
-      const cap = loadCaptainProfile() || { name: "كابتن سريع", phone: "07700000000", car: "مركبة سريع" };
-      const capId = "cap_" + String(cap.phone).replace(/[^\d]/g, "");
-      await firebase.firestore().collection("طلبات_الركوب").doc(order.id).update({
-        "الحالة": "مقبول", status: "accepted", "المرحلة": "accepted",
-        captainId: capId, captainName: cap.name, captainPhone: cap.phone, captainCar: cap.car
-      });
-      activeTrip = order;
-      App.toast("تم قبول الرحلة ✓");
-      const act = document.getElementById("cReqActions");
-      document.getElementById("cReqTitle").textContent = "🚖 الرحلة الجارية الآن";
-      act.innerHTML = '<button type="button" id="cDoneTrip" style="width:100%;background:#059669;color:#fff;border:none;padding:12px;border-radius:12px;font-weight:900;cursor:pointer">إنهاء الرحلة واستلام ' + App.fmtDinar(order["رقم الأجرة"]) + ' ✅</button>';
-      document.getElementById("cDoneTrip").onclick = async () => {
-        const fare = Number(order["رقم الأجرة"] || 0);
-        await firebase.firestore().collection("طلبات_الركوب").doc(order.id).update({ "الحالة": "مكتمل", status: "completed", "المرحلة": "completed" });
-        await firebase.firestore().collection("wallets").doc(capId).set({ balance: firebase.firestore.FieldValue.increment(fare) }, { merge: true });
-        await firebase.firestore().collection("captain_transactions").add({
-          capId, type: "in", amount: fare, note: "للرحلة SRY-" + order.id.slice(0, 6).toUpperCase(),
-          date: new Date().toLocaleString("ar-IQ"), ts: Date.now()
-        });
-        activeTrip = null;
-        sheet.classList.remove("open");
-        act.innerHTML = '<button type="button" id="cAcceptBtn" style="flex:2;background:#0D25E8;color:#fff;border:none;padding:12px;border-radius:12px;font-weight:900;cursor:pointer">قبول الرحلة ✓</button><button type="button" id="cSkipBtn" style="flex:1;background:#F3F4F6;color:#374151;border:none;padding:12px;border-radius:12px;font-weight:800;cursor:pointer">تخطي</button>';
-        App.toast("تم إتمام الرحلة وإضافة الأجرة لحسابك ✓");
-      };
-    };
-    document.getElementById("cSkipBtn").onclick = () => sheet.classList.remove("open");
+  // حساب الطلبات المناسبة (ضمن النطاق + الفئات + الوجهة المفضلة)
+  function computeNearby() {
+    const dest = DEST_PRESETS[prefs.destIdx] || DEST_PRESETS[0];
+    const out = [];
+    allPending.forEach(function (o) {
+      if (skipped.has(o.id)) return;
+      const pt = o["إحداثيات العميل"];
+      if (!validPt(pt)) return;
+      const pickup = [Number(pt[0]), Number(pt[1])];
+      const d = distKm(capPos, pickup);
+      if (d > prefs.radius) return;
+      const cat = o["فئة الرحلة"] || "سوبر";
+      if (prefs.cats[cat] === false) return;
+      if (dest.lat !== null) {
+        const dp = o["إحداثيات نقطة الإسقاط"];
+        if (!validPt(dp) || distKm([Number(dp[0]), Number(dp[1])], [dest.lat, dest.lng]) > 4) return;
+      }
+      out.push({ o: o, pickup: pickup, km: d });
+    });
+    out.sort(function (a, b) {
+      const ra = a.o["مستعجل"] ? 1 : 0, rb = b.o["مستعجل"] ? 1 : 0;
+      return rb - ra || a.km - b.km;
+    });
+    return out;
   }
 
+  function updateNearCount(n) { $("cNearCount").textContent = n; }
+
+  function renderOrders() {
+    lastRender = Date.now();
+    if (!isOnline || activeTrip) return;
+    const near = computeNearby();
+    updateNearCount(near.length);
+
+    if (ordersLayer) {
+      ordersLayer.clearLayers();
+      near.forEach(function (n) {
+        const o = n.o;
+        const cls = "c-ord-pin" + (o["مستعجل"] ? " rush" : "") + (o.id === selectedId ? " sel" : "");
+        const m = L.marker(n.pickup, {
+          icon: L.divIcon({ className: "", html: '<span class="' + cls + '">' + Number(o["رقم الأجرة"] || 0).toLocaleString("en-US") + '</span>', iconSize: [0, 0] })
+        }).addTo(ordersLayer);
+        m.on("click", function () { selectOrder(o.id); });
+      });
+    }
+
+    // إن اختفى الطلب المحدد (قبله كابتن آخر أو أُلغي)
+    if (selectedId && !near.some(function (n) { return n.o.id === selectedId; })) {
+      selectedId = null;
+      $("cReqSheet").classList.remove("open");
+      App.toast("لم يعد الطلب متاحاً");
+    }
+    // اعرض أقرب طلب تلقائياً إن لم يكن هناك تحديد
+    if (!selectedId && near.length) showOrder(near[0].o, near[0].km);
+    else if (!near.length) $("cReqSheet").classList.remove("open");
+
+    if ($("cNearSheet").classList.contains("open")) renderNearList(near);
+  }
+
+  function renderNearList(near) {
+    near = near || computeNearby();
+    $("cNearTitle").textContent = "الطلبات القريبة (" + near.length + ") • ضمن " + prefs.radius + " كم";
+    $("cNearList").innerHTML = near.length ? near.map(function (n) {
+      const o = n.o;
+      return '<div class="c-near-item" data-id="' + esc(o.id) + '">' +
+        '<div style="text-align:right;flex:1;min-width:0">' +
+        '<div style="font-weight:900;font-size:13px">' + esc(o["من"] || "") + '</div>' +
+        '<div style="font-size:12px;color:#6B7280;margin-top:2px">إلى: ' + esc(o["إلى"] || "") + '</div>' +
+        '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><span class="c-chip">' + fmtDist(n.km) + ' • ' + fmtEta(n.km) + '</span>' +
+        '<span class="c-chip">' + esc(o["فئة الرحلة"] || "سوبر") + '</span>' +
+        (o["مستعجل"] ? '<span class="c-chip warn">⚡ مستعجل</span>' : '') + '</div></div>' +
+        '<strong style="color:#059669;font-size:14px;white-space:nowrap">' + App.fmtDinar(o["رقم الأجرة"]) + '</strong></div>';
+    }).join("") : '<div class="c-near-empty">' + (isOnline ? "لا توجد طلبات ضمن نطاقك حالياً.<br>جرّب زيادة نطاق البحث من «إعدادات الرحلة»." : "فعّل الزر الأزرق في الأسفل لبدء استقبال الطلبات.") + '</div>';
+  }
+
+  $("cNearList").addEventListener("click", function (e) {
+    const it = e.target.closest(".c-near-item");
+    if (!it) return;
+    $("cNearSheet").classList.remove("open");
+    selectOrder(it.getAttribute("data-id"));
+  });
+
+  function selectOrder(id) {
+    const n = computeNearby().find(function (x) { return x.o.id === id; });
+    if (!n) return;
+    selectedId = id;
+    setFollow(false);
+    if (capMap) capMap.fitBounds(L.latLngBounds([capPos, n.pickup]), { padding: [60, 60], maxZoom: 16 });
+    showOrder(n.o, n.km);
+    renderOrders();
+  }
+
+  function resetReqActions() {
+    $("cReqActions").innerHTML =
+      '<button type="button" id="cAcceptBtn" style="flex:2;background:#0D25E8;color:#fff;border:none;padding:12px;border-radius:12px;font-weight:900;cursor:pointer">قبول الرحلة ✓</button>' +
+      '<button type="button" id="cSkipBtn" style="flex:1;background:#F3F4F6;color:#374151;border:none;padding:12px;border-radius:12px;font-weight:800;cursor:pointer">تخطي</button>';
+  }
+
+  function showOrder(order, km) {
+    selectedId = order.id;
+    const sheet = $("cReqSheet");
+    if (km == null) {
+      const pt = order["إحداثيات العميل"];
+      km = validPt(pt) ? distKm(capPos, [Number(pt[0]), Number(pt[1])]) : 0;
+    }
+    resetReqActions();
+    $("cReqTitle").textContent = "🔔 طلب (" + (order["فئة الرحلة"] || "سوبر") + ")" + (order["مستعجل"] ? " ⚡ مستعجل" : "");
+    $("cReqFare").textContent = App.fmtDinar(order["رقم الأجرة"]);
+    $("cReqMeta").innerHTML = '<span class="c-chip">📍 يبعد ' + fmtDist(km) + '</span><span class="c-chip">⏱ ~' + fmtEta(km) + '</span>' +
+      '<span class="c-chip">' + esc(order["طريقة الدفع"] || "نقداً") + '</span>';
+    $("cReqFrom").textContent = "🟠 من: " + (order["من"] || "");
+    $("cReqTo").textContent = "🔵 إلى: " + (order["إلى"] || "");
+    sheet.classList.add("open");
+
+    $("cSkipBtn").onclick = function () {
+      skipped.add(order.id);
+      selectedId = null;
+      sheet.classList.remove("open");
+      renderOrders();
+    };
+    $("cAcceptBtn").onclick = function () { acceptOrder(order); };
+  }
+
+  /* ---------- قبول الرحلة وإنهاؤها ---------- */
+  async function acceptOrder(order) {
+    const db = getDb();
+    if (!db) { App.toast("تعذر الاتصال بالخادم"); return; }
+    const cap = loadCaptainProfile() || { name: "كابتن سريع", phone: "07700000000", car: "مركبة سريع" };
+    const capId = capIdOf(cap);
+    const ref = db.collection("طلبات_الركوب").doc(order.id);
+    try {
+      // معاملة آمنة: لا يقبل الطلب إلا إذا كان ما زال معلقاً (يمنع قبول كابتنين لنفس الطلب)
+      await db.runTransaction(async function (tx) {
+        const snap = await tx.get(ref);
+        if (!snap.exists || snap.data().status !== "pending") throw new Error("taken");
+        tx.update(ref, {
+          "الحالة": "مقبول", status: "accepted", "المرحلة": "accepted",
+          captainId: capId, captainName: cap.name, captainPhone: cap.phone, captainCar: cap.car
+        });
+      });
+    } catch (e) {
+      App.toast(e.message === "taken" ? "سبقك كابتن آخر لهذا الطلب" : "تعذر قبول الرحلة، حاول مجدداً");
+      return;
+    }
+    activeTrip = order;
+    selectedId = null;
+    if (ordersLayer) ordersLayer.clearLayers();
+    $("cNearSheet").classList.remove("open");
+    updateNearCount(0);
+    App.toast("تم قبول الرحلة ✓");
+    pushInbox("تم قبول رحلة من " + (order["من"] || "") + " إلى " + (order["إلى"] || ""));
+
+    // رسم مسار تقريبي: موقعي ← الزبون ← الوجهة
+    const pt = order["إحداثيات العميل"], dp = order["إحداثيات نقطة الإسقاط"];
+    tripLayer.clearLayers();
+    const pts = [capPos];
+    if (validPt(pt)) {
+      const p = [Number(pt[0]), Number(pt[1])];
+      pts.push(p);
+      L.marker(p, { icon: L.divIcon({ className: "", html: '<div style="font-size:26px">🟠</div>', iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(tripLayer);
+    }
+    if (validPt(dp)) {
+      const q = [Number(dp[0]), Number(dp[1])];
+      pts.push(q);
+      L.marker(q, { icon: L.divIcon({ className: "", html: '<div style="font-size:26px">🔵</div>', iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(tripLayer);
+    }
+    if (pts.length > 1) {
+      L.polyline(pts, { color: "#0D25E8", weight: 4, dashArray: "8 8" }).addTo(tripLayer);
+      capMap.fitBounds(L.latLngBounds(pts), { padding: [70, 70] });
+    }
+
+    const target = validPt(pt) ? [Number(pt[0]), Number(pt[1])] : null;
+    $("cReqTitle").textContent = "🚖 الرحلة الجارية الآن";
+    $("cReqActions").innerHTML =
+      (target ? '<button type="button" id="cNavMapBtn" style="flex:1;background:#EFF6FF;color:#1D4ED8;border:none;padding:12px;border-radius:12px;font-weight:900;cursor:pointer">🧭 توجيه</button>' : '') +
+      '<button type="button" id="cDoneTrip" style="flex:2;background:#059669;color:#fff;border:none;padding:12px;border-radius:12px;font-weight:900;cursor:pointer">إنهاء الرحلة واستلام ' + App.fmtDinar(order["رقم الأجرة"]) + ' ✅</button>';
+
+    if (target) {
+      $("cNavMapBtn").onclick = function () {
+        window.open("https://www.google.com/maps/dir/?api=1&destination=" + target[0] + "," + target[1], "_blank");
+      };
+    }
+    $("cDoneTrip").onclick = async function () {
+      const fare = Number(order["رقم الأجرة"] || 0);
+      try {
+        await ref.update({ "الحالة": "مكتمل", status: "completed", "المرحلة": "completed" });
+        await db.collection("wallets").doc(capId).set({ balance: firebase.firestore.FieldValue.increment(fare) }, { merge: true });
+        await db.collection("captain_transactions").add({
+          capId: capId, type: "in", amount: fare, note: "للرحلة SRY-" + order.id.slice(0, 6).toUpperCase(),
+          date: new Date().toLocaleString("ar-IQ"), ts: Date.now()
+        });
+      } catch (e) { App.toast("تعذر إنهاء الرحلة، حاول مجدداً"); return; }
+      activeTrip = null;
+      tripLayer.clearLayers();
+      $("cReqSheet").classList.remove("open");
+      resetReqActions();
+      setFollow(true);
+      if (capMap) capMap.setView(capPos, 16);
+      App.toast("تم إتمام الرحلة وإضافة الأجرة لحسابك ✓");
+      pushInbox("اكتملت الرحلة وأُضيف " + App.fmtDinar(fare) + " إلى رصيدك");
+      renderOrders();
+    };
+  }
+
+  /* ---------- المحفظة والسجل المالي ---------- */
   function syncCaptainWallet() {
-    if (typeof firebase === "undefined" || !firebase.apps.length) return;
-    const cap = loadCaptainProfile() || { phone: "07700000000" };
-    const capId = "cap_" + String(cap.phone).replace(/[^\d]/g, "");
+    const db = getDb();
+    if (!db) return;
+    const capId = capIdOf(loadCaptainProfile());
     if (unsubWallet) unsubWallet();
-    unsubWallet = firebase.firestore().collection("wallets").doc(capId).onSnapshot(doc => {
+    unsubWallet = db.collection("wallets").doc(capId).onSnapshot(function (doc) {
       capBalance = doc.exists ? Number(doc.data().balance || 0) : 0;
       const isNeg = capBalance < 0;
-      const topEl = document.getElementById("cTopBalVal");
-      const bub = document.getElementById("cBalBubble");
-      const fill = document.getElementById("cBalFill");
-
+      const topEl = $("cTopBalVal");
       topEl.textContent = App.fmtDinar(capBalance);
       topEl.style.color = isNeg ? "#DC2626" : "#059669";
-      bub.textContent = capBalance.toLocaleString("en-US");
-      bub.classList.toggle("neg", isNeg);
-      fill.classList.toggle("neg", isNeg);
-
-      document.getElementById("cFinMainBal").textContent = App.fmtDinar(capBalance);
-      document.getElementById("cFinWithdrawable").textContent = App.fmtDinar(Math.max(0, capBalance));
+      $("cBalBubble").textContent = capBalance.toLocaleString("en-US");
+      $("cBalBubble").classList.toggle("neg", isNeg);
+      $("cBalFill").classList.toggle("neg", isNeg);
+      $("cFinMainBal").textContent = App.fmtDinar(capBalance);
+      $("cFinWithdrawable").textContent = App.fmtDinar(Math.max(0, capBalance));
     });
   }
 
   async function openFinHistory() {
-    document.getElementById("cDrawerBg").classList.remove("open");
-    document.getElementById("cFinModal").classList.add("open");
-    const listEl = document.getElementById("cTxList");
+    $("cDrawerBg").classList.remove("open");
+    $("cFinModal").classList.add("open");
+    const listEl = $("cTxList");
     listEl.innerHTML = '<p style="padding:16px;color:#9CA3AF;font-size:13px;text-align:center">جاري تحميل العمليات المالية...</p>';
-    if (typeof firebase === "undefined" || !firebase.apps.length) return;
-    const cap = loadCaptainProfile() || { phone: "07700000000" };
-    const capId = "cap_" + String(cap.phone).replace(/[^\d]/g, "");
-    const snap = await firebase.firestore().collection("captain_transactions").where("capId", "==", capId).get();
-    const rows = new Array();
-    snap.forEach(d => rows.push(d.data()));
-    rows.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-    listEl.innerHTML = rows.length ? rows.map(r =>
-      '<div class="c-tx-row"><span style="font-size:12px;color:#9CA3AF">' + (r.date || "") + '</span><div style="text-align:right"><div><strong style="font-size:14px">' + App.fmtDinar(r.amount) + '</strong> <span class="' + (r.type === "in" ? "c-badge-in" : "c-badge-out") + '">' + (r.type === "in" ? "تزويد" : "سحب") + '</span></div><div style="font-size:11px;color:#9CA3AF;margin-top:3px">' + (r.note || "") + '</div></div></div>'
-    ).join("") : '<p style="padding:24px;text-align:center;color:#9CA3AF;font-size:13px">لا توجد عمليات مالية مسجلة حتى الآن</p>';
+    const db = getDb();
+    if (!db) return;
+    const capId = capIdOf(loadCaptainProfile());
+    try {
+      const snap = await db.collection("captain_transactions").where("capId", "==", capId).get();
+      const rows = [];
+      snap.forEach(function (d) { rows.push(d.data()); });
+      rows.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+      listEl.innerHTML = rows.length ? rows.map(function (r) {
+        return '<div class="c-tx-row"><span style="font-size:12px;color:#9CA3AF">' + esc(r.date || "") + '</span><div style="text-align:right"><div><strong style="font-size:14px">' + App.fmtDinar(r.amount) + '</strong> <span class="' + (r.type === "in" ? "c-badge-in" : "c-badge-out") + '">' + (r.type === "in" ? "تزويد" : "سحب") + '</span></div><div style="font-size:11px;color:#9CA3AF;margin-top:3px">' + esc(r.note || "") + '</div></div></div>';
+      }).join("") : '<p style="padding:24px;text-align:center;color:#9CA3AF;font-size:13px">لا توجد عمليات مالية مسجلة حتى الآن</p>';
+    } catch (e) {
+      listEl.innerHTML = '<p style="padding:24px;text-align:center;color:#F87171;font-size:13px">تعذر تحميل العمليات</p>';
+    }
   }
 
-  document.getElementById("cOpenMenuBtn").onclick = () => document.getElementById("cDrawerBg").classList.add("open");
-  document.getElementById("cCloseDrawer").onclick = () => document.getElementById("cDrawerBg").classList.remove("open");
-  document.getElementById("cMenuEarnings").onclick = openFinHistory;
-  document.getElementById("cMenuHistory").onclick = openFinHistory;
-  document.getElementById("cStatBtn").onclick = openFinHistory;
-  document.getElementById("cNavBonus").onclick = openFinHistory;
-  document.getElementById("cCloseFin").onclick = () => document.getElementById("cFinModal").classList.remove("open");
+  /* ---------- الرسائل (صندوق وارد محلي) ---------- */
+  function getInbox() {
+    try { return JSON.parse(localStorage.getItem("saree_cap_inbox") || "[]"); } catch (e) { return []; }
+  }
+  function pushInbox(text) {
+    const arr = getInbox();
+    arr.unshift({ text: text, time: new Date().toLocaleString("ar-IQ"), read: capView.classList.contains("active") && $("cMsgPanel").classList.contains("open") });
+    localStorage.setItem("saree_cap_inbox", JSON.stringify(arr.slice(0, 50)));
+    refreshMsgDot();
+  }
+  function refreshMsgDot() {
+    const n = getInbox().filter(function (m) { return !m.read; }).length;
+    const dot = $("cMsgDot");
+    dot.textContent = n;
+    dot.classList.toggle("show", n > 0);
+  }
+  function renderMessages() {
+    let arr = getInbox();
+    if (!arr.length) {
+      arr = [{ text: "مرحباً بك في سريع كابتن 👋 فعّل الزر الأزرق لبدء استقبال الطلبات القريبة منك.", time: "رسالة ترحيبية", read: true }];
+    }
+    $("cMsgList").innerHTML = arr.map(function (m) {
+      return '<div class="c-card c-msg"><div style="font-size:13px;font-weight:700;line-height:1.7">' + esc(m.text) + '</div><small>' + esc(m.time) + '</small></div>';
+    }).join("");
+    const all = getInbox().map(function (m) { m.read = true; return m; });
+    localStorage.setItem("saree_cap_inbox", JSON.stringify(all));
+    refreshMsgDot();
+  }
 
-  document.getElementById("cTopUpBtn").onclick = () => {
-    if (typeof App.openAccountScreen === "function") App.openAccountScreen("cards");
-    else App.closeAllOverlays();
+  /* ---------- التنقل السفلي (الدعم / الرسائل / المنزل) ---------- */
+  function setActiveNav(id) {
+    ["cNavSupport", "cNavBonus", "cNavMsgs", "cNavHome"].forEach(function (k) {
+      $(k).classList.toggle("active", k === id);
+    });
+  }
+  function showPanel(which) {
+    $("cMsgPanel").classList.toggle("open", which === "msgs");
+    $("cSupportPanel").classList.toggle("open", which === "support");
+    setActiveNav(which === "msgs" ? "cNavMsgs" : which === "support" ? "cNavSupport" : "cNavHome");
+    if (which === "msgs") renderMessages();
+    // الأزرار العائمة تُخفى عند فتح لوحة كاملة
+    const hide = which !== null;
+    ["cGpsBtn", "cNearBtn"].forEach(function (k) { $(k).style.display = hide ? "none" : "flex"; });
+    document.querySelector(".c-float-pills").style.display = hide ? "none" : "flex";
+    if (hide) { $("cReqSheet").classList.remove("open"); $("cNearSheet").classList.remove("open"); }
+  }
+
+  $("cNavSupport").onclick = function () { showPanel("support"); };
+  $("cNavMsgs").onclick = function () { showPanel("msgs"); };
+  $("cNavHome").onclick = function () {
+    showPanel(null);
+    setFollow(true);
+    if (capMap) { capMap.invalidateSize(); capMap.setView(capPos, 16); }
+    if (isOnline && !activeTrip) renderOrders();
   };
-  document.getElementById("cFinRechargeBtn").onclick = () => {
-    document.getElementById("cFinModal").classList.remove("open");
-    if (typeof App.openAccountScreen === "function") App.openAccountScreen("cards");
-    else App.closeAllOverlays();
+  $("cSupCall").onclick = function () { window.location.href = "tel:" + SUPPORT_PHONE; };
+  $("cSupWa").onclick = function () { window.open("https://wa.me/" + SUPPORT_WHATSAPP, "_blank"); };
+
+  /* ---------- أزرار الخريطة ---------- */
+  $("cGpsBtn").onclick = function () {
+    setFollow(true);
+    if (watchId === null) startTracking();
+    if (capMap) capMap.setView(capPos, 16);
+    App.toast(gotFirstFix ? "تم تحديد موقعك الحالي ✓" : "جاري تحديد موقعك...");
   };
-  document.getElementById("cMenuCustomer").onclick = () => {
-    document.getElementById("cDrawerBg").classList.remove("open");
+  $("cGpsRetry").onclick = function () { stopTracking(); startTracking(); App.toast("جاري إعادة تحديد الموقع..."); };
+
+  $("cNearBtn").onclick = function () {
+    const sheet = $("cNearSheet");
+    sheet.classList.toggle("open");
+    if (sheet.classList.contains("open")) { $("cReqSheet").classList.remove("open"); renderNearList(); }
+    else if (selectedId) { const n = computeNearby().find(function (x) { return x.o.id === selectedId; }); if (n) showOrder(n.o, n.km); }
+  };
+  $("cNearClose").onclick = function () { $("cNearSheet").classList.remove("open"); };
+
+  $("cToggleBal").onclick = function () { $("cBalExp").classList.toggle("open"); };
+
+  /* ---------- إعدادات الرحلة ---------- */
+  function renderSettings() {
+    $("cRadiusSeg").innerHTML = [2, 5, 10, 20].map(function (r) {
+      return '<button type="button" data-r="' + r + '" class="' + (prefs.radius === r ? "on" : "") + '">' + r + ' كم</button>';
+    }).join("");
+    $("cCatSeg").innerHTML = ["توفير", "سوبر", "بلس"].map(function (c) {
+      return '<button type="button" data-c="' + c + '" class="' + (prefs.cats[c] !== false ? "on" : "") + '">' + c + '</button>';
+    }).join("");
+    $("cDestSel").innerHTML = DEST_PRESETS.map(function (d, i) {
+      return '<option value="' + i + '"' + (prefs.destIdx === i ? " selected" : "") + '>' + d.name + '</option>';
+    }).join("");
+  }
+  function refreshPillStates() {
+    $("cIntercityBtn").classList.toggle("on", !!prefs.intercity);
+    $("cDestFilterBtn").classList.toggle("on", prefs.destIdx > 0);
+    $("cDestFilterBtn").textContent = prefs.destIdx > 0 ? "⭐ نحو: " + DEST_PRESETS[prefs.destIdx].name : "⭐ اختيار نقطة الوصول";
+  }
+  $("cRadiusSeg").addEventListener("click", function (e) {
+    const b = e.target.closest("button[data-r]"); if (!b) return;
+    prefs.radius = Number(b.getAttribute("data-r")); renderSettings();
+  });
+  $("cCatSeg").addEventListener("click", function (e) {
+    const b = e.target.closest("button[data-c]"); if (!b) return;
+    const c = b.getAttribute("data-c");
+    prefs.cats[c] = prefs.cats[c] === false; // تبديل
+    if (!Object.values(prefs.cats).some(Boolean)) prefs.cats[c] = true; // لا يجوز إغلاق الكل
+    renderSettings();
+  });
+  function openSettings() { renderSettings(); $("cSetModal").classList.add("open"); }
+  $("cTripSettingsBtn").onclick = openSettings;
+  $("cDestFilterBtn").onclick = openSettings;
+  $("cSetSave").onclick = function () {
+    prefs.destIdx = Number($("cDestSel").value) || 0;
+    savePrefs(); refreshPillStates();
+    $("cSetModal").classList.remove("open");
+    App.toast("تم حفظ الإعدادات ✓");
+    selectedId = null; $("cReqSheet").classList.remove("open");
+    renderOrders();
+  };
+  $("cSetModal").addEventListener("click", function (e) { if (e.target === $("cSetModal")) $("cSetModal").classList.remove("open"); });
+  $("cIntercityBtn").onclick = function () {
+    prefs.intercity = !prefs.intercity; savePrefs(); refreshPillStates();
+    App.toast(prefs.intercity ? "تم تفعيل استقبال طلبات بين المحافظات ✓" : "تم إيقاف طلبات بين المحافظات");
+  };
+  refreshPillStates();
+
+  /* ---------- القائمة الجانبية والمالية ---------- */
+  $("cOpenMenuBtn").onclick = function () { $("cDrawerBg").classList.add("open"); };
+  $("cCloseDrawer").onclick = function () { $("cDrawerBg").classList.remove("open"); };
+  $("cDrawerBg").addEventListener("click", function (e) { if (e.target === $("cDrawerBg")) $("cDrawerBg").classList.remove("open"); });
+  $("cMenuEarnings").onclick = openFinHistory;
+  $("cMenuHistory").onclick = openFinHistory;
+  $("cStatBtn").onclick = openFinHistory;
+  $("cNavBonus").onclick = openFinHistory;
+  $("cMenuSettings").onclick = function () { $("cDrawerBg").classList.remove("open"); openSettings(); };
+  $("cCloseFin").onclick = function () { $("cFinModal").classList.remove("open"); };
+
+  $("cTopUpBtn").onclick = function () {
+    if (typeof App.openAccountScreen === "function") App.openAccountScreen("cards"); else App.closeAllOverlays();
+  };
+  $("cFinRechargeBtn").onclick = function () {
+    $("cFinModal").classList.remove("open");
+    if (typeof App.openAccountScreen === "function") App.openAccountScreen("cards"); else App.closeAllOverlays();
+  };
+  $("cMenuCustomer").onclick = function () {
+    $("cDrawerBg").classList.remove("open");
     App.closeAllOverlays();
   };
-  document.getElementById("cIntercityBtn").onclick = () => App.toast("تم تفعيل استقبال طلبات بين المحافظات ✓");
-  document.getElementById("cDestFilterBtn").onclick = () => App.toast("فلتر نقطة الوصول المفضلة مفعّل ✓");
-  document.getElementById("cTripSettingsBtn").onclick = () => App.toast("إعدادات الرحلة: استقبال جميع الفئات (توفير، سوبر، بلس)");
-  document.getElementById("cNavMsgs").onclick = () => App.toast("لا توجد رسائل جديدة");
-  document.getElementById("cNavSupport").onclick = () => App.toast("دعم كباتن سريع متاح على مدار الساعة");
 });
