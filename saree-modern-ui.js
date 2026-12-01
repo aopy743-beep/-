@@ -2,92 +2,117 @@ window.addEventListener("load", function () {
   const shell = document.querySelector(".app-shell");
   if (!shell) return;
 
-  const BAGHDAD = [33.3152, 44.3661];
+  const BAGHDAD_LAT = 33.3152;
+  const BAGHDAD_LNG = 44.3661;
   const RUSH_EXTRA = 500;
 
-  // متغيرات الزبون
-  let step = "pickup", pickupCoords = [...BAGHDAD], pickupAddr = "بغداد، طريق شمال بغداد السياحي";
-  let dropoffCoords = [33.325, 44.375], dropoffAddr = "", tier = "super";
-  let prices = { super: 2500, saver: 2000, plus: 3000 }, isRush = false, discount = 0;
-  let payMethod = "cash", rideOpts = { ac: true, luggage: false }, activeRideId = null;
+  let step = "pickup";
+  let pickupLat = BAGHDAD_LAT, pickupLng = BAGHDAD_LNG;
+  let pickupAddr = "بغداد، طريق شمال بغداد السياحي";
+  let dropoffLat = 33.3250, dropoffLng = 44.3750;
+  let dropoffAddr = "";
+  let tier = "super";
+  let prices = { super: 2500, saver: 2000, plus: 3000 };
+  let isRush = false, discount = 0, payMethod = "cash";
+  let rideOpts = { ac: true, luggage: false };
+  let activeRideId = null;
+
   let sMap = null, pMarker = null, dMarker = null, rLine = null, pulseMarker = null;
   let progMove = false, geoTimer = null, sugTimer = null;
 
-  // متغيرات الكابتن
-  let isOnline = false, capCoords = [...BAGHDAD], capBalance = 0;
-  let capMap = null, capCarMarker = null, ordersLayer = null;
+  let isOnline = false, capBalance = 0;
+  let capMap = null, ordersLayer = null;
   let unsubOrders = null, unsubWallet = null, activeTrip = null;
 
-  // 1. حقن تنسيقات الزبون والكابتن معاً
+  // 1. حقن التنسيقات البصرية للزبون والكابتن
   const st = document.createElement("style");
   st.textContent = `
-    #sareeModernTaxiView,#sareeCapView{position:relative;width:100%;height:100vh;min-height:620px;overflow:hidden;display:none;flex-direction:column;background:#E5E7EB;z-index:15;}
-    #sareeModernTaxiView.active,#sareeCapView.active{display:flex;}
-    #sareeMapDiv,#capFullMap{position:absolute;inset:0;width:100%;height:100%;z-index:1;}
-    .s-top-btns,.c-top-bar{position:absolute;top:14px;left:14px;right:14px;z-index:500;display:flex;justify-content:space-between;pointer-events:none;}
-    .s-cbtn{pointer-events:auto;width:44px;height:44px;border-radius:50%;background:#fff;border:none;box-shadow:0 4px 12px rgba(0,0,0,.14);font-size:18px;font-weight:800;cursor:pointer;}
-    .c-sq-btn{pointer-events:auto;width:44px;height:44px;border-radius:12px;background:#fff;border:none;box-shadow:0 4px 12px rgba(0,0,0,.14);font-size:18px;font-weight:900;cursor:pointer;}
-    .s-gps{position:absolute;right:14px;bottom:220px;z-index:500;width:44px;height:44px;border-radius:50%;background:#fff;border:none;box-shadow:0 4px 12px rgba(0,0,0,.15);font-size:20px;cursor:pointer;}
-    .s-pin{position:absolute;top:38%;left:50%;transform:translate(-50%,-100%);z-index:450;pointer-events:none;display:flex;flex-direction:column;align-items:center;}
-    .s-pin-o{width:30px;height:30px;border-radius:50%;background:#FF6B00;border:4px solid #fff;box-shadow:0 4px 10px rgba(255,107,0,.45);}
-    .s-pin-b{width:30px;height:30px;border-radius:8px;background:#0D25E8;border:4px solid #fff;box-shadow:0 4px 10px rgba(13,37,232,.45);}
-    .s-pin-s{width:3px;height:14px;background:#374151;}
-    .s-sheet{position:absolute;left:0;right:0;bottom:0;z-index:600;background:#fff;border-radius:24px 24px 0 0;padding:12px 18px 20px;box-shadow:0 -6px 24px rgba(0,0,0,.1);max-height:76%;overflow-y:auto;}
-    .s-handle{width:36px;height:4px;background:#E5E7EB;border-radius:99px;margin:0 auto 12px;}
-    .s-box{background:#F3F4F6;border-radius:14px;padding:11px 14px;display:flex;align-items:center;gap:10px;margin-bottom:12px;}
-    .s-box input{border:none;background:transparent;width:100%;font-size:14px;font-weight:700;outline:none;color:#111827;}
-    .s-dot-o{width:12px;height:12px;border-radius:50%;border:3px solid #FF6B00;flex-shrink:0;}
-    .s-dot-b{width:12px;height:12px;border-radius:3px;border:3px solid #0D25E8;flex-shrink:0;}
-    .s-btn{width:100%;background:#0D25E8;color:#fff;border:none;border-radius:14px;padding:14px;font-size:15px;font-weight:800;cursor:pointer;}
-    .s-obtn{width:100%;background:#fff;color:#0D25E8;border:1.5px solid #0D25E8;border-radius:14px;padding:12px;font-size:14px;font-weight:800;cursor:pointer;}
-    .s-gbtn{width:100%;background:#fff;color:#111827;border:1.5px solid #D1D5DB;border-radius:14px;padding:12px;font-size:14px;font-weight:800;cursor:pointer;}
-    .s-item{display:flex;align-items:center;justify-content:space-between;padding:11px 4px;border-bottom:1px solid #F3F4F6;cursor:pointer;}
-    .s-tier{display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:14px;margin-bottom:6px;cursor:pointer;border:1.5px solid transparent;}
-    .s-tier.sel{background:#EEF2FF;border-color:#C7D2FE;}
-    .s-opts{display:flex;border-top:1px solid #F3F4F6;border-bottom:1px solid #F3F4F6;margin:10px 0 14px;padding:10px 0;}
-    .s-opt{flex:1;text-align:center;font-size:13px;font-weight:800;color:#374151;cursor:pointer;}
-    .s-opt:first-child{border-left:1px solid #E5E7EB;}
-    .s-pulse{width:100px;height:100px;border-radius:50%;background:rgba(13,37,232,.18);border:2px solid #0D25E8;animation:sp 1.6s infinite;}
-    @keyframes sp{0%{transform:scale(.6);opacity:.9}100%{transform:scale(1.7);opacity:0}}
-    .s-mod{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:3000;display:none;align-items:flex-end;justify-content:center;}
-    .s-mod.open{display:flex;}
-    .s-mcard{background:#fff;width:100%;max-width:480px;border-radius:24px 24px 0 0;padding:20px;}
+    #sareeModernTaxiView, #sareeCapView {
+      position: fixed; inset: 0; max-width: 480px; margin: 0 auto;
+      background: #E5E7EB; z-index: 2200; display: none; flex-direction: column; overflow: hidden;
+    }
+    #sareeModernTaxiView.active, #sareeCapView.active { display: flex; }
+    #sareeMapDiv, #capFullMap { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+    .s-top-btns, .c-top-bar {
+      position: absolute; top: 14px; left: 14px; right: 14px; z-index: 500;
+      display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none;
+    }
+    .s-cbtn {
+      pointer-events: auto; width: 44px; height: 44px; border-radius: 50%; background: #fff;
+      border: none; box-shadow: 0 4px 12px rgba(0,0,0,.15); font-size: 18px; font-weight: 800; cursor: pointer;
+    }
+    .c-sq-btn {
+      pointer-events: auto; width: 44px; height: 44px; border-radius: 12px; background: #fff;
+      border: none; box-shadow: 0 4px 12px rgba(0,0,0,.15); font-size: 18px; font-weight: 900; cursor: pointer;
+    }
+    .s-gps {
+      position: absolute; right: 14px; bottom: 230px; z-index: 500; width: 44px; height: 44px;
+      border-radius: 50%; background: #fff; border: none; box-shadow: 0 4px 12px rgba(0,0,0,.15); font-size: 20px; cursor: pointer;
+    }
+    .s-pin {
+      position: absolute; top: 38%; left: 50%; transform: translate(-50%, -100%);
+      z-index: 450; pointer-events: none; display: flex; flex-direction: column; align-items: center;
+    }
+    .s-pin-o { width: 30px; height: 30px; border-radius: 50%; background: #FF6B00; border: 4px solid #fff; box-shadow: 0 4px 10px rgba(255,107,0,.45); }
+    .s-pin-b { width: 30px; height: 30px; border-radius: 8px; background: #0D25E8; border: 4px solid #fff; box-shadow: 0 4px 10px rgba(13,37,232,.45); }
+    .s-pin-s { width: 3px; height: 14px; background: #374151; }
+    .s-sheet {
+      position: absolute; left: 0; right: 0; bottom: 0; z-index: 600; background: #fff;
+      border-radius: 24px 24px 0 0; padding: 12px 18px 22px; box-shadow: 0 -6px 24px rgba(0,0,0,.12); max-height: 76%; overflow-y: auto;
+    }
+    .s-handle { width: 36px; height: 4px; background: #E5E7EB; border-radius: 99px; margin: 0 auto 12px; }
+    .s-box { background: #F3F4F6; border-radius: 14px; padding: 11px 14px; display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .s-box input { border: none; background: transparent; width: 100%; font-size: 14px; font-weight: 700; outline: none; color: #111827; }
+    .s-dot-o { width: 12px; height: 12px; border-radius: 50%; border: 3px solid #FF6B00; flex-shrink: 0; }
+    .s-dot-b { width: 12px; height: 12px; border-radius: 3px; border: 3px solid #0D25E8; flex-shrink: 0; }
+    .s-btn { width: 100%; background: #0D25E8; color: #fff; border: none; border-radius: 14px; padding: 14px; font-size: 15px; font-weight: 800; cursor: pointer; }
+    .s-obtn { width: 100%; background: #fff; color: #0D25E8; border: 1.5px solid #0D25E8; border-radius: 14px; padding: 12px; font-size: 14px; font-weight: 800; cursor: pointer; }
+    .s-gbtn { width: 100%; background: #fff; color: #111827; border: 1.5px solid #D1D5DB; border-radius: 14px; padding: 12px; font-size: 14px; font-weight: 800; cursor: pointer; }
+    .s-item { display: flex; align-items: center; justify-content: space-between; padding: 11px 4px; border-bottom: 1px solid #F3F4F6; cursor: pointer; }
+    .s-tier { display: flex; align-items: center; justify-content: space-between; padding: 12px; border-radius: 14px; margin-bottom: 6px; cursor: pointer; border: 1.5px solid transparent; }
+    .s-tier.sel { background: #EEF2FF; border-color: #C7D2FE; }
+    .s-opts { display: flex; border-top: 1px solid #F3F4F6; border-bottom: 1px solid #F3F4F6; margin: 10px 0 14px; padding: 10px 0; }
+    .s-opt { flex: 1; text-align: center; font-size: 13px; font-weight: 800; color: #374151; cursor: pointer; }
+    .s-opt:first-child { border-left: 1px solid #E5E7EB; }
+    .s-pulse { width: 100px; height: 100px; border-radius: 50%; background: rgba(13,37,232,.18); border: 2px solid #0D25E8; animation: sp 1.6s infinite; }
+    @keyframes sp { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.7); opacity: 0; } }
+    .s-mod { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 3500; display: none; align-items: flex-end; justify-content: center; }
+    .s-mod.open { display: flex; }
+    .s-mcard { background: #fff; width: 100%; max-width: 480px; border-radius: 24px 24px 0 0; padding: 20px; }
 
-    /* تنسيقات وضع الكابتن */
-    .c-bal-card{pointer-events:auto;background:#fff;border-radius:16px;padding:10px 14px;box-shadow:0 6px 18px rgba(0,0,0,.14);min-width:190px;text-align:center;}
-    .c-bal-row{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;font-weight:900;font-size:14px;}
-    .c-bal-exp{display:none;margin-top:10px;padding-top:10px;border-top:1px solid #F3F4F6;}
-    .c-bal-exp.open{display:block;}
-    .c-prog{height:8px;background:#E5E7EB;border-radius:99px;overflow:hidden;margin:6px 0;}
-    .c-prog-fill{height:100%;background:#10B981;width:75%;}
-    .c-float-pills{position:absolute;left:14px;right:14px;bottom:135px;z-index:500;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;}
-    .c-pill{pointer-events:auto;background:#fff;border:none;border-radius:12px;padding:9px 12px;font-size:12px;font-weight:800;color:#1F2937;box-shadow:0 4px 12px rgba(0,0,0,.12);display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:8px;}
-    .c-go-banner{position:absolute;left:50%;transform:translateX(-50%);bottom:82px;z-index:510;background:#1D4ED8;color:#fff;border:none;border-radius:12px;padding:9px 18px;font-size:13px;font-weight:800;box-shadow:0 4px 14px rgba(29,78,216,.35);white-space:nowrap;cursor:pointer;}
-    .c-go-banner.online{background:#059669;}
-    .c-nav{position:absolute;left:0;right:0;bottom:0;height:68px;background:#fff;z-index:520;display:flex;justify-content:space-around;align-items:center;border-top:1px solid #E5E7EB;padding:0 6px;}
-    .c-nitem{background:none;border:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:800;color:#6B7280;cursor:pointer;flex:1;}
-    .c-nitem.active{color:#1D4ED8;}
-    .c-power-btn{width:54px;height:54px;border-radius:50%;background:#1D4ED8;color:#fff;border:4px solid #fff;box-shadow:0 4px 14px rgba(29,78,216,.4);font-size:22px;display:flex;align-items:center;justify-content:center;margin-top:-22px;cursor:pointer;}
-    .c-power-btn.online{background:#10B981;}
-    .c-req-sheet{position:absolute;left:12px;right:12px;bottom:76px;z-index:650;background:#fff;border-radius:20px;padding:16px;box-shadow:0 8px 28px rgba(0,0,0,.22);border:2px solid #1D4ED8;display:none;}
-    .c-req-sheet.open{display:block;}
-    .c-drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3000;display:none;}
-    .c-drawer-bg.open{display:flex;}
-    .c-drawer{width:84%;max-width:340px;background:#18191C;color:#fff;height:100%;padding:20px 16px;display:flex;flex-direction:column;margin-left:auto;}
-    .c-ditem{display:flex;align-items:center;justify-content:space-between;padding:15px 6px;border-bottom:1px solid #27292E;font-size:14px;font-weight:700;cursor:pointer;}
-    .c-fin-modal{position:fixed;inset:0;background:#141518;color:#fff;z-index:3100;display:none;flex-direction:column;overflow-y:auto;}
-    .c-fin-modal.open{display:flex;}
-    .c-tx-row{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid #24262B;}
-    .c-badge-in{background:#10B981;color:#052E16;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:900;}
-    .c-badge-out{background:#374151;color:#E5E7EB;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:900;}
+    .c-bal-card { pointer-events: auto; background: #fff; border-radius: 16px; padding: 10px 14px; box-shadow: 0 6px 18px rgba(0,0,0,.15); min-width: 190px; text-align: center; }
+    .c-bal-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; font-weight: 900; font-size: 14px; }
+    .c-bal-exp { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid #F3F4F6; }
+    .c-bal-exp.open { display: block; }
+    .c-prog { height: 8px; background: #E5E7EB; border-radius: 99px; overflow: hidden; margin: 6px 0; }
+    .c-prog-fill { height: 100%; background: #10B981; width: 75%; }
+    .c-float-pills { position: absolute; left: 14px; right: 14px; bottom: 135px; z-index: 500; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+    .c-pill { pointer-events: auto; background: #fff; border: none; border-radius: 12px; padding: 9px 12px; font-size: 12px; font-weight: 800; color: #1F2937; box-shadow: 0 4px 12px rgba(0,0,0,.12); display: flex; align-items: center; gap: 6px; cursor: pointer; margin-top: 8px; }
+    .c-go-banner { position: absolute; left: 50%; transform: translateX(-50%); bottom: 82px; z-index: 510; background: #1D4ED8; color: #fff; border: none; border-radius: 12px; padding: 9px 18px; font-size: 13px; font-weight: 800; box-shadow: 0 4px 14px rgba(29,78,216,.35); white-space: nowrap; cursor: pointer; }
+    .c-go-banner.online { background: #059669; }
+    .c-nav { position: absolute; left: 0; right: 0; bottom: 0; height: 68px; background: #fff; z-index: 520; display: flex; justify-content: space-around; align-items: center; border-top: 1px solid #E5E7EB; padding: 0 6px; }
+    .c-nitem { background: none; border: none; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; font-weight: 800; color: #6B7280; cursor: pointer; flex: 1; }
+    .c-nitem.active { color: #1D4ED8; }
+    .c-power-btn { width: 54px; height: 54px; border-radius: 50%; background: #1D4ED8; color: #fff; border: 4px solid #fff; box-shadow: 0 4px 14px rgba(29,78,216,.4); font-size: 22px; display: flex; align-items: center; justify-content: center; margin-top: -22px; cursor: pointer; }
+    .c-power-btn.online { background: #10B981; }
+    .c-req-sheet { position: absolute; left: 12px; right: 12px; bottom: 76px; z-index: 650; background: #fff; border-radius: 20px; padding: 16px; box-shadow: 0 8px 28px rgba(0,0,0,.22); border: 2px solid #1D4ED8; display: none; }
+    .c-req-sheet.open { display: block; }
+    .c-drawer-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 3600; display: none; }
+    .c-drawer-bg.open { display: flex; }
+    .c-drawer { width: 84%; max-width: 340px; background: #18191C; color: #fff; height: 100%; padding: 20px 16px; display: flex; flex-direction: column; margin-left: auto; }
+    .c-ditem { display: flex; align-items: center; justify-content: space-between; padding: 15px 6px; border-bottom: 1px solid #27292E; font-size: 14px; font-weight: 700; cursor: pointer; }
+    .c-fin-modal { position: fixed; inset: 0; background: #141518; color: #fff; z-index: 3700; display: none; flex-direction: column; overflow-y: auto; }
+    .c-fin-modal.open { display: flex; }
+    .c-tx-row { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid #24262B; }
+    .c-badge-in { background: #10B981; color: #052E16; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 900; }
+    .c-badge-out { background: #374151; color: #E5E7EB; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 900; }
   `;
   document.head.appendChild(st);
 
-  // 2. حقن شاشة الزبون + شاشة الكابتن
+  // 2. حقن واجهة الزبون والكابتن
   const wrapper = document.createElement("div");
   wrapper.innerHTML = `
-    <!-- شاشة حجز الزبون -->
-    <div id="sareeModernTaxiView" class="view-section">
+    <div id="sareeModernTaxiView">
       <div id="sareeMapDiv"></div>
       <div class="s-top-btns">
         <button type="button" class="s-cbtn" id="sAccBtn">👤</button>
@@ -159,8 +184,7 @@ window.addEventListener("load", function () {
       </div></div>
     </div>
 
-    <!-- شاشة وضع الكابتن المتكاملة -->
-    <div id="sareeCapView" class="view-section">
+    <div id="sareeCapView">
       <div id="capFullMap"></div>
       <div class="c-top-bar">
         <button type="button" class="c-sq-btn" id="cStatBtn">📊</button>
@@ -246,45 +270,57 @@ window.addEventListener("load", function () {
       </div>
     </div>
   `;
-  shell.appendChild(wrapper);
+  document.body.appendChild(wrapper);
 
   const view = document.getElementById("sareeModernTaxiView");
   const capView = document.getElementById("sareeCapView");
   const toast = (m) => (typeof showToast === "function" ? showToast(m) : alert(m));
   const fmt = (n) => Number(n || 0).toLocaleString("en-US") + " دينار";
 
-  // 3. منطق خريطة وحجز الزبون
   function initMap() {
     if (sMap || typeof L === "undefined") return;
-    sMap = L.map("sareeMapDiv", { zoomControl: false }).setView(pickupCoords, 15);
+    sMap = L.map("sareeMapDiv", { zoomControl: false }).setView(new Array(pickupLat, pickupLng), 15);
     L.tileLayer("https://{s}{z}/{x}/{y}{r}.png", { maxZoom: 19 }).addTo(sMap);
     sMap.on("moveend", () => {
       if (progMove) return;
       const c = sMap.getCenter();
-      const pt = [Number(c.lat.toFixed(6)), Number(c.lng.toFixed(6))];
-      if (step === "pickup") { pickupCoords = pt; revGeo(pt, a => { pickupAddr = a; document.getElementById("sPickupInp").value = a; }); }
-      else if (step === "pin") { dropoffCoords = pt; revGeo(pt, a => { dropoffAddr = a; document.getElementById("sPinText").value = a; }); }
+      if (step === "pickup") {
+        pickupLat = Number(c.lat.toFixed(6));
+        pickupLng = Number(c.lng.toFixed(6));
+        revGeo(pickupLat, pickupLng, a => { pickupAddr = a; document.getElementById("sPickupInp").value = a; });
+      } else if (step === "pin") {
+        dropoffLat = Number(c.lat.toFixed(6));
+        dropoffLng = Number(c.lng.toFixed(6));
+        revGeo(dropoffLat, dropoffLng, a => { dropoffAddr = a; document.getElementById("sPinText").value = a; });
+      }
     });
   }
 
-  function revGeo(c, cb) {
+  function revGeo(lat, lng, cb) {
     clearTimeout(geoTimer);
     geoTimer = setTimeout(async () => {
       try {
-        const r = await fetch(`https://openstreetmap.org{c[0]}&lon=${c[1]}&accept-language=ar`);
+        const r = await fetch("https://openstreetmap.org" + lat + "&lon=" + lng + "&accept-language=ar");
         const d = await r.json();
-        cb(`بغداد، ${d?.address?.road || d?.address?.suburb || "طريق بغداد"}`);
-      } catch (_) { cb(`بغداد (${c[0].toFixed(4)}, ${c[1].toFixed(4)})`); }
+        const road = (d && d.address && (d.address.road || d.address.suburb)) || "طريق بغداد";
+        cb("بغداد، " + road);
+      } catch (_) {
+        cb("بغداد (" + lat.toFixed(4) + ", " + lng.toFixed(4) + ")");
+      }
     }, 350);
   }
 
   function calcFares() {
     const R = 6371, rad = x => x * Math.PI / 180;
-    const dLat = rad(dropoffCoords[0] - pickupCoords[0]), dLon = rad(dropoffCoords[1] - pickupCoords[1]);
-    const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(pickupCoords[0])) * Math.cos(rad(dropoffCoords[0])) * Math.sin(dLon / 2) ** 2;
+    const dLat = rad(dropoffLat - pickupLat), dLon = rad(dropoffLng - pickupLng);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(pickupLat)) * Math.cos(rad(dropoffLat)) * Math.sin(dLon / 2) ** 2;
     const km = Math.max(1, 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
     const base = Math.max(2000, Math.round((1500 + km * 450) / 250) * 250);
-    prices = { saver: Math.max(1500, base - discount), super: Math.max(2000, base + 500 - discount), plus: Math.max(2500, base + 1000 - discount) };
+    prices = {
+      saver: Math.max(1500, base - discount),
+      super: Math.max(2000, base + 500 - discount),
+      plus: Math.max(2500, base + 1000 - discount)
+    };
     document.getElementById("spSuper").textContent = fmt(prices.super);
     document.getElementById("spSaver").textContent = fmt(prices.saver);
     document.getElementById("spPlus").textContent = fmt(prices.plus);
@@ -294,27 +330,33 @@ window.addEventListener("load", function () {
   function updateTierUI() {
     document.querySelectorAll(".s-tier").forEach(el => el.classList.toggle("sel", el.dataset.t === tier));
     const names = { super: "سوبر", saver: "توفير", plus: "بلس" };
-    document.getElementById("sOrderBtn").textContent = `طلب ${names[tier]}`;
+    document.getElementById("sOrderBtn").textContent = "طلب " + names[tier];
   }
 
   function drawRoute(pulse) {
     if (!sMap) return;
-    [pMarker, dMarker, rLine, pulseMarker].forEach(l => l && sMap.removeLayer(l));
-    pMarker = L.marker(pickupCoords).addTo(sMap).bindPopup("الانطلاق");
-    dMarker = L.marker(dropoffCoords).addTo(sMap).bindPopup("الوصول");
-    if (pulse) pulseMarker = L.marker(pickupCoords, { icon: L.divIcon({ className: "", html: '<div class="s-pulse"></div>', iconSize: [100, 100], iconAnchor: [50, 50] }) }).addTo(sMap);
-    rLine = L.polyline([pickupCoords, dropoffCoords], { color: "#0D25E8", weight: 4 }).addTo(sMap);
+    new Array(pMarker, dMarker, rLine, pulseMarker).forEach(l => l && sMap.removeLayer(l));
+    const p1 = new Array(pickupLat, pickupLng);
+    const p2 = new Array(dropoffLat, dropoffLng);
+    pMarker = L.marker(p1).addTo(sMap).bindPopup("الانطلاق");
+    dMarker = L.marker(p2).addTo(sMap).bindPopup("الوصول");
+    if (pulse) {
+      pulseMarker = L.marker(p1, {
+        icon: L.divIcon({ className: "", html: '<div class="s-pulse"></div>', iconSize: new Array(100, 100), iconAnchor: new Array(50, 50) })
+      }).addTo(sMap);
+    }
+    rLine = L.polyline(new Array(p1, p2), { color: "#0D25E8", weight: 4 }).addTo(sMap);
     progMove = true;
-    sMap.fitBounds(L.latLngBounds([pickupCoords, dropoffCoords]), { padding: [50, 50], maxZoom: 15 });
+    sMap.fitBounds(L.latLngBounds(new Array(p1, p2)), { padding: new Array(60, 60), maxZoom: 15 });
     setTimeout(() => { progMove = false; }, 350);
   }
 
   function setStep(s) {
     step = s;
-    ["sStepPickup", "sStepDropoff", "sStepPin", "sStepTiers", "sStepSearch"].forEach(id => document.getElementById(id).style.display = "none");
+    new Array("sStepPickup", "sStepDropoff", "sStepPin", "sStepTiers", "sStepSearch").forEach(id => document.getElementById(id).style.display = "none");
     const pin = document.getElementById("sCenterPin"), head = document.getElementById("sPinHead"), gps = document.getElementById("sGpsBtn");
     if (s === "pickup") {
-      [pMarker, dMarker, rLine, pulseMarker].forEach(l => l && sMap && sMap.removeLayer(l));
+      new Array(pMarker, dMarker, rLine, pulseMarker).forEach(l => l && sMap && sMap.removeLayer(l));
       document.getElementById("sStepPickup").style.display = "block"; pin.style.display = "flex"; head.className = "s-pin-o"; gps.style.display = "block";
     } else if (s === "dropoff") {
       document.getElementById("sStepDropoff").style.display = "block"; pin.style.display = "none"; gps.style.display = "none";
@@ -328,23 +370,20 @@ window.addEventListener("load", function () {
   }
 
   function openSareeTaxi() {
-    shell.querySelectorAll(".view-section").forEach(v => v.classList.remove("active"));
     view.classList.add("active");
-    const nav = document.getElementById("sareeBottomNav");
-    if (nav) nav.style.display = "none";
     initMap();
     setTimeout(() => sMap && sMap.invalidateSize(), 150);
     setStep("pickup");
   }
 
-  // 4. منطق وضع الكابتن المتكامل
   function initCapMap() {
     if (capMap || typeof L === "undefined") return;
-    capMap = L.map("capFullMap", { zoomControl: false }).setView(capCoords, 15);
+    const center = new Array(BAGHDAD_LAT, BAGHDAD_LNG);
+    capMap = L.map("capFullMap", { zoomControl: false }).setView(center, 15);
     L.tileLayer("https://{s}{z}/{x}/{y}{r}.png", { maxZoom: 19 }).addTo(capMap);
     ordersLayer = L.layerGroup().addTo(capMap);
-    capCarMarker = L.marker(capCoords, {
-      icon: L.divIcon({ className: "", html: `<div style="font-size:28px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))">🚘</div>`, iconSize: [32, 32], iconAnchor: [16, 16] })
+    L.marker(center, {
+      icon: L.divIcon({ className: "", html: '<div style="font-size:28px">🚘</div>', iconSize: new Array(32, 32), iconAnchor: new Array(16, 16) })
     }).addTo(capMap);
   }
 
@@ -359,33 +398,33 @@ window.addEventListener("load", function () {
 
   function openCaptainDashboard() {
     loadCaptainProfile();
-    shell.querySelectorAll(".view-section").forEach(v => v.classList.remove("active"));
     capView.classList.add("active");
-    const nav = document.getElementById("sareeBottomNav");
-    if (nav) nav.style.display = "none";
     initCapMap();
     setTimeout(() => capMap && capMap.invalidateSize(), 150);
     syncCaptainWallet();
   }
 
-  // ربط أزرار التطبيق الأصلي بواجهتي الزبون والكابتن
   document.addEventListener("click", function (e) {
     if (e.target.closest("#patchTaxiBtn, #bannerOrderTaxiBtn, #accGoTaxiRow")) {
-      e.preventDefault(); e.stopImmediatePropagation(); openSareeTaxi();
+      e.preventDefault(); e.stopImmediatePropagation();
+      openSareeTaxi();
     }
-    if (e.target.closest("#saveCapBtn")) { setTimeout(openCaptainDashboard, 250); }
+    if (e.target.closest("#saveCapBtn")) {
+      setTimeout(openCaptainDashboard, 250);
+    }
     if (e.target.closest("#accGoCaptainRow") && localStorage.getItem("saree_cap_data")) {
-      e.preventDefault(); e.stopImmediatePropagation(); openCaptainDashboard();
+      e.preventDefault(); e.stopImmediatePropagation();
+      openCaptainDashboard();
     }
   }, true);
 
-  // أحداث الزبون
   document.getElementById("sGpsBtn").onclick = () => {
-    navigator.geolocation?.getCurrentPosition(pos => {
-      const c = [Number(pos.coords.latitude.toFixed(6)), Number(pos.coords.longitude.toFixed(6))];
-      progMove = true; sMap.setView(c, 16); setTimeout(() => { progMove = false; }, 300);
-      if (step === "pickup") { pickupCoords = c; revGeo(c, a => { pickupAddr = a; document.getElementById("sPickupInp").value = a; }); }
-      else if (step === "pin") { dropoffCoords = c; revGeo(c, a => { dropoffAddr = a; document.getElementById("sPinText").value = a; }); }
+    if (!navigator.geolocation) return toast("GPS غير مدعوم");
+    navigator.geolocation.getCurrentPosition(pos => {
+      const lat = Number(pos.coords.latitude.toFixed(6)), lng = Number(pos.coords.longitude.toFixed(6));
+      progMove = true; sMap.setView(new Array(lat, lng), 16); setTimeout(() => { progMove = false; }, 300);
+      if (step === "pickup") { pickupLat = lat; pickupLng = lng; revGeo(lat, lng, a => { pickupAddr = a; document.getElementById("sPickupInp").value = a; }); }
+      else if (step === "pin") { dropoffLat = lat; dropoffLng = lng; revGeo(lat, lng, a => { dropoffAddr = a; document.getElementById("sPinText").value = a; }); }
     }, () => toast("تأكد من تفعيل GPS"));
   };
   document.getElementById("sConfirmPickup").onclick = () => { pickupAddr = document.getElementById("sPickupInp").value.trim() || pickupAddr; setStep("dropoff"); };
@@ -393,12 +432,12 @@ window.addEventListener("load", function () {
     const q = e.target.value.trim(); clearTimeout(sugTimer); if (q.length < 2) return;
     sugTimer = setTimeout(async () => {
       try {
-        const r = await fetch(`https://openstreetmap.org{encodeURIComponent(q + " بغداد")}&accept-language=ar`);
+        const r = await fetch("https://openstreetmap.org" + encodeURIComponent(q + " بغداد") + "&accept-language=ar");
         const arr = await r.json();
-        if (arr.length) {
+        if (arr && arr.length) {
           document.getElementById("sSugList").innerHTML = arr.map(x => {
-            const t = x.display_name.split("،")[0];
-            return `<div class="s-item" data-n="${t}" data-lat="${x.lat}" data-lng="${x.lon}"><div><strong style="font-size:13px;display:block">${t}</strong><span style="font-size:11px;color:#6B7280">${x.display_name.slice(0, 50)}</span></div><span>📍</span></div>`;
+            const t = x.display_name.split("،").at(0);
+            return '<div class="s-item" data-n="' + t + '" data-lat="' + x.lat + '" data-lng="' + x.lon + '"><div><strong style="font-size:13px;display:block">' + t + '</strong><span style="font-size:11px;color:#6B7280">' + x.display_name.slice(0, 50) + '</span></div><span>📍</span></div>';
           }).join("");
         }
       } catch (_) {}
@@ -406,7 +445,7 @@ window.addEventListener("load", function () {
   };
   document.getElementById("sSugList").onclick = (e) => {
     const it = e.target.closest(".s-item"); if (!it) return;
-    dropoffAddr = it.dataset.n; dropoffCoords = [Number(it.dataset.lat), Number(it.dataset.lng)]; setStep("tiers");
+    dropoffAddr = it.dataset.n; dropoffLat = Number(it.dataset.lat); dropoffLng = Number(it.dataset.lng); setStep("tiers");
   };
   document.getElementById("sPickByPin").onclick = () => setStep("pin");
   document.getElementById("sConfirmPin").onclick = () => setStep("tiers");
@@ -427,10 +466,10 @@ window.addEventListener("load", function () {
   };
   document.getElementById("sOrderBtn").onclick = async () => {
     const names = { super: "سوبر", saver: "توفير", plus: "بلس" }, fare = prices[tier]; isRush = false;
-    document.getElementById("sSearchTitle").textContent = `البحث عن أقرب سائق ${names[tier]}`;
+    document.getElementById("sSearchTitle").textContent = "البحث عن أقرب سائق " + names[tier];
     document.getElementById("sSumFrom").textContent = pickupAddr; document.getElementById("sSumTo").textContent = dropoffAddr;
     document.getElementById("sSumFare").textContent = fmt(fare); document.getElementById("sRushTag").style.display = "none";
-    const rBtn = document.getElementById("sRushBtn"); rBtn.disabled = false; rBtn.textContent = `انا مستعجل كثيرا (+${RUSH_EXTRA} دينار)`;
+    const rBtn = document.getElementById("sRushBtn"); rBtn.disabled = false; rBtn.textContent = "انا مستعجل كثيرا (+" + RUSH_EXTRA + " دينار)";
     setStep("searching");
     if (typeof firebase !== "undefined" && firebase.apps.length) {
       const ref = await firebase.firestore().collection("طلبات_الركوب").add({
@@ -439,7 +478,7 @@ window.addEventListener("load", function () {
         "رقم الأجرة": fare, fareText: fare.toLocaleString("en-US") + " د.ع",
         "مستعجل": false, "طريقة الدفع": payMethod === "wallet" ? "المحفظة" : "نقداً",
         "خيارات الرحلة": rideOpts, "الحالة": "معلق", status: "pending", "المرحلة": "pending",
-        "إحداثيات العميل": pickupCoords, "إحداثيات نقطة الإسقاط": dropoffCoords,
+        "إحداثيات العميل": new Array(pickupLat, pickupLng), "إحداثيات نقطة الإسقاط": new Array(dropoffLat, dropoffLng),
         "تم إنشاؤه في": new Date().toLocaleString("ar-IQ"), "الطابع الزمني": Date.now()
       });
       activeRideId = ref.id;
@@ -449,7 +488,7 @@ window.addEventListener("load", function () {
   document.getElementById("sRushBtn").onclick = async function () {
     if (isRush) return; isRush = true; const newFare = prices[tier] + RUSH_EXTRA; prices[tier] = newFare;
     document.getElementById("sSumFare").textContent = fmt(newFare); document.getElementById("sRushTag").style.display = "inline-block";
-    this.textContent = `تمت إضافة أولوية الاستعجال (+${RUSH_EXTRA} دينار) ⚡`; this.disabled = true;
+    this.textContent = "تمت إضافة أولوية الاستعجال (+" + RUSH_EXTRA + " دينار) ⚡"; this.disabled = true;
     if (activeRideId && typeof firebase !== "undefined" && firebase.apps.length) {
       await firebase.firestore().collection("طلبات_الركوب").doc(activeRideId).update({ "رقم الأجرة": newFare, fareText: newFare.toLocaleString("en-US") + " د.ع", "مستعجل": true }).catch(() => {});
     }
@@ -464,10 +503,13 @@ window.addEventListener("load", function () {
   document.getElementById("sBackBtn").onclick = () => {
     if (step === "dropoff") setStep("pickup");
     else if (step === "pin" || step === "tiers") setStep("dropoff");
-    else { view.classList.remove("active"); document.getElementById("sareeHomePatch")?.classList.add("active"); const nav = document.getElementById("sareeBottomNav"); if (nav) nav.style.display = "flex"; }
+    else view.classList.remove("active");
+  };
+  document.getElementById("sAccBtn").onclick = () => {
+    view.classList.remove("active");
+    document.getElementById("pNavAccount")?.click();
   };
 
-  // أحداث الكابتن
   document.getElementById("cToggleBal").onclick = () => document.getElementById("cBalExp").classList.toggle("open");
   function toggleOnline() {
     isOnline = !isOnline;
@@ -486,23 +528,23 @@ window.addEventListener("load", function () {
     unsubOrders = firebase.firestore().collection("طلبات_الركوب").where("status", "==", "pending").onSnapshot(snap => {
       if (!isOnline || activeTrip) return;
       if (ordersLayer) ordersLayer.clearLayers();
-      const list = []; snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+      const list = new Array(); snap.forEach(d => list.push({ id: d.id, ...d.data() }));
       list.sort((a, b) => (b["مستعجل"] ? 1 : 0) - (a["مستعجل"] ? 1 : 0));
       list.forEach(o => {
         const pt = o["إحداثيات العميل"];
         if (ordersLayer && Array.isArray(pt) && pt.length === 2) L.circleMarker(pt, { radius: 9, color: "#FF6B00", fillColor: "#FF6B00", fillOpacity: 0.9 }).addTo(ordersLayer);
       });
-      if (list.length > 0) showOrder(list[0]);
+      if (list.length > 0) showOrder(list.at(0));
       else document.getElementById("cReqSheet").classList.remove("open");
     });
   }
 
   function showOrder(order) {
     const sheet = document.getElementById("cReqSheet");
-    document.getElementById("cReqTitle").textContent = `🔔 طلب (${order["فئة الرحلة"] || "سوبر"})${order["مستعجل"] ? " ⚡ مستعجل" : ""}`;
+    document.getElementById("cReqTitle").textContent = "🔔 طلب (" + (order["فئة الرحلة"] || "سوبر") + ")" + (order["مستعجل"] ? " ⚡ مستعجل" : "");
     document.getElementById("cReqFare").textContent = fmt(order["رقم الأجرة"]);
-    document.getElementById("cReqFrom").textContent = `🟠 من: ${order["من"]}`;
-    document.getElementById("cReqTo").textContent = `🔵 إلى: ${order["إلى"]}`;
+    document.getElementById("cReqFrom").textContent = "🟠 من: " + order["من"];
+    document.getElementById("cReqTo").textContent = "🔵 إلى: " + order["إلى"];
     sheet.classList.add("open");
     document.getElementById("cAcceptBtn").onclick = async () => {
       const cap = loadCaptainProfile() || { name: "كابتن سريع", phone: "07700000000", car: "مركبة سريع" };
@@ -514,14 +556,14 @@ window.addEventListener("load", function () {
       activeTrip = order; toast("تم قبول الرحلة ✓");
       const act = document.getElementById("cReqActions");
       document.getElementById("cReqTitle").textContent = "🚖 الرحلة الجارية الآن";
-      act.innerHTML = `<button type="button" id="cDoneTrip" style="width:100%;background:#059669;color:#fff;border:none;padding:12px;border-radius:12px;font-weight:900;cursor:pointer">إنهاء الرحلة واستلام ${fmt(order["رقم الأجرة"])} ✅</button>`;
+      act.innerHTML = '<button type="button" id="cDoneTrip" style="width:100%;background:#059669;color:#fff;border:none;padding:12px;border-radius:12px;font-weight:900;cursor:pointer">إنهاء الرحلة واستلام ' + fmt(order["رقم الأجرة"]) + ' ✅</button>';
       document.getElementById("cDoneTrip").onclick = async () => {
         const fare = Number(order["رقم الأجرة"] || 0);
         await firebase.firestore().collection("طلبات_الركوب").doc(order.id).update({ "الحالة": "مكتمل", status: "completed", "المرحلة": "completed" });
         await firebase.firestore().collection("wallets").doc(capId).set({ balance: firebase.firestore.FieldValue.increment(fare) }, { merge: true });
-        await firebase.firestore().collection("captain_transactions").add({ capId, type: "in", amount: fare, note: `أجرة رحلة #${order.id.slice(0, 6)}`, date: new Date().toLocaleString("ar-IQ"), ts: Date.now() });
+        await firebase.firestore().collection("captain_transactions").add({ capId, type: "in", amount: fare, note: "أجرة رحلة #" + order.id.slice(0, 6), date: new Date().toLocaleString("ar-IQ"), ts: Date.now() });
         activeTrip = null; sheet.classList.remove("open");
-        act.innerHTML = `<button type="button" id="cAcceptBtn" style="flex:2;background:#1D4ED8;color:#fff;border:none;padding:12px;border-radius:12px;font-weight:900;cursor:pointer">قبول الرحلة ✓</button><button type="button" id="cSkipBtn" style="flex:1;background:#F3F4F6;color:#374151;border:none;padding:12px;border-radius:12px;font-weight:800;cursor:pointer">تخطي</button>`;
+        act.innerHTML = '<button type="button" id="cAcceptBtn" style="flex:2;background:#1D4ED8;color:#fff;border:none;padding:12px;border-radius:12px;font-weight:900;cursor:pointer">قبول الرحلة ✓</button><button type="button" id="cSkipBtn" style="flex:1;background:#F3F4F6;color:#374151;border:none;padding:12px;border-radius:12px;font-weight:800;cursor:pointer">تخطي</button>';
         toast("تم إتمام الرحلة وإضافة الأجرة لحسابك ✓");
       };
     };
@@ -546,21 +588,16 @@ window.addEventListener("load", function () {
     document.getElementById("cDrawerBg").classList.remove("open");
     document.getElementById("cFinModal").classList.add("open");
     const listEl = document.getElementById("cTxList");
-    listEl.innerHTML = `<p style="padding:16px;color:#9CA3AF;font-size:13px">جاري تحميل العمليات المالية...</p>`;
+    listEl.innerHTML = '<p style="padding:16px;color:#9CA3AF;font-size:13px">جاري تحميل العمليات المالية...</p>';
     if (typeof firebase === "undefined" || !firebase.apps.length) return;
     const cap = loadCaptainProfile() || { phone: "07700000000" };
     const capId = "cap_" + String(cap.phone).replace(/[^\d]/g, "");
     const snap = await firebase.firestore().collection("captain_transactions").where("capId", "==", capId).get();
-    const rows = []; snap.forEach(d => rows.push(d.data()));
+    const rows = new Array(); snap.forEach(d => rows.push(d.data()));
     rows.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-    listEl.innerHTML = rows.length ? rows.map(r => `
-      <div class="c-tx-row">
-        <span style="font-size:12px;color:#9CA3AF">${r.date || ""}</span>
-        <div style="text-align:right">
-          <div><strong style="font-size:14px">${fmt(r.amount)}</strong> <span class="${r.type === "in" ? "c-badge-in" : "c-badge-out"}">${r.type === "in" ? "تزويد" : "سحب"}</span></div>
-          <div style="font-size:11px;color:#9CA3AF;margin-top:3px">${r.note || ""}</div>
-        </div>
-      </div>`).join("") : `<p style="padding:20px;text-align:center;color:#9CA3AF;font-size:13px">لا توجد عمليات مالية مسجلة حتى الآن</p>`;
+    listEl.innerHTML = rows.length ? rows.map(r =>
+      '<div class="c-tx-row"><span style="font-size:12px;color:#9CA3AF">' + (r.date || "") + '</span><div style="text-align:right"><div><strong style="font-size:14px">' + fmt(r.amount) + '</strong> <span class="' + (r.type === "in" ? "c-badge-in" : "c-badge-out") + '">' + (r.type === "in" ? "تزويد" : "سحب") + '</span></div><div style="font-size:11px;color:#9CA3AF;margin-top:3px">' + (r.note || "") + '</div></div></div>'
+    ).join("") : '<p style="padding:20px;text-align:center;color:#9CA3AF;font-size:13px">لا توجد عمليات مالية مسجلة حتى الآن</p>';
   }
 
   document.getElementById("cOpenMenuBtn").onclick = () => document.getElementById("cDrawerBg").classList.add("open");
@@ -570,13 +607,9 @@ window.addEventListener("load", function () {
   document.getElementById("cStatBtn").onclick = openFinHistory;
   document.getElementById("cNavBonus").onclick = openFinHistory;
   document.getElementById("cCloseFin").onclick = () => document.getElementById("cFinModal").classList.remove("open");
-  document.getElementById("cTopUpBtn").onclick = () => { capView.classList.remove("active"); document.getElementById("sareeCardsPatch")?.classList.add("active"); };
-  document.getElementById("cFinRechargeBtn").onclick = () => { document.getElementById("cFinModal").classList.remove("open"); capView.classList.remove("active"); document.getElementById("sareeCardsPatch")?.classList.add("active"); };
-  document.getElementById("cMenuCustomer").onclick = () => {
-    document.getElementById("cDrawerBg").classList.remove("open"); capView.classList.remove("active");
-    document.getElementById("sareeHomePatch")?.classList.add("active");
-    const nav = document.getElementById("sareeBottomNav"); if (nav) nav.style.display = "flex";
-  };
+  document.getElementById("cTopUpBtn").onclick = () => { capView.classList.remove("active"); document.getElementById("patchCardsBtn")?.click(); };
+  document.getElementById("cFinRechargeBtn").onclick = () => { document.getElementById("cFinModal").classList.remove("open"); capView.classList.remove("active"); document.getElementById("patchCardsBtn")?.click(); };
+  document.getElementById("cMenuCustomer").onclick = () => { document.getElementById("cDrawerBg").classList.remove("open"); capView.classList.remove("active"); };
   document.getElementById("cIntercityBtn").onclick = () => toast("تم تفعيل استقبال طلبات بين المحافظات ✓");
   document.getElementById("cDestFilterBtn").onclick = () => toast("فلتر نقطة الوصول المفضلة مفعّل ✓");
   document.getElementById("cTripSettingsBtn").onclick = () => toast("إعدادات الرحلة: استقبال جميع الفئات (توفير، سوبر، بلس)");
