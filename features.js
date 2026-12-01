@@ -197,7 +197,7 @@ document.addEventListener("DOMContentLoaded", function () {
     return `SR-${seg()}-${seg()}-${seg()}`;
   }
 
-  // 2. استخراج الإحداثيات الحقيقية من الخريطة أو البحث الجغرافي في بغداد
+  // 2. استخراج الإحداثيات الحقيقية من الخريطة أو النص أو البحث الجغرافي في بغداد
   function normalizeCoordPair(val) {
     if (!val) return null;
     if (Array.isArray(val) && val.length === 2 && !isNaN(val[0]) && !isNaN(val[1])) {
@@ -208,6 +208,15 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     if (typeof val.lat === "function" && typeof val.lng === "function") {
       return [val.lat(), val.lng()];
+    }
+    return null;
+  }
+
+  function extractCoordsFromText(txt) {
+    if (!txt) return null;
+    const m = String(txt).match(/(-?\d{2}\.\d+)\s*,\s*(-?\d{2}\.\d+)/);
+    if (m) {
+      return [Number(m[1]), Number(m[2])];
     }
     return null;
   }
@@ -253,10 +262,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
   async function geocodeAddressInIraq(addressText) {
     if (!addressText || addressText.length < 2) return null;
-    const coordMatch = addressText.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
-    if (coordMatch) {
-      return [Number(coordMatch[1]), Number(coordMatch[2])];
-    }
+    const inlineCoords = extractCoordsFromText(addressText);
+    if (inlineCoords) return inlineCoords;
+
     try {
       const query = encodeURIComponent(`${addressText}, بغداد, العراق`);
       const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${query}`;
@@ -274,8 +282,8 @@ document.addEventListener("DOMContentLoaded", function () {
     attachCustomerMapTracker();
     scanCustomerMapMarkers();
 
-    let pickupCoords = liveMapPickupCoords;
-    let dropoffCoords = liveMapDropoffCoords;
+    let pickupCoords = liveMapPickupCoords || extractCoordsFromText(pickupText);
+    let dropoffCoords = liveMapDropoffCoords || extractCoordsFromText(dropoffText);
 
     if (!pickupCoords && pickupText) {
       pickupCoords = await geocodeAddressInIraq(pickupText);
@@ -301,6 +309,7 @@ document.addEventListener("DOMContentLoaded", function () {
   customStyle.id = "saree-overlay-style";
   customStyle.textContent = `
     .app-shell { background: #F5F6F8 !important; padding-bottom: 88px !important; }
+    #customerView .leaflet-container, #customerView [id*="map"] { min-height: 220px !important; }
     .saree-home-grid { padding: 16px; }
     .saree-box { background: #fff; border-radius: 24px; padding: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.03); }
     .saree-sub-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -971,7 +980,7 @@ document.addEventListener("DOMContentLoaded", function () {
     notify(`تم تحويل ${formatIQD(netAmount)} إلى محفظة الكابتن`);
   }
 
-  // 7. شاشة الزبون: إرسال الموقع الحقيقي ومتابعة المرحلة الحقيقية للطلب
+  // 7. شاشة الزبون: فصل تأكيد نقطة الانطلاق + إظهار الوجهة + متابعة المرحلة الحقيقية
   function renderCustomerActiveRideTracker(ride) {
     const tracker = document.getElementById("customerActiveRideTracker");
     if (!tracker) return;
@@ -1083,21 +1092,38 @@ document.addEventListener("DOMContentLoaded", function () {
       const btn = e.target.closest("button");
       if (!btn) return;
       const txt = (btn.textContent || "").trim();
-      const isOrderBtn = txt.includes("تأكيد") || txt.includes("طلب") || txt.includes("احجز");
-      if (!isOrderBtn || btn.dataset.cloudPass === "true") return;
 
-      e.preventDefault();
-      e.stopImmediatePropagation();
+      // السماح لزر تأكيد نقطة الانطلاق والعودة بالعمل دون اعتراض لإظهار نقطة الوصول
+      if (txt.includes("نقطة الانطلاق") || txt.includes("العودة")) {
+        const pickupEl = document.getElementById("pickupInput");
+        const pickupVal = (pickupEl?.value || pickupEl?.textContent || "").trim();
+        const parsedPick = extractCoordsFromText(pickupVal);
+        if (parsedPick) liveMapPickupCoords = parsedPick;
+
+        setTimeout(() => {
+          attachCustomerMapTracker();
+          scanCustomerMapMarkers();
+          if (window.map && typeof window.map.invalidateSize === "function") {
+            window.map.invalidateSize();
+          }
+        }, 150);
+        return;
+      }
+
+      const isFinalOrderBtn = txt.includes("تأكيد الرحلة") || txt.includes("طلب تكسي") || txt.includes("احجز") || txt === "تأكيد";
+      if (!isFinalOrderBtn || btn.dataset.cloudPass === "true") return;
 
       const pickupInputEl = document.getElementById("pickupInput");
       const dropoffInputEl = document.getElementById("dropoffInput");
-      const pickup = (pickupInputEl?.value || "").trim();
-      const dropoff = (dropoffInputEl?.value || "").trim();
+      const pickup = (pickupInputEl?.value || pickupInputEl?.textContent || "").trim();
+      const dropoff = (dropoffInputEl?.value || dropoffInputEl?.textContent || "").trim();
 
       if (!pickup || !dropoff) {
-        notify("يرجى تحديد نقطة الانطلاق (من أين) والوجهة (إلى أين) أولاً");
         return;
       }
+
+      e.preventDefault();
+      e.stopImmediatePropagation();
 
       const methodEl = document.getElementById("ridePaymentMethod");
       const payMethod = methodEl ? methodEl.value : "cash";
@@ -1109,9 +1135,16 @@ document.addEventListener("DOMContentLoaded", function () {
       btn.textContent = "جاري تحديد الموقع وإرسال الطلب...";
 
       try {
-        const coords = await resolveRealRideCoordinates(pickup, dropoff);
+        let coords = await resolveRealRideCoordinates(pickup, dropoff);
+        if (!coords.customerCoords && pickup) {
+          coords.customerCoords = await geocodeAddressInIraq(pickup);
+        }
+        if (!coords.dropoffCoords && dropoff) {
+          coords.dropoffCoords = await geocodeAddressInIraq(dropoff);
+        }
+
         if (!coords.customerCoords || !coords.dropoffCoords) {
-          notify("تعذر تحديد إحداثيات الموقع بدقة؛ يرجى اختيار النقطتين على الخريطة أو كتابة اسم المنطقة بوضوح");
+          notify("يرجى تحديد نقطة الانطلاق والوجهة على الخريطة أو كتابة اسم المنطقتين بوضوح");
           return;
         }
 
@@ -1188,7 +1221,6 @@ document.addEventListener("DOMContentLoaded", function () {
   let activeTripData = null;
 
   let radarMapInstance = null;
-  let radarCaptainMarker = null;
   let radarRequestMarkers = [];
   let radarRouteLayer = null;
 
@@ -1206,7 +1238,6 @@ document.addEventListener("DOMContentLoaded", function () {
         .onSnapshot((snap) => {
           const allDocs = snap.docs.map(normalizeRideDoc);
 
-          // استرجاع أي رحلة نشطة للكابتن الحالي
           const cap = getCaptainProfile();
           const ongoingTrip = allDocs.find(
             item => (item.status === "accepted" || item.status === "in_progress") &&
