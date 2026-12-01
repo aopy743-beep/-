@@ -2,30 +2,31 @@ window.addEventListener("load", function () {
   const shell = document.querySelector(".app-shell");
   if (!shell) return;
 
-  const BAGHDAD_CENTER = [33.3152, 44.3661];
+  const BAGHDAD = [33.3152, 44.3661];
   const RUSH_EXTRA = 500;
-  let step = "pickup"; // pickup | dropoff | pin | tiers | searching
-  let pickupCoords = [...BAGHDAD_CENTER];
-  let pickupAddr = "بغداد، طريق شمال بغداد السياحي";
-  let dropoffCoords = [33.325, 44.375];
-  let dropoffAddr = "";
-  let tier = "super";
-  let prices = { super: 2500, saver: 2000, plus: 3000 };
-  let isRush = false;
-  let discount = 0;
-  let payMethod = "cash";
-  let rideOpts = { ac: true, luggage: false };
-  let sMap = null, pMarker = null, dMarker = null, rLine = null, pulseMarker = null;
-  let progMove = false, geoTimer = null, sugTimer = null, activeRideId = null;
 
-  // 1. حقن تنسيقات واجهة "سريع" الحديثة
+  // متغيرات الزبون
+  let step = "pickup", pickupCoords = [...BAGHDAD], pickupAddr = "بغداد، طريق شمال بغداد السياحي";
+  let dropoffCoords = [33.325, 44.375], dropoffAddr = "", tier = "super";
+  let prices = { super: 2500, saver: 2000, plus: 3000 }, isRush = false, discount = 0;
+  let payMethod = "cash", rideOpts = { ac: true, luggage: false }, activeRideId = null;
+  let sMap = null, pMarker = null, dMarker = null, rLine = null, pulseMarker = null;
+  let progMove = false, geoTimer = null, sugTimer = null;
+
+  // متغيرات الكابتن
+  let isOnline = false, capCoords = [...BAGHDAD], capBalance = 0;
+  let capMap = null, capCarMarker = null, ordersLayer = null;
+  let unsubOrders = null, unsubWallet = null, activeTrip = null;
+
+  // 1. حقن تنسيقات الزبون والكابتن معاً
   const st = document.createElement("style");
   st.textContent = `
-    #sareeModernTaxiView{position:relative;width:100%;height:calc(100vh - 56px);min-height:600px;overflow:hidden;display:none;flex-direction:column;background:#E5E7EB;z-index:10;}
-    #sareeModernTaxiView.active{display:flex;}
-    #sareeMapDiv{position:absolute;inset:0;width:100%;height:100%;z-index:1;}
-    .s-top-btns{position:absolute;top:14px;left:14px;right:14px;z-index:500;display:flex;justify-content:space-between;pointer-events:none;}
+    #sareeModernTaxiView,#sareeCapView{position:relative;width:100%;height:100vh;min-height:620px;overflow:hidden;display:none;flex-direction:column;background:#E5E7EB;z-index:15;}
+    #sareeModernTaxiView.active,#sareeCapView.active{display:flex;}
+    #sareeMapDiv,#capFullMap{position:absolute;inset:0;width:100%;height:100%;z-index:1;}
+    .s-top-btns,.c-top-bar{position:absolute;top:14px;left:14px;right:14px;z-index:500;display:flex;justify-content:space-between;pointer-events:none;}
     .s-cbtn{pointer-events:auto;width:44px;height:44px;border-radius:50%;background:#fff;border:none;box-shadow:0 4px 12px rgba(0,0,0,.14);font-size:18px;font-weight:800;cursor:pointer;}
+    .c-sq-btn{pointer-events:auto;width:44px;height:44px;border-radius:12px;background:#fff;border:none;box-shadow:0 4px 12px rgba(0,0,0,.14);font-size:18px;font-weight:900;cursor:pointer;}
     .s-gps{position:absolute;right:14px;bottom:220px;z-index:500;width:44px;height:44px;border-radius:50%;background:#fff;border:none;box-shadow:0 4px 12px rgba(0,0,0,.15);font-size:20px;cursor:pointer;}
     .s-pin{position:absolute;top:38%;left:50%;transform:translate(-50%,-100%);z-index:450;pointer-events:none;display:flex;flex-direction:column;align-items:center;}
     .s-pin-o{width:30px;height:30px;border-radius:50%;background:#FF6B00;border:4px solid #fff;box-shadow:0 4px 10px rgba(255,107,0,.45);}
@@ -51,96 +52,208 @@ window.addEventListener("load", function () {
     .s-mod{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:3000;display:none;align-items:flex-end;justify-content:center;}
     .s-mod.open{display:flex;}
     .s-mcard{background:#fff;width:100%;max-width:480px;border-radius:24px 24px 0 0;padding:20px;}
+
+    /* تنسيقات وضع الكابتن */
+    .c-bal-card{pointer-events:auto;background:#fff;border-radius:16px;padding:10px 14px;box-shadow:0 6px 18px rgba(0,0,0,.14);min-width:190px;text-align:center;}
+    .c-bal-row{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;font-weight:900;font-size:14px;}
+    .c-bal-exp{display:none;margin-top:10px;padding-top:10px;border-top:1px solid #F3F4F6;}
+    .c-bal-exp.open{display:block;}
+    .c-prog{height:8px;background:#E5E7EB;border-radius:99px;overflow:hidden;margin:6px 0;}
+    .c-prog-fill{height:100%;background:#10B981;width:75%;}
+    .c-float-pills{position:absolute;left:14px;right:14px;bottom:135px;z-index:500;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;}
+    .c-pill{pointer-events:auto;background:#fff;border:none;border-radius:12px;padding:9px 12px;font-size:12px;font-weight:800;color:#1F2937;box-shadow:0 4px 12px rgba(0,0,0,.12);display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:8px;}
+    .c-go-banner{position:absolute;left:50%;transform:translateX(-50%);bottom:82px;z-index:510;background:#1D4ED8;color:#fff;border:none;border-radius:12px;padding:9px 18px;font-size:13px;font-weight:800;box-shadow:0 4px 14px rgba(29,78,216,.35);white-space:nowrap;cursor:pointer;}
+    .c-go-banner.online{background:#059669;}
+    .c-nav{position:absolute;left:0;right:0;bottom:0;height:68px;background:#fff;z-index:520;display:flex;justify-content:space-around;align-items:center;border-top:1px solid #E5E7EB;padding:0 6px;}
+    .c-nitem{background:none;border:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:800;color:#6B7280;cursor:pointer;flex:1;}
+    .c-nitem.active{color:#1D4ED8;}
+    .c-power-btn{width:54px;height:54px;border-radius:50%;background:#1D4ED8;color:#fff;border:4px solid #fff;box-shadow:0 4px 14px rgba(29,78,216,.4);font-size:22px;display:flex;align-items:center;justify-content:center;margin-top:-22px;cursor:pointer;}
+    .c-power-btn.online{background:#10B981;}
+    .c-req-sheet{position:absolute;left:12px;right:12px;bottom:76px;z-index:650;background:#fff;border-radius:20px;padding:16px;box-shadow:0 8px 28px rgba(0,0,0,.22);border:2px solid #1D4ED8;display:none;}
+    .c-req-sheet.open{display:block;}
+    .c-drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3000;display:none;}
+    .c-drawer-bg.open{display:flex;}
+    .c-drawer{width:84%;max-width:340px;background:#18191C;color:#fff;height:100%;padding:20px 16px;display:flex;flex-direction:column;margin-left:auto;}
+    .c-ditem{display:flex;align-items:center;justify-content:space-between;padding:15px 6px;border-bottom:1px solid #27292E;font-size:14px;font-weight:700;cursor:pointer;}
+    .c-fin-modal{position:fixed;inset:0;background:#141518;color:#fff;z-index:3100;display:none;flex-direction:column;overflow-y:auto;}
+    .c-fin-modal.open{display:flex;}
+    .c-tx-row{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid #24262B;}
+    .c-badge-in{background:#10B981;color:#052E16;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:900;}
+    .c-badge-out{background:#374151;color:#E5E7EB;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:900;}
   `;
   document.head.appendChild(st);
 
-  // 2. بناء شاشة حجز تكسي سريع
-  const view = document.createElement("div");
-  view.id = "sareeModernTaxiView";
-  view.className = "view-section";
-  view.innerHTML = `
-    <div id="sareeMapDiv"></div>
-    <div class="s-top-btns">
-      <button type="button" class="s-cbtn" id="sAccBtn" title="الحساب">👤</button>
-      <button type="button" class="s-cbtn" id="sBackBtn" title="رجوع">🏠</button>
+  // 2. حقن شاشة الزبون + شاشة الكابتن
+  const wrapper = document.createElement("div");
+  wrapper.innerHTML = `
+    <!-- شاشة حجز الزبون -->
+    <div id="sareeModernTaxiView" class="view-section">
+      <div id="sareeMapDiv"></div>
+      <div class="s-top-btns">
+        <button type="button" class="s-cbtn" id="sAccBtn">👤</button>
+        <button type="button" class="s-cbtn" id="sBackBtn">🏠</button>
+      </div>
+      <div class="s-pin" id="sCenterPin"><div class="s-pin-o" id="sPinHead"></div><div class="s-pin-s"></div></div>
+      <button type="button" class="s-gps" id="sGpsBtn">🎯</button>
+
+      <div class="s-sheet">
+        <div class="s-handle"></div>
+        <div id="sStepPickup">
+          <div class="s-box"><span class="s-dot-o"></span><input id="sPickupInp" value="${pickupAddr}" placeholder="من أين؟ حرك الخريطة أو ابحث"/><span>🔍</span></div>
+          <button type="button" class="s-btn" id="sConfirmPickup">تأكيد نقطة الانطلاق</button>
+        </div>
+
+        <div id="sStepDropoff" style="display:none">
+          <div class="s-box"><span class="s-dot-b"></span><input id="sDropoffInp" placeholder="إلى أين؟ اكتب اسم المكان..."/><span>🔍</span></div>
+          <div id="sSugList">
+            <div class="s-item" data-n="شارع الاعظمية، ابي فراس الحمداني" data-lat="33.3718" data-lng="44.3615"><div><strong style="font-size:13px;display:block">شارع الاعظمية، ابي فراس الحمداني</strong><span style="font-size:11px;color:#6B7280">بغداد، الاعظمية</span></div><span>🕒</span></div>
+            <div class="s-item" data-n="بغداد، صليخ" data-lat="33.3852" data-lng="44.3741"><div><strong style="font-size:13px;display:block">بغداد، صليخ</strong><span style="font-size:11px;color:#6B7280">بغداد، صليخ</span></div><span>🕒</span></div>
+            <div class="s-item" data-n="بغداد، المنصور - شارع 14 رمضان" data-lat="33.3145" data-lng="44.3418"><div><strong style="font-size:13px;display:block">بغداد، المنصور - شارع 14 رمضان</strong><span style="font-size:11px;color:#6B7280">بغداد، الكرخ</span></div><span>📍</span></div>
+          </div>
+          <div class="s-item" id="sPickByPin" style="border:none"><strong style="font-size:13px;color:#0D25E8">📍 تحديد الوجهة على الخريطة بالدبوس</strong><span style="color:#0D25E8;font-weight:900">+</span></div>
+        </div>
+
+        <div id="sStepPin" style="display:none">
+          <div class="s-box"><span class="s-dot-b"></span><input id="sPinText" readonly value="حرك الخريطة لتحديد الوجهة"/></div>
+          <button type="button" class="s-btn" id="sConfirmPin">تأكيد نقطة الوصول</button>
+        </div>
+
+        <div id="sStepTiers" style="display:none">
+          <div class="s-tier sel" data-t="super"><strong id="spSuper">2,500 دينار</strong><div style="display:flex;align-items:center;gap:10px"><div style="text-align:right"><strong style="font-size:14px;display:block">سوبر</strong><span style="font-size:11px;color:#6B7280">الخيار الأفضل</span></div><span style="font-size:30px">🚙</span></div></div>
+          <div class="s-tier" data-t="saver"><strong id="spSaver">2,000 دينار</strong><div style="display:flex;align-items:center;gap:10px"><div style="text-align:right"><strong style="font-size:14px;display:block">توفير</strong><span style="font-size:11px;color:#6B7280">التكسي الأوفر</span></div><span style="font-size:30px">🚕</span></div></div>
+          <div class="s-tier" data-t="plus"><strong id="spPlus">3,000 دينار</strong><div style="display:flex;align-items:center;gap:10px"><div style="text-align:right"><strong style="font-size:14px;display:block">بلس</strong><span style="font-size:11px;color:#6B7280">سيارات أحدث</span></div><span style="font-size:30px">🚘</span></div></div>
+          <div class="s-opts"><div class="s-opt" id="sOpenPromo">🏷️ قسيمة</div><div class="s-opt" id="sOpenOpts">☰ خيارات الرحلة</div></div>
+          <button type="button" class="s-btn" id="sOrderBtn">طلب سوبر</button>
+        </div>
+
+        <div id="sStepSearch" style="display:none">
+          <div style="background:linear-gradient(135deg,#0D25E8,#1D4ED8);border-radius:16px;padding:12px;color:#fff;text-align:center;margin-bottom:10px">
+            <div style="font-size:13px;font-weight:800">تريد طلبك ميتأخر؟</div>
+            <span style="background:#FACC15;color:#111827;padding:2px 14px;border-radius:99px;font-size:12px;font-weight:900;display:inline-block;margin-top:4px">اطلب سوبر</span>
+          </div>
+          <h3 id="sSearchTitle" style="text-align:center;font-size:17px;font-weight:900;margin:8px 0 12px">البحث عن أقرب سائق سوبر</h3>
+          <button type="button" class="s-obtn" id="sRushBtn">انا مستعجل كثيرا (+500 دينار)</button>
+          <div style="margin-top:14px;border-top:1px solid #F3F4F6;padding-top:12px;font-size:13px;font-weight:700">
+            <strong style="display:block;margin-bottom:8px">مواصفات الرحلة</strong>
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span class="s-dot-o"></span><span id="sSumFrom"></span></div>
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="s-dot-b"></span><span id="sSumTo"></span></div>
+            <div>💵 <strong id="sSumFare"></strong> <span id="sRushTag" style="display:none;background:#FEF3C7;color:#B45309;padding:2px 8px;border-radius:99px;font-size:11px">مستعجل ⚡</span></div>
+          </div>
+          <p style="text-align:center;font-size:11px;color:#6B7280;margin:10px 0 0">لا يُسمح باستخدام خدمات سريع للأشخاص دون سن الـ 18 إلا بحضور شخص بالغ.</p>
+          <button type="button" class="s-gbtn" id="sCancelBtn" style="margin-top:12px">إلغاء الطلب</button>
+        </div>
+      </div>
+
+      <div class="s-mod" id="sOptsMod"><div class="s-mcard">
+        <div style="display:flex;justify-content:space-between;margin-bottom:12px"><strong>خيارات الرحلة في سريع</strong><button type="button" id="sCloseOpts" style="border:none;background:none;font-size:18px">✕</button></div>
+        <div class="s-item"><span>💳 الدفع</span><select id="sPaySel" style="padding:6px;border-radius:8px;font-weight:800"><option value="cash">نقداً</option><option value="wallet">المحفظة</option></select></div>
+        <div class="s-item"><span>❄️ مكيف هواء</span><input type="checkbox" id="sAcChk" checked></div>
+        <div class="s-item" style="border:none"><span>🧳 حقائب إضافية</span><input type="checkbox" id="sLugChk"></div>
+        <button type="button" class="s-btn" id="sSaveOpts" style="margin-top:10px">حفظ</button>
+      </div></div>
+
+      <div class="s-mod" id="sPromoMod"><div class="s-mcard">
+        <div style="display:flex;justify-content:space-between;margin-bottom:12px"><strong>قسيمة خصم سريع</strong><button type="button" id="sClosePromo" style="border:none;background:none;font-size:18px">✕</button></div>
+        <div class="s-box"><input id="sPromoInp" placeholder="أدخل SAREE20 أو BAGHDAD20"></div>
+        <button type="button" class="s-btn" id="sApplyPromo">تطبيق الخصم (-500 دينار)</button>
+      </div></div>
     </div>
-    <div class="s-pin" id="sCenterPin"><div class="s-pin-o" id="sPinHead"></div><div class="s-pin-s"></div></div>
-    <button type="button" class="s-gps" id="sGpsBtn" title="موقعي الحالي">🎯</button>
 
-    <div class="s-sheet">
-      <div class="s-handle"></div>
-
-      <!-- 1. من أين -->
-      <div id="sStepPickup">
-        <div class="s-box"><span class="s-dot-o"></span><input id="sPickupInp" value="${pickupAddr}" placeholder="من أين؟ حرك الخريطة أو ابحث"/><span style="color:#6B7280">🔍</span></div>
-        <button type="button" class="s-btn" id="sConfirmPickup">تأكيد نقطة الانطلاق</button>
-      </div>
-
-      <!-- 2. إلى أين -->
-      <div id="sStepDropoff" style="display:none">
-        <div class="s-box"><span class="s-dot-b"></span><input id="sDropoffInp" placeholder="إلى أين؟ اكتب اسم المكان..."/><span style="color:#6B7280">🔍</span></div>
-        <div id="sSugList">
-          <div class="s-item" data-n="شارع الاعظمية، ابي فراس الحمداني" data-lat="33.3718" data-lng="44.3615"><div><strong style="font-size:13px;display:block">شارع الاعظمية، ابي فراس الحمداني</strong><span style="font-size:11px;color:#6B7280">بغداد، الاعظمية</span></div><span>🕒</span></div>
-          <div class="s-item" data-n="بغداد، صليخ" data-lat="33.3852" data-lng="44.3741"><div><strong style="font-size:13px;display:block">بغداد، صليخ</strong><span style="font-size:11px;color:#6B7280">بغداد، صليخ</span></div><span>🕒</span></div>
-          <div class="s-item" data-n="بغداد، المنصور - شارع 14 رمضان" data-lat="33.3145" data-lng="44.3418"><div><strong style="font-size:13px;display:block">بغداد، المنصور - شارع 14 رمضان</strong><span style="font-size:11px;color:#6B7280">بغداد، الكرخ</span></div><span>📍</span></div>
+    <!-- شاشة وضع الكابتن المتكاملة -->
+    <div id="sareeCapView" class="view-section">
+      <div id="capFullMap"></div>
+      <div class="c-top-bar">
+        <button type="button" class="c-sq-btn" id="cStatBtn">📊</button>
+        <div class="c-bal-card">
+          <div class="c-bal-row" id="cToggleBal">
+            <span style="color:#6B7280;font-size:12px">الرصيد:</span>
+            <span id="cTopBalVal" style="color:#059669">0 دينار</span>
+            <span style="font-size:11px">⌄</span>
+          </div>
+          <div class="c-bal-exp" id="cBalExp">
+            <div class="c-prog"><div class="c-prog-fill"></div></div>
+            <div style="display:flex;justify-content:space-between;font-size:10px;color:#6B7280;margin-bottom:8px"><span>الحد الأدنى -10,000</span><span>متاح للسحب</span></div>
+            <button type="button" id="cTopUpBtn" style="width:100%;background:#EEF2FF;color:#1D4ED8;border:none;padding:8px;border-radius:10px;font-weight:900;font-size:13px;cursor:pointer">زيادة الحساب</button>
+          </div>
         </div>
-        <div class="s-item" id="sPickByPin" style="border:none"><strong style="font-size:13px;color:#0D25E8">📍 تحديد الوجهة على الخريطة بالدبوس</strong><span style="color:#0D25E8;font-weight:900">+</span></div>
+        <button type="button" class="c-sq-btn" id="cOpenMenuBtn">☰</button>
       </div>
 
-      <!-- 2ب. تأكيد بالدبوس -->
-      <div id="sStepPin" style="display:none">
-        <div class="s-box"><span class="s-dot-b"></span><input id="sPinText" readonly value="حرك الخريطة لتحديد الوجهة"/></div>
-        <button type="button" class="s-btn" id="sConfirmPin">تأكيد نقطة الوصول</button>
-      </div>
-
-      <!-- 3. الفئات والأسعار -->
-      <div id="sStepTiers" style="display:none">
-        <div class="s-tier sel" data-t="super"><strong id="spSuper">2,500 دينار</strong><div style="display:flex;align-items:center;gap:10px"><div style="text-align:right"><strong style="font-size:14px;display:block">سوبر</strong><span style="font-size:11px;color:#6B7280">الخيار الأفضل</span></div><span style="font-size:30px">🚙</span></div></div>
-        <div class="s-tier" data-t="saver"><strong id="spSaver">2,000 دينار</strong><div style="display:flex;align-items:center;gap:10px"><div style="text-align:right"><strong style="font-size:14px;display:block">توفير</strong><span style="font-size:11px;color:#6B7280">التكسي الأوفر</span></div><span style="font-size:30px">🚕</span></div></div>
-        <div class="s-tier" data-t="plus"><strong id="spPlus">3,000 دينار</strong><div style="display:flex;align-items:center;gap:10px"><div style="text-align:right"><strong style="font-size:14px;display:block">بلس</strong><span style="font-size:11px;color:#6B7280">سيارات أحدث</span></div><span style="font-size:30px">🚘</span></div></div>
-        <div class="s-opts"><div class="s-opt" id="sOpenPromo">🏷️ قسيمة</div><div class="s-opt" id="sOpenOpts">☰ خيارات الرحلة</div></div>
-        <button type="button" class="s-btn" id="sOrderBtn">طلب سوبر</button>
-      </div>
-
-      <!-- 4. البحث عن سائق + مستعجل -->
-      <div id="sStepSearch" style="display:none">
-        <div style="background:linear-gradient(135deg,#0D25E8,#1D4ED8);border-radius:16px;padding:12px;color:#fff;text-align:center;margin-bottom:10px">
-          <div style="font-size:13px;font-weight:800">تريد طلبك ميتأخر؟</div>
-          <span style="background:#FACC15;color:#111827;padding:2px 14px;border-radius:99px;font-size:12px;font-weight:900;display:inline-block;margin-top:4px">اطلب سوبر</span>
+      <div class="c-float-pills">
+        <div><button type="button" class="c-pill" id="cDestFilterBtn">⭐ اختيار نقطة الوصول</button></div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end">
+          <button type="button" class="c-pill" id="cIntercityBtn">🛣️ بين المحافظات</button>
+          <button type="button" class="c-pill" id="cTripSettingsBtn">⚙️ إعدادات الرحلة</button>
         </div>
-        <h3 id="sSearchTitle" style="text-align:center;font-size:17px;font-weight:900;margin:8px 0 12px">البحث عن أقرب سائق سوبر</h3>
-        <button type="button" class="s-obtn" id="sRushBtn">انا مستعجل كثيرا (+500 دينار)</button>
-        <div style="margin-top:14px;border-top:1px solid #F3F4F6;padding-top:12px;font-size:13px;font-weight:700">
-          <strong style="display:block;margin-bottom:8px">مواصفات الرحلة</strong>
-          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span class="s-dot-o"></span><span id="sSumFrom"></span></div>
-          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="s-dot-b"></span><span id="sSumTo"></span></div>
-          <div>💵 <strong id="sSumFare"></strong> <span id="sRushTag" style="display:none;background:#FEF3C7;color:#B45309;padding:2px 8px;border-radius:99px;font-size:11px">مستعجل ⚡</span></div>
+      </div>
+
+      <button type="button" class="c-go-banner" id="cGoBannerBtn">اضغط هنا للتفعيل واستلام الطلبات</button>
+
+      <div class="c-req-sheet" id="cReqSheet">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <strong style="font-size:15px;color:#1D4ED8" id="cReqTitle">🔔 طلب رحلة جديد</strong>
+          <strong style="font-size:16px;color:#059669" id="cReqFare">2,500 دينار</strong>
         </div>
-        <p style="text-align:center;font-size:11px;color:#6B7280;margin:10px 0 0">لا يُسمح باستخدام خدمات سريع للأشخاص دون سن الـ 18 إلا بحضور شخص بالغ.</p>
-        <button type="button" class="s-gbtn" id="sCancelBtn" style="margin-top:12px">إلغاء الطلب</button>
+        <div style="font-size:13px;font-weight:700;color:#111827;margin-bottom:4px" id="cReqFrom">🟠 من: بغداد</div>
+        <div style="font-size:13px;font-weight:700;color:#111827;margin-bottom:12px" id="cReqTo">🔵 إلى: بغداد</div>
+        <div style="display:flex;gap:8px" id="cReqActions">
+          <button type="button" id="cAcceptBtn" style="flex:2;background:#1D4ED8;color:#fff;border:none;padding:12px;border-radius:12px;font-weight:900;cursor:pointer">قبول الرحلة ✓</button>
+          <button type="button" id="cSkipBtn" style="flex:1;background:#F3F4F6;color:#374151;border:none;padding:12px;border-radius:12px;font-weight:800;cursor:pointer">تخطي</button>
+        </div>
+      </div>
+
+      <div class="c-nav">
+        <button type="button" class="c-nitem active" id="cNavHome"><span>🏠</span><span>المنزل</span></button>
+        <button type="button" class="c-nitem" id="cNavMsgs"><span>💬</span><span>الرسائل</span></button>
+        <button type="button" class="c-power-btn" id="cPowerBtn">⏻</button>
+        <button type="button" class="c-nitem" id="cNavBonus"><span>📊</span><span>الحوافز</span></button>
+        <button type="button" class="c-nitem" id="cNavSupport"><span>🎧</span><span>الدعم</span></button>
+      </div>
+
+      <div class="c-drawer-bg" id="cDrawerBg">
+        <div class="c-drawer">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+            <button type="button" id="cCloseDrawer" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer">✕</button>
+            <div style="display:flex;align-items:center;gap:12px;text-align:right">
+              <div><strong style="display:block;font-size:15px" id="cProfName">كابتن سريع</strong><span style="font-size:12px;color:#9CA3AF" id="cProfPhone">+9647700000000</span></div>
+              <div style="width:46px;height:46px;border-radius:50%;background:#374151;display:flex;align-items:center;justify-content:center;font-size:22px">👤</div>
+            </div>
+          </div>
+          <div class="c-ditem" id="cMenuHistory"><span>‹</span><span>تاريخ الرحلات 🕒</span></div>
+          <div class="c-ditem" id="cMenuEarnings"><span>‹</span><span>المستحقات والأرباح 📈</span></div>
+          <div class="c-ditem" id="cMenuSettings"><span>‹</span><span>إعدادات التطبيق ⚙️</span></div>
+          <div class="c-ditem" id="cMenuCustomer"><span>‹</span><span>العودة إلى وضع الزبون 🚖</span></div>
+          <div style="margin-top:auto;text-align:center;font-size:11px;color:#6B7280">سريع كابتن • إصدار 3.5.0</div>
+        </div>
+      </div>
+
+      <div class="c-fin-modal" id="cFinModal">
+        <div style="padding:16px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #24262B">
+          <button type="button" id="cCloseFin" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer">✕</button>
+          <span style="background:#27292E;padding:4px 12px;border-radius:99px;font-size:12px;font-weight:800">رصيدك</span>
+          <span></span>
+        </div>
+        <div style="padding:20px 16px;display:flex;justify-content:space-between;align-items:center">
+          <button type="button" id="cFinRechargeBtn" style="width:42px;height:42px;border-radius:12px;background:#2563EB;color:#fff;border:none;font-size:22px;font-weight:900;cursor:pointer">+</button>
+          <strong style="font-size:28px;font-weight:900" id="cFinMainBal">0 دينار</strong>
+        </div>
+        <div style="padding:10px 16px;background:#1C1E22;display:flex;justify-content:space-between;font-size:13px;font-weight:800;color:#9CA3AF">
+          <span id="cFinWithdrawable">0 دينار</span>
+          <span>الرصيد المتاح للسحب:</span>
+        </div>
+        <div style="padding:14px 16px 8px;font-size:15px;font-weight:900;text-align:right">قائمة العمليات المالية</div>
+        <div id="cTxList"></div>
       </div>
     </div>
-
-    <!-- نوافذ خيارات الرحلة والقسيمة -->
-    <div class="s-mod" id="sOptsMod"><div class="s-mcard">
-      <div style="display:flex;justify-content:space-between;margin-bottom:12px"><strong>خيارات الرحلة في سريع</strong><button type="button" id="sCloseOpts" style="border:none;background:none;font-size:18px">✕</button></div>
-      <div class="s-item"><span>💳 الدفع</span><select id="sPaySel" style="padding:6px;border-radius:8px;font-weight:800"><option value="cash">نقداً</option><option value="wallet">المحفظة</option></select></div>
-      <div class="s-item"><span>❄️ مكيف هواء</span><input type="checkbox" id="sAcChk" checked></div>
-      <div class="s-item" style="border:none"><span>🧳 حقائب إضافية</span><input type="checkbox" id="sLugChk"></div>
-      <button type="button" class="s-btn" id="sSaveOpts" style="margin-top:10px">حفظ</button>
-    </div></div>
-
-    <div class="s-mod" id="sPromoMod"><div class="s-mcard">
-      <div style="display:flex;justify-content:space-between;margin-bottom:12px"><strong>قسيمة خصم سريع</strong><button type="button" id="sClosePromo" style="border:none;background:none;font-size:18px">✕</button></div>
-      <div class="s-box"><input id="sPromoInp" placeholder="أدخل SAREE20 أو BAGHDAD20"></div>
-      <button type="button" class="s-btn" id="sApplyPromo">تطبيق الخصم (-500 دينار)</button>
-    </div></div>
   `;
-  shell.appendChild(view);
+  shell.appendChild(wrapper);
 
+  const view = document.getElementById("sareeModernTaxiView");
+  const capView = document.getElementById("sareeCapView");
   const toast = (m) => (typeof showToast === "function" ? showToast(m) : alert(m));
-  const fmt = (n) => Number(n).toLocaleString("en-US") + " دينار";
+  const fmt = (n) => Number(n || 0).toLocaleString("en-US") + " دينار";
 
+  // 3. منطق خريطة وحجز الزبون
   function initMap() {
     if (sMap || typeof L === "undefined") return;
     sMap = L.map("sareeMapDiv", { zoomControl: false }).setView(pickupCoords, 15);
@@ -149,13 +262,8 @@ window.addEventListener("load", function () {
       if (progMove) return;
       const c = sMap.getCenter();
       const pt = [Number(c.lat.toFixed(6)), Number(c.lng.toFixed(6))];
-      if (step === "pickup") {
-        pickupCoords = pt;
-        revGeo(pt, a => { pickupAddr = a; document.getElementById("sPickupInp").value = a; });
-      } else if (step === "pin") {
-        dropoffCoords = pt;
-        revGeo(pt, a => { dropoffAddr = a; document.getElementById("sPinText").value = a; });
-      }
+      if (step === "pickup") { pickupCoords = pt; revGeo(pt, a => { pickupAddr = a; document.getElementById("sPickupInp").value = a; }); }
+      else if (step === "pin") { dropoffCoords = pt; revGeo(pt, a => { dropoffAddr = a; document.getElementById("sPinText").value = a; }); }
     });
   }
 
@@ -165,8 +273,7 @@ window.addEventListener("load", function () {
       try {
         const r = await fetch(`https://openstreetmap.org{c[0]}&lon=${c[1]}&accept-language=ar`);
         const d = await r.json();
-        const road = d?.address?.road || d?.address?.suburb || "طريق بغداد";
-        cb(`بغداد، ${road}`);
+        cb(`بغداد، ${d?.address?.road || d?.address?.suburb || "طريق بغداد"}`);
       } catch (_) { cb(`بغداد (${c[0].toFixed(4)}, ${c[1].toFixed(4)})`); }
     }, 350);
   }
@@ -195,12 +302,10 @@ window.addEventListener("load", function () {
     [pMarker, dMarker, rLine, pulseMarker].forEach(l => l && sMap.removeLayer(l));
     pMarker = L.marker(pickupCoords).addTo(sMap).bindPopup("الانطلاق");
     dMarker = L.marker(dropoffCoords).addTo(sMap).bindPopup("الوصول");
-    if (pulse) {
-      pulseMarker = L.marker(pickupCoords, { icon: L.divIcon({ className: "", html: '<div class="s-pulse"></div>', iconSize: [100, 100], iconAnchor: [50, 50] }) }).addTo(sMap);
-    }
+    if (pulse) pulseMarker = L.marker(pickupCoords, { icon: L.divIcon({ className: "", html: '<div class="s-pulse"></div>', iconSize: [100, 100], iconAnchor: [50, 50] }) }).addTo(sMap);
     rLine = L.polyline([pickupCoords, dropoffCoords], { color: "#0D25E8", weight: 4 }).addTo(sMap);
     progMove = true;
-    sMap.fitBounds(L.latLngBounds([pickupCoords, dropoffCoords]), { padding: [70, 70], maxZoom: 15 });
+    sMap.fitBounds(L.latLngBounds([pickupCoords, dropoffCoords]), { padding: [50, 50], maxZoom: 15 });
     setTimeout(() => { progMove = false; }, 350);
   }
 
@@ -210,22 +315,15 @@ window.addEventListener("load", function () {
     const pin = document.getElementById("sCenterPin"), head = document.getElementById("sPinHead"), gps = document.getElementById("sGpsBtn");
     if (s === "pickup") {
       [pMarker, dMarker, rLine, pulseMarker].forEach(l => l && sMap && sMap.removeLayer(l));
-      document.getElementById("sStepPickup").style.display = "block";
-      pin.style.display = "flex"; head.className = "s-pin-o"; gps.style.display = "block";
+      document.getElementById("sStepPickup").style.display = "block"; pin.style.display = "flex"; head.className = "s-pin-o"; gps.style.display = "block";
     } else if (s === "dropoff") {
-      document.getElementById("sStepDropoff").style.display = "block";
-      pin.style.display = "none"; gps.style.display = "none";
+      document.getElementById("sStepDropoff").style.display = "block"; pin.style.display = "none"; gps.style.display = "none";
     } else if (s === "pin") {
-      document.getElementById("sStepPin").style.display = "block";
-      pin.style.display = "flex"; head.className = "s-pin-b"; gps.style.display = "block";
+      document.getElementById("sStepPin").style.display = "block"; pin.style.display = "flex"; head.className = "s-pin-b"; gps.style.display = "block";
     } else if (s === "tiers") {
-      document.getElementById("sStepTiers").style.display = "block";
-      pin.style.display = "none"; gps.style.display = "none";
-      calcFares(); drawRoute(false);
+      document.getElementById("sStepTiers").style.display = "block"; pin.style.display = "none"; gps.style.display = "none"; calcFares(); drawRoute(false);
     } else if (s === "searching") {
-      document.getElementById("sStepSearch").style.display = "block";
-      pin.style.display = "none"; gps.style.display = "none";
-      drawRoute(true);
+      document.getElementById("sStepSearch").style.display = "block"; pin.style.display = "none"; gps.style.display = "none"; drawRoute(true);
     }
   }
 
@@ -239,14 +337,49 @@ window.addEventListener("load", function () {
     setStep("pickup");
   }
 
-  // 3. ربط أزرار "تكسي" و"اطلب هسه" في تطبيق سريع الأصلي بهذه الشاشة
+  // 4. منطق وضع الكابتن المتكامل
+  function initCapMap() {
+    if (capMap || typeof L === "undefined") return;
+    capMap = L.map("capFullMap", { zoomControl: false }).setView(capCoords, 15);
+    L.tileLayer("https://{s}{z}/{x}/{y}{r}.png", { maxZoom: 19 }).addTo(capMap);
+    ordersLayer = L.layerGroup().addTo(capMap);
+    capCarMarker = L.marker(capCoords, {
+      icon: L.divIcon({ className: "", html: `<div style="font-size:28px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))">🚘</div>`, iconSize: [32, 32], iconAnchor: [16, 16] })
+    }).addTo(capMap);
+  }
+
+  function loadCaptainProfile() {
+    const cap = JSON.parse(localStorage.getItem("saree_cap_data") || "null");
+    if (cap) {
+      document.getElementById("cProfName").textContent = cap.name || "كابتن سريع";
+      document.getElementById("cProfPhone").textContent = cap.phone || "";
+    }
+    return cap;
+  }
+
+  function openCaptainDashboard() {
+    loadCaptainProfile();
+    shell.querySelectorAll(".view-section").forEach(v => v.classList.remove("active"));
+    capView.classList.add("active");
+    const nav = document.getElementById("sareeBottomNav");
+    if (nav) nav.style.display = "none";
+    initCapMap();
+    setTimeout(() => capMap && capMap.invalidateSize(), 150);
+    syncCaptainWallet();
+  }
+
+  // ربط أزرار التطبيق الأصلي بواجهتي الزبون والكابتن
   document.addEventListener("click", function (e) {
     if (e.target.closest("#patchTaxiBtn, #bannerOrderTaxiBtn, #accGoTaxiRow")) {
-      e.preventDefault(); e.stopImmediatePropagation();
-      openSareeTaxi();
+      e.preventDefault(); e.stopImmediatePropagation(); openSareeTaxi();
+    }
+    if (e.target.closest("#saveCapBtn")) { setTimeout(openCaptainDashboard, 250); }
+    if (e.target.closest("#accGoCaptainRow") && localStorage.getItem("saree_cap_data")) {
+      e.preventDefault(); e.stopImmediatePropagation(); openCaptainDashboard();
     }
   }, true);
 
+  // أحداث الزبون
   document.getElementById("sGpsBtn").onclick = () => {
     navigator.geolocation?.getCurrentPosition(pos => {
       const c = [Number(pos.coords.latitude.toFixed(6)), Number(pos.coords.longitude.toFixed(6))];
@@ -255,16 +388,9 @@ window.addEventListener("load", function () {
       else if (step === "pin") { dropoffCoords = c; revGeo(c, a => { dropoffAddr = a; document.getElementById("sPinText").value = a; }); }
     }, () => toast("تأكد من تفعيل GPS"));
   };
-
-  document.getElementById("sConfirmPickup").onclick = () => {
-    pickupAddr = document.getElementById("sPickupInp").value.trim() || pickupAddr;
-    setStep("dropoff");
-  };
-
+  document.getElementById("sConfirmPickup").onclick = () => { pickupAddr = document.getElementById("sPickupInp").value.trim() || pickupAddr; setStep("dropoff"); };
   document.getElementById("sDropoffInp").oninput = (e) => {
-    const q = e.target.value.trim();
-    clearTimeout(sugTimer);
-    if (q.length < 2) return;
+    const q = e.target.value.trim(); clearTimeout(sugTimer); if (q.length < 2) return;
     sugTimer = setTimeout(async () => {
       try {
         const r = await fetch(`https://openstreetmap.org{encodeURIComponent(q + " بغداد")}&accept-language=ar`);
@@ -278,56 +404,34 @@ window.addEventListener("load", function () {
       } catch (_) {}
     }, 400);
   };
-
   document.getElementById("sSugList").onclick = (e) => {
-    const it = e.target.closest(".s-item");
-    if (!it) return;
-    dropoffAddr = it.dataset.n;
-    dropoffCoords = [Number(it.dataset.lat), Number(it.dataset.lng)];
-    setStep("tiers");
+    const it = e.target.closest(".s-item"); if (!it) return;
+    dropoffAddr = it.dataset.n; dropoffCoords = [Number(it.dataset.lat), Number(it.dataset.lng)]; setStep("tiers");
   };
-
   document.getElementById("sPickByPin").onclick = () => setStep("pin");
   document.getElementById("sConfirmPin").onclick = () => setStep("tiers");
-
-  document.querySelectorAll(".s-tier").forEach(el => {
-    el.onclick = () => { tier = el.dataset.t; updateTierUI(); };
-  });
-
+  document.querySelectorAll(".s-tier").forEach(el => { el.onclick = () => { tier = el.dataset.t; updateTierUI(); }; });
   document.getElementById("sOpenOpts").onclick = () => document.getElementById("sOptsMod").classList.add("open");
   document.getElementById("sCloseOpts").onclick = () => document.getElementById("sOptsMod").classList.remove("open");
   document.getElementById("sSaveOpts").onclick = () => {
     payMethod = document.getElementById("sPaySel").value;
     rideOpts = { ac: document.getElementById("sAcChk").checked, luggage: document.getElementById("sLugChk").checked };
-    document.getElementById("sOptsMod").classList.remove("open");
-    toast("تم حفظ خيارات الرحلة ✓");
+    document.getElementById("sOptsMod").classList.remove("open"); toast("تم حفظ خيارات الرحلة ✓");
   };
-
   document.getElementById("sOpenPromo").onclick = () => document.getElementById("sPromoMod").classList.add("open");
   document.getElementById("sClosePromo").onclick = () => document.getElementById("sPromoMod").classList.remove("open");
   document.getElementById("sApplyPromo").onclick = () => {
     const c = document.getElementById("sPromoInp").value.trim().toUpperCase();
-    if (c === "SAREE20" || c === "BAGHDAD20") {
-      discount = 500; calcFares();
-      document.getElementById("sPromoMod").classList.remove("open");
-      toast("تم تطبيق خصم 500 دينار ✓");
-    } else toast("رمز غير صالح (جرب SAREE20)");
+    if (c === "SAREE20" || c === "BAGHDAD20") { discount = 500; calcFares(); document.getElementById("sPromoMod").classList.remove("open"); toast("تم تطبيق خصم 500 دينار ✓"); }
+    else toast("رمز غير صالح (جرب SAREE20)");
   };
-
-  // إرسال الطلب إلى Firestore الأصلي لتطبيق سريع
   document.getElementById("sOrderBtn").onclick = async () => {
-    const names = { super: "سوبر", saver: "توفير", plus: "بلس" };
-    const fare = prices[tier];
-    isRush = false;
+    const names = { super: "سوبر", saver: "توفير", plus: "بلس" }, fare = prices[tier]; isRush = false;
     document.getElementById("sSearchTitle").textContent = `البحث عن أقرب سائق ${names[tier]}`;
-    document.getElementById("sSumFrom").textContent = pickupAddr;
-    document.getElementById("sSumTo").textContent = dropoffAddr;
-    document.getElementById("sSumFare").textContent = fmt(fare);
-    document.getElementById("sRushTag").style.display = "none";
-    const rBtn = document.getElementById("sRushBtn");
-    rBtn.disabled = false; rBtn.textContent = `انا مستعجل كثيرا (+${RUSH_EXTRA} دينار)`;
+    document.getElementById("sSumFrom").textContent = pickupAddr; document.getElementById("sSumTo").textContent = dropoffAddr;
+    document.getElementById("sSumFare").textContent = fmt(fare); document.getElementById("sRushTag").style.display = "none";
+    const rBtn = document.getElementById("sRushBtn"); rBtn.disabled = false; rBtn.textContent = `انا مستعجل كثيرا (+${RUSH_EXTRA} دينار)`;
     setStep("searching");
-
     if (typeof firebase !== "undefined" && firebase.apps.length) {
       const ref = await firebase.firestore().collection("طلبات_الركوب").add({
         "معرف العميل": localStorage.getItem("saree_user_uid") || "usr_saree",
@@ -342,44 +446,140 @@ window.addEventListener("load", function () {
     }
     toast("جاري البحث عن أقرب سائق سريع...");
   };
-
   document.getElementById("sRushBtn").onclick = async function () {
-    if (isRush) return;
-    isRush = true;
-    const newFare = prices[tier] + RUSH_EXTRA;
-    prices[tier] = newFare;
-    document.getElementById("sSumFare").textContent = fmt(newFare);
-    document.getElementById("sRushTag").style.display = "inline-block";
-    this.textContent = `تمت إضافة أولوية الاستعجال (+${RUSH_EXTRA} دينار) ⚡`;
-    this.disabled = true;
+    if (isRush) return; isRush = true; const newFare = prices[tier] + RUSH_EXTRA; prices[tier] = newFare;
+    document.getElementById("sSumFare").textContent = fmt(newFare); document.getElementById("sRushTag").style.display = "inline-block";
+    this.textContent = `تمت إضافة أولوية الاستعجال (+${RUSH_EXTRA} دينار) ⚡`; this.disabled = true;
     if (activeRideId && typeof firebase !== "undefined" && firebase.apps.length) {
-      await firebase.firestore().collection("طلبات_الركوب").doc(activeRideId).update({
-        "رقم الأجرة": newFare, fareText: newFare.toLocaleString("en-US") + " د.ع", "مستعجل": true
-      }).catch(() => {});
+      await firebase.firestore().collection("طلبات_الركوب").doc(activeRideId).update({ "رقم الأجرة": newFare, fareText: newFare.toLocaleString("en-US") + " د.ع", "مستعجل": true }).catch(() => {});
     }
-    toast("تمت إضافة مبلغ الاستعجال للرحلة ⚡");
+    toast("تمت إضافة مبلغ الاستعجال ⚡");
   };
-
   document.getElementById("sCancelBtn").onclick = async () => {
     if (activeRideId && typeof firebase !== "undefined" && firebase.apps.length) {
-      await firebase.firestore().collection("طلبات_الركوب").doc(activeRideId).update({
-        "الحالة": "ملغي", status: "cancelled", "المرحلة": "cancelled"
-      }).catch(() => {});
+      await firebase.firestore().collection("طلبات_الركوب").doc(activeRideId).update({ "الحالة": "ملغي", status: "cancelled", "المرحلة": "cancelled" }).catch(() => {});
     }
-    activeRideId = null;
-    setStep("pickup");
-    toast("تم إلغاء الطلب");
+    activeRideId = null; setStep("pickup"); toast("تم إلغاء الطلب");
   };
-
   document.getElementById("sBackBtn").onclick = () => {
     if (step === "dropoff") setStep("pickup");
     else if (step === "pin" || step === "tiers") setStep("dropoff");
-    else {
-      view.classList.remove("active");
-      const home = document.getElementById("sareeHomePatch") || shell.querySelector(".view-section");
-      if (home) home.classList.add("active");
-      const nav = document.getElementById("sareeBottomNav");
-      if (nav) nav.style.display = "flex";
-    }
+    else { view.classList.remove("active"); document.getElementById("sareeHomePatch")?.classList.add("active"); const nav = document.getElementById("sareeBottomNav"); if (nav) nav.style.display = "flex"; }
   };
+
+  // أحداث الكابتن
+  document.getElementById("cToggleBal").onclick = () => document.getElementById("cBalExp").classList.toggle("open");
+  function toggleOnline() {
+    isOnline = !isOnline;
+    document.getElementById("cPowerBtn").classList.toggle("online", isOnline);
+    const ban = document.getElementById("cGoBannerBtn"); ban.classList.toggle("online", isOnline);
+    ban.textContent = isOnline ? "أنت متصل الآن • جاري البحث عن طلبات 📡" : "اضغط هنا للتفعيل واستلام الطلبات";
+    if (isOnline) { toast("تم تفعيل وضع العمل ✓"); listenRides(); }
+    else { toast("تم إيقاف استقبال الطلبات"); if (unsubOrders) unsubOrders(); if (ordersLayer) ordersLayer.clearLayers(); document.getElementById("cReqSheet").classList.remove("open"); }
+  }
+  document.getElementById("cPowerBtn").onclick = toggleOnline;
+  document.getElementById("cGoBannerBtn").onclick = toggleOnline;
+
+  function listenRides() {
+    if (typeof firebase === "undefined" || !firebase.apps.length) return;
+    if (unsubOrders) unsubOrders();
+    unsubOrders = firebase.firestore().collection("طلبات_الركوب").where("status", "==", "pending").onSnapshot(snap => {
+      if (!isOnline || activeTrip) return;
+      if (ordersLayer) ordersLayer.clearLayers();
+      const list = []; snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+      list.sort((a, b) => (b["مستعجل"] ? 1 : 0) - (a["مستعجل"] ? 1 : 0));
+      list.forEach(o => {
+        const pt = o["إحداثيات العميل"];
+        if (ordersLayer && Array.isArray(pt) && pt.length === 2) L.circleMarker(pt, { radius: 9, color: "#FF6B00", fillColor: "#FF6B00", fillOpacity: 0.9 }).addTo(ordersLayer);
+      });
+      if (list.length > 0) showOrder(list[0]);
+      else document.getElementById("cReqSheet").classList.remove("open");
+    });
+  }
+
+  function showOrder(order) {
+    const sheet = document.getElementById("cReqSheet");
+    document.getElementById("cReqTitle").textContent = `🔔 طلب (${order["فئة الرحلة"] || "سوبر"})${order["مستعجل"] ? " ⚡ مستعجل" : ""}`;
+    document.getElementById("cReqFare").textContent = fmt(order["رقم الأجرة"]);
+    document.getElementById("cReqFrom").textContent = `🟠 من: ${order["من"]}`;
+    document.getElementById("cReqTo").textContent = `🔵 إلى: ${order["إلى"]}`;
+    sheet.classList.add("open");
+    document.getElementById("cAcceptBtn").onclick = async () => {
+      const cap = loadCaptainProfile() || { name: "كابتن سريع", phone: "07700000000", car: "مركبة سريع" };
+      const capId = "cap_" + String(cap.phone).replace(/[^\d]/g, "");
+      await firebase.firestore().collection("طلبات_الركوب").doc(order.id).update({
+        "الحالة": "مقبول", status: "accepted", "المرحلة": "accepted",
+        captainId: capId, captainName: cap.name, captainPhone: cap.phone, captainCar: cap.car
+      });
+      activeTrip = order; toast("تم قبول الرحلة ✓");
+      const act = document.getElementById("cReqActions");
+      document.getElementById("cReqTitle").textContent = "🚖 الرحلة الجارية الآن";
+      act.innerHTML = `<button type="button" id="cDoneTrip" style="width:100%;background:#059669;color:#fff;border:none;padding:12px;border-radius:12px;font-weight:900;cursor:pointer">إنهاء الرحلة واستلام ${fmt(order["رقم الأجرة"])} ✅</button>`;
+      document.getElementById("cDoneTrip").onclick = async () => {
+        const fare = Number(order["رقم الأجرة"] || 0);
+        await firebase.firestore().collection("طلبات_الركوب").doc(order.id).update({ "الحالة": "مكتمل", status: "completed", "المرحلة": "completed" });
+        await firebase.firestore().collection("wallets").doc(capId).set({ balance: firebase.firestore.FieldValue.increment(fare) }, { merge: true });
+        await firebase.firestore().collection("captain_transactions").add({ capId, type: "in", amount: fare, note: `أجرة رحلة #${order.id.slice(0, 6)}`, date: new Date().toLocaleString("ar-IQ"), ts: Date.now() });
+        activeTrip = null; sheet.classList.remove("open");
+        act.innerHTML = `<button type="button" id="cAcceptBtn" style="flex:2;background:#1D4ED8;color:#fff;border:none;padding:12px;border-radius:12px;font-weight:900;cursor:pointer">قبول الرحلة ✓</button><button type="button" id="cSkipBtn" style="flex:1;background:#F3F4F6;color:#374151;border:none;padding:12px;border-radius:12px;font-weight:800;cursor:pointer">تخطي</button>`;
+        toast("تم إتمام الرحلة وإضافة الأجرة لحسابك ✓");
+      };
+    };
+    document.getElementById("cSkipBtn").onclick = () => sheet.classList.remove("open");
+  }
+
+  function syncCaptainWallet() {
+    if (typeof firebase === "undefined" || !firebase.apps.length) return;
+    const cap = loadCaptainProfile() || { phone: "07700000000" };
+    const capId = "cap_" + String(cap.phone).replace(/[^\d]/g, "");
+    if (unsubWallet) unsubWallet();
+    unsubWallet = firebase.firestore().collection("wallets").doc(capId).onSnapshot(doc => {
+      capBalance = doc.exists ? Number(doc.data().balance || 0) : 0;
+      const topEl = document.getElementById("cTopBalVal");
+      topEl.textContent = fmt(capBalance); topEl.style.color = capBalance < 0 ? "#DC2626" : "#059669";
+      document.getElementById("cFinMainBal").textContent = fmt(capBalance);
+      document.getElementById("cFinWithdrawable").textContent = fmt(Math.max(0, capBalance));
+    });
+  }
+
+  async function openFinHistory() {
+    document.getElementById("cDrawerBg").classList.remove("open");
+    document.getElementById("cFinModal").classList.add("open");
+    const listEl = document.getElementById("cTxList");
+    listEl.innerHTML = `<p style="padding:16px;color:#9CA3AF;font-size:13px">جاري تحميل العمليات المالية...</p>`;
+    if (typeof firebase === "undefined" || !firebase.apps.length) return;
+    const cap = loadCaptainProfile() || { phone: "07700000000" };
+    const capId = "cap_" + String(cap.phone).replace(/[^\d]/g, "");
+    const snap = await firebase.firestore().collection("captain_transactions").where("capId", "==", capId).get();
+    const rows = []; snap.forEach(d => rows.push(d.data()));
+    rows.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    listEl.innerHTML = rows.length ? rows.map(r => `
+      <div class="c-tx-row">
+        <span style="font-size:12px;color:#9CA3AF">${r.date || ""}</span>
+        <div style="text-align:right">
+          <div><strong style="font-size:14px">${fmt(r.amount)}</strong> <span class="${r.type === "in" ? "c-badge-in" : "c-badge-out"}">${r.type === "in" ? "تزويد" : "سحب"}</span></div>
+          <div style="font-size:11px;color:#9CA3AF;margin-top:3px">${r.note || ""}</div>
+        </div>
+      </div>`).join("") : `<p style="padding:20px;text-align:center;color:#9CA3AF;font-size:13px">لا توجد عمليات مالية مسجلة حتى الآن</p>`;
+  }
+
+  document.getElementById("cOpenMenuBtn").onclick = () => document.getElementById("cDrawerBg").classList.add("open");
+  document.getElementById("cCloseDrawer").onclick = () => document.getElementById("cDrawerBg").classList.remove("open");
+  document.getElementById("cMenuEarnings").onclick = openFinHistory;
+  document.getElementById("cMenuHistory").onclick = openFinHistory;
+  document.getElementById("cStatBtn").onclick = openFinHistory;
+  document.getElementById("cNavBonus").onclick = openFinHistory;
+  document.getElementById("cCloseFin").onclick = () => document.getElementById("cFinModal").classList.remove("open");
+  document.getElementById("cTopUpBtn").onclick = () => { capView.classList.remove("active"); document.getElementById("sareeCardsPatch")?.classList.add("active"); };
+  document.getElementById("cFinRechargeBtn").onclick = () => { document.getElementById("cFinModal").classList.remove("open"); capView.classList.remove("active"); document.getElementById("sareeCardsPatch")?.classList.add("active"); };
+  document.getElementById("cMenuCustomer").onclick = () => {
+    document.getElementById("cDrawerBg").classList.remove("open"); capView.classList.remove("active");
+    document.getElementById("sareeHomePatch")?.classList.add("active");
+    const nav = document.getElementById("sareeBottomNav"); if (nav) nav.style.display = "flex";
+  };
+  document.getElementById("cIntercityBtn").onclick = () => toast("تم تفعيل استقبال طلبات بين المحافظات ✓");
+  document.getElementById("cDestFilterBtn").onclick = () => toast("فلتر نقطة الوصول المفضلة مفعّل ✓");
+  document.getElementById("cTripSettingsBtn").onclick = () => toast("إعدادات الرحلة: استقبال جميع الفئات (توفير، سوبر، بلس)");
+  document.getElementById("cNavMsgs").onclick = () => toast("لا توجد رسائل جديدة");
+  document.getElementById("cNavSupport").onclick = () => toast("دعم كباتن سريع متاح على مدار الساعة");
 });
