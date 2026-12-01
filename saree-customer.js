@@ -37,15 +37,34 @@ window.addEventListener("load", function () {
   let sMap = null, pMarker = null, dMarker = null, rLine = null, pulseMarker = null;
   let progMove = false, geoTimer = null, sugTimer = null;
 
+  // قاعدة معالم سريعة في بغداد لضمان ظهور اقتراحات فورية دائماً
+  const BAGHDAD_PRESETS = [
+    { name: "جامعة التراث", sub: "بغداد، المنصور", lat: 33.3095, lng: 44.3489 },
+    { name: "جامعة بغداد - الجادرية", sub: "بغداد، الجادرية", lat: 33.2725, lng: 44.3782 },
+    { name: "الجامعة المستنصرية", sub: "بغداد، شارع فلسطين", lat: 33.3642, lng: 44.4021 },
+    { name: "مول المنصور", sub: "بغداد، المنصور - شارع 14 رمضان", lat: 33.3145, lng: 44.3418 },
+    { name: "مول بغداد", sub: "بغداد، الحارثية", lat: 33.3112, lng: 44.3610 },
+    { name: "شارع الاعظمية، ابي فراس الحمداني", sub: "بغداد، الاعظمية", lat: 33.3718, lng: 44.3615 },
+    { name: "بغداد، صليخ", sub: "بغداد، صليخ", lat: 33.3852, lng: 44.3741 },
+    { name: "مدينة الكاظمية المقدسة", sub: "بغداد، الكاظمية", lat: 33.3798, lng: 44.3375 },
+    { name: "التاجي - طريق شمال بغداد", sub: "بغداد، التاجي", lat: 33.4285, lng: 44.2650 },
+    { name: "ساحة التحرير", sub: "بغداد، الباب الشرقي", lat: 33.3278, lng: 44.4102 },
+    { name: "مطار بغداد الدولي", sub: "بغداد، طريق المطار", lat: 33.2625, lng: 44.2346 },
+    { name: "زيونة - شارع الربيعي", sub: "بغداد، زيونة", lat: 33.3256, lng: 44.4485 }
+  ];
+
   // 1. حقن تنسيقات شاشة الزبون
   const st = document.createElement("style");
   st.textContent = `
     .saree-overlay-screen {
       position: fixed; inset: 0; max-width: 480px; margin: 0 auto;
-      background: #F5F6F8; z-index: 2200; display: none; flex-direction: column; overflow: hidden;
+      background: #E5E7EB; z-index: 2200; display: none; flex-direction: column; overflow: hidden;
     }
     .saree-overlay-screen.active { display: flex; }
-    #sareeMapDiv { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+    #sareeMapDiv {
+      position: absolute !important; top: 0; left: 0; right: 0; bottom: 0;
+      width: 100% !important; height: 100% !important; z-index: 1; background: #DCE7DC;
+    }
     .s-top-btns {
       position: absolute; top: 14px; left: 14px; right: 14px; z-index: 500;
       display: flex; justify-content: space-between; pointer-events: none;
@@ -70,14 +89,16 @@ window.addEventListener("load", function () {
       border-radius: 24px 24px 0 0; padding: 12px 18px 22px; box-shadow: 0 -6px 24px rgba(0,0,0,.12); max-height: 76%; overflow-y: auto;
     }
     .s-handle { width: 36px; height: 4px; background: #E5E7EB; border-radius: 99px; margin: 0 auto 12px; }
-    .s-box { background: #F3F4F6; border-radius: 14px; padding: 11px 14px; display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .s-box { background: #F3F4F6; border-radius: 14px; padding: 11px 14px; display: flex; align-items: center; gap: 10px; margin-bottom: 12px; border: 1.5px solid transparent; }
+    .s-box:focus-within { border-color: #0D25E8; background: #fff; }
     .s-box input { border: none; background: transparent; width: 100%; font-size: 14px; font-weight: 700; outline: none; color: #111827; }
     .s-dot-o { width: 12px; height: 12px; border-radius: 50%; border: 3px solid #FF6B00; flex-shrink: 0; }
     .s-dot-b { width: 12px; height: 12px; border-radius: 3px; border: 3px solid #0D25E8; flex-shrink: 0; }
     .s-btn { width: 100%; background: #0D25E8; color: #fff; border: none; border-radius: 14px; padding: 14px; font-size: 15px; font-weight: 800; cursor: pointer; }
     .s-obtn { width: 100%; background: #fff; color: #0D25E8; border: 1.5px solid #0D25E8; border-radius: 14px; padding: 12px; font-size: 14px; font-weight: 800; cursor: pointer; }
     .s-gbtn { width: 100%; background: #fff; color: #111827; border: 1.5px solid #D1D5DB; border-radius: 14px; padding: 12px; font-size: 14px; font-weight: 800; cursor: pointer; }
-    .s-item { display: flex; align-items: center; justify-content: space-between; padding: 11px 4px; border-bottom: 1px solid #F3F4F6; cursor: pointer; }
+    .s-item { display: flex; align-items: center; justify-content: space-between; padding: 11px 6px; border-bottom: 1px solid #F3F4F6; cursor: pointer; transition: background .12s; }
+    .s-item:hover { background: #F9FAFB; }
     .s-tier { display: flex; align-items: center; justify-content: space-between; padding: 12px; border-radius: 14px; margin-bottom: 6px; cursor: pointer; border: 1.5px solid transparent; }
     .s-tier.sel { background: #EEF2FF; border-color: #C7D2FE; }
     .s-opts { display: flex; border-top: 1px solid #F3F4F6; border-bottom: 1px solid #F3F4F6; margin: 10px 0 14px; padding: 10px 0; }
@@ -112,13 +133,15 @@ window.addEventListener("load", function () {
       </div>
 
       <div id="sStepDropoff" style="display:none">
-        <div class="s-box"><span class="s-dot-b"></span><input id="sDropoffInp" placeholder="إلى أين؟ اكتب اسم المكان..."/><span>🔍</span></div>
-        <div id="sSugList">
-          <div class="s-item" data-n="شارع الاعظمية، ابي فراس الحمداني" data-lat="33.3718" data-lng="44.3615"><div><strong style="font-size:13px;display:block">شارع الاعظمية، ابي فراس الحمداني</strong><span style="font-size:11px;color:#6B7280">بغداد، الاعظمية</span></div><span>🕒</span></div>
-          <div class="s-item" data-n="بغداد، صليخ" data-lat="33.3852" data-lng="44.3741"><div><strong style="font-size:13px;display:block">بغداد، صليخ</strong><span style="font-size:11px;color:#6B7280">بغداد، صليخ</span></div><span>🕒</span></div>
-          <div class="s-item" data-n="بغداد، المنصور - شارع 14 رمضان" data-lat="33.3145" data-lng="44.3418"><div><strong style="font-size:13px;display:block">بغداد، المنصور - شارع 14 رمضان</strong><span style="font-size:11px;color:#6B7280">بغداد، الكرخ</span></div><span>📍</span></div>
+        <div class="s-box">
+          <span class="s-dot-b"></span>
+          <input id="sDropoffInp" placeholder="إلى أين؟ اكتب اسم المكان أو الجامعة..." autocomplete="off"/>
+          <span id="sClearDropBtn" style="color:#9CA3AF;cursor:pointer;font-size:15px;display:none">✕</span>
+          <span style="color:#6B7280">🔍</span>
         </div>
-        <div class="s-item" id="sPickByPin" style="border:none"><strong style="font-size:13px;color:#0D25E8">📍 تحديد الوجهة على الخريطة بالدبوس</strong><span style="color:#0D25E8;font-weight:900">+</span></div>
+        <div id="sSugStatus" style="font-size:11px;color:#0D25E8;font-weight:800;margin-bottom:6px;display:none"></div>
+        <div id="sSugList"></div>
+        <div class="s-item" id="sPickByPin" style="border:none;margin-top:4px"><strong style="font-size:13px;color:#0D25E8">📍 تحديد الوجهة على الخريطة بالدبوس</strong><span style="color:#0D25E8;font-weight:900">+</span></div>
       </div>
 
       <div id="sStepPin" style="display:none">
@@ -168,32 +191,59 @@ window.addEventListener("load", function () {
   `;
   document.body.appendChild(view);
 
+  function renderSuggestions(items) {
+    const listEl = document.getElementById("sSugList");
+    if (!listEl) return;
+    listEl.innerHTML = items.map(it =>
+      '<div class="s-item" data-n="' + it.name + '" data-lat="' + it.lat + '" data-lng="' + it.lng + '">' +
+      '<div><strong style="font-size:13px;color:#111827;display:block">' + it.name + '</strong>' +
+      '<span style="font-size:11px;color:#6B7280">' + (it.sub || "بغداد، العراق") + '</span></div>' +
+      '<span style="font-size:16px">📍</span></div>'
+    ).join("");
+  }
+
   function initMap() {
-    if (sMap || typeof L === "undefined") return;
-    sMap = L.map("sareeMapDiv", { zoomControl: false }).setView(new Array(pickupLat, pickupLng), 15);
-    L.tileLayer("https://{s}{z}/{x}/{y}{r}.png", { maxZoom: 19 }).addTo(sMap);
-    sMap.on("moveend", () => {
-      if (progMove) return;
-      const c = sMap.getCenter();
-      if (step === "pickup") {
-        pickupLat = Number(c.lat.toFixed(6));
-        pickupLng = Number(c.lng.toFixed(6));
-        revGeo(pickupLat, pickupLng, a => { pickupAddr = a; document.getElementById("sPickupInp").value = a; });
-      } else if (step === "pin") {
-        dropoffLat = Number(c.lat.toFixed(6));
-        dropoffLng = Number(c.lng.toFixed(6));
-        revGeo(dropoffLat, dropoffLng, a => { dropoffAddr = a; document.getElementById("sPinText").value = a; });
-      }
-    });
+    if (typeof L === "undefined") return;
+    if (!sMap) {
+      sMap = L.map("sareeMapDiv", { zoomControl: false }).setView(new Array(pickupLat, pickupLng), 15);
+      const osmLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "© OpenStreetMap",
+        maxZoom: 19
+      });
+      osmLayer.on("tileerror", function () {
+        L.tileLayer("https://{s}{z}/{x}/{y}{r}.png", {
+          subdomains: "abcd",
+          maxZoom: 19
+        }).addTo(sMap);
+      });
+      osmLayer.addTo(sMap);
+
+      sMap.on("moveend", () => {
+        if (progMove) return;
+        const c = sMap.getCenter();
+        if (step === "pickup") {
+          pickupLat = Number(c.lat.toFixed(6));
+          pickupLng = Number(c.lng.toFixed(6));
+          revGeo(pickupLat, pickupLng, a => { pickupAddr = a; document.getElementById("sPickupInp").value = a; });
+        } else if (step === "pin") {
+          dropoffLat = Number(c.lat.toFixed(6));
+          dropoffLng = Number(c.lng.toFixed(6));
+          revGeo(dropoffLat, dropoffLng, a => { dropoffAddr = a; document.getElementById("sPinText").value = a; });
+        }
+      });
+    }
+    setTimeout(() => sMap.invalidateSize(), 100);
+    setTimeout(() => sMap.invalidateSize(), 400);
   }
 
   function revGeo(lat, lng, cb) {
     clearTimeout(geoTimer);
     geoTimer = setTimeout(async () => {
       try {
-        const r = await fetch("https://openstreetmap.org" + lat + "&lon=" + lng + "&accept-language=ar");
+        const url = "https://openstreetmap.org" + lat + "&lon=" + lng + "&accept-language=ar";
+        const r = await fetch(url);
         const d = await r.json();
-        const road = (d && d.address && (d.address.road || d.address.suburb)) || "طريق بغداد";
+        const road = (d && d.address && (d.address.road || d.address.suburb || d.address.neighbourhood)) || "طريق بغداد";
         cb("بغداد، " + road);
       } catch (_) {
         cb("بغداد (" + lat.toFixed(4) + ", " + lng.toFixed(4) + ")");
@@ -240,7 +290,7 @@ window.addEventListener("load", function () {
     rLine = L.polyline(new Array(p1, p2), { color: "#0D25E8", weight: 4 }).addTo(sMap);
     progMove = true;
     sMap.fitBounds(L.latLngBounds(new Array(p1, p2)), { padding: new Array(60, 60), maxZoom: 15 });
-    setTimeout(() => { progMove = false; }, 350);
+    setTimeout(() => { progMove = false; sMap.invalidateSize(); }, 350);
   }
 
   function setStep(s) {
@@ -251,7 +301,16 @@ window.addEventListener("load", function () {
       new Array(pMarker, dMarker, rLine, pulseMarker).forEach(l => l && sMap && sMap.removeLayer(l));
       document.getElementById("sStepPickup").style.display = "block"; pin.style.display = "flex"; head.className = "s-pin-o"; gps.style.display = "block";
     } else if (s === "dropoff") {
-      document.getElementById("sStepDropoff").style.display = "block"; pin.style.display = "none"; gps.style.display = "none";
+      new Array(pMarker, dMarker, rLine, pulseMarker).forEach(l => l && sMap && sMap.removeLayer(l));
+      if (sMap) {
+        pMarker = L.marker(new Array(pickupLat, pickupLng)).addTo(sMap).bindPopup("نقطة الانطلاق");
+        sMap.setView(new Array(pickupLat, pickupLng), 14);
+      }
+      document.getElementById("sStepDropoff").style.display = "block";
+      pin.style.display = "none";
+      gps.style.display = "none";
+      renderSuggestions(BAGHDAD_PRESETS.slice(0, 4));
+      setTimeout(() => document.getElementById("sDropoffInp")?.focus(), 150);
     } else if (s === "pin") {
       document.getElementById("sStepPin").style.display = "block"; pin.style.display = "flex"; head.className = "s-pin-b"; gps.style.display = "block";
     } else if (s === "tiers") {
@@ -259,12 +318,12 @@ window.addEventListener("load", function () {
     } else if (s === "searching") {
       document.getElementById("sStepSearch").style.display = "block"; pin.style.display = "none"; gps.style.display = "none"; drawRoute(true);
     }
+    if (sMap) setTimeout(() => sMap.invalidateSize(), 120);
   }
 
   App.openCustomerTaxi = function () {
     App.openOverlay("sareeCustomerScreen");
     initMap();
-    setTimeout(() => sMap && sMap.invalidateSize(), 150);
     setStep("pickup");
   };
 
@@ -278,6 +337,7 @@ window.addEventListener("load", function () {
 
   document.getElementById("sGpsBtn").onclick = () => {
     if (!navigator.geolocation) return App.toast("GPS غير مدعوم");
+    App.toast("جاري تحديد موقعك...");
     navigator.geolocation.getCurrentPosition(pos => {
       const lat = Number(pos.coords.latitude.toFixed(6)), lng = Number(pos.coords.longitude.toFixed(6));
       progMove = true; sMap.setView(new Array(lat, lng), 16); setTimeout(() => { progMove = false; }, 300);
@@ -291,25 +351,78 @@ window.addEventListener("load", function () {
     setStep("dropoff");
   };
 
-  document.getElementById("sDropoffInp").oninput = (e) => {
-    const q = e.target.value.trim(); clearTimeout(sugTimer); if (q.length < 2) return;
-    sugTimer = setTimeout(async () => {
-      try {
-        const r = await fetch("https://openstreetmap.org" + encodeURIComponent(q + " بغداد") + "&accept-language=ar");
-        const arr = await r.json();
-        if (arr && arr.length) {
-          document.getElementById("sSugList").innerHTML = arr.map(x => {
-            const t = x.display_name.split("،").at(0);
-            return '<div class="s-item" data-n="' + t + '" data-lat="' + x.lat + '" data-lng="' + x.lon + '"><div><strong style="font-size:13px;display:block">' + t + '</strong><span style="font-size:11px;color:#6B7280">' + x.display_name.slice(0, 50) + '</span></div><span>📍</span></div>';
-          }).join("");
-        }
-      } catch (_) {}
-    }, 400);
+  // البحث التفاعلي التوقعي في الأماكن (محلي + خرائط OpenStreetMap الحية)
+  const dropInput = document.getElementById("sDropoffInp");
+  const clearDropBtn = document.getElementById("sClearDropBtn");
+  const sugStatus = document.getElementById("sSugStatus");
+
+  clearDropBtn.onclick = () => {
+    dropInput.value = "";
+    clearDropBtn.style.display = "none";
+    sugStatus.style.display = "none";
+    renderSuggestions(BAGHDAD_PRESETS.slice(0, 4));
+    dropInput.focus();
   };
 
+  dropInput.oninput = (e) => {
+    const q = e.target.value.trim();
+    clearDropBtn.style.display = q ? "inline" : "none";
+    clearTimeout(sugTimer);
+
+    if (!q) {
+      sugStatus.style.display = "none";
+      renderSuggestions(BAGHDAD_PRESETS.slice(0, 4));
+      return;
+    }
+
+    // 1. تصفية فورية من قائمة معالم وجامعات بغداد
+    const localMatches = BAGHDAD_PRESETS.filter(p => p.name.includes(q) || p.sub.includes(q));
+    if (localMatches.length > 0) {
+      renderSuggestions(localMatches);
+    }
+
+    // 2. جلب اقتراحات حية من الخريطة (Nominatim API)
+    sugStatus.style.display = "block";
+    sugStatus.textContent = "جاري البحث عن \"" + q + "\" على الخريطة...";
+
+    sugTimer = setTimeout(async () => {
+      try {
+        const searchUrl = "https://openstreetmap.org" + encodeURIComponent(q + " بغداد") + "&accept-language=ar";
+        const r = await fetch(searchUrl);
+        const arr = await r.json();
+        sugStatus.style.display = "none";
+
+        const apiMatches = (Array.isArray(arr) ? arr : new Array()).map(x => {
+          const parts = String(x.display_name || "").split("،");
+          return {
+            name: parts.at(0) || q,
+            sub: parts.slice(1, 3).join("، ") || "بغداد، العراق",
+            lat: Number(x.lat),
+            lng: Number(x.lon)
+          };
+        });
+
+        const combined = localMatches.concat(apiMatches);
+        if (combined.length > 0) {
+          renderSuggestions(combined.slice(0, 5));
+        } else {
+          sugStatus.style.display = "block";
+          sugStatus.textContent = "لم يتم العثور على تطابق، يمكنك تحديد المكان بالدبوس أدناه";
+        }
+      } catch (_) {
+        sugStatus.style.display = "none";
+      }
+    }, 350);
+  };
+
+  // عند اختيار أي اقتراح: إظهاره على الخريطة فوراً والانتقال للأسعار
   document.getElementById("sSugList").onclick = (e) => {
-    const it = e.target.closest(".s-item"); if (!it) return;
-    dropoffAddr = it.dataset.n; dropoffLat = Number(it.dataset.lat); dropoffLng = Number(it.dataset.lng); setStep("tiers");
+    const it = e.target.closest(".s-item");
+    if (!it) return;
+    dropoffAddr = it.dataset.n;
+    dropoffLat = Number(it.dataset.lat);
+    dropoffLng = Number(it.dataset.lng);
+    setStep("tiers");
   };
 
   document.getElementById("sPickByPin").onclick = () => setStep("pin");
