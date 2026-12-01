@@ -122,39 +122,57 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     return Math.max(currentCaptainBalance, currentUserBalance);
   }
-
-  function notify(msg) {
-    if (typeof showToast === "function") {
-      showToast(msg);
-    } else {
-      alert(msg);
-    }
+function cleanLocationLabel(rawStr, fallbackLabel) {
+    if (!rawStr || typeof rawStr !== "string") return fallbackLabel;
+    const cleaned = rawStr
+      .replace(/\(?\s*-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+\s*\)?/g, "")
+      .replace(/^["'\s:،-]+|["'\s:،-]+$/g, "")
+      .trim();
+    return cleaned || fallbackLabel;
   }
 
-  function formatIQD(amount) {
-    return Number(amount || 0).toLocaleString() + " د.ع";
-  }
+  function normalizeRideDoc(doc) {
+    const d = doc.data() || {};
+    const fareNum = Number(d["رقم الأجرة"] ?? d.fareNumber ?? parseFareAmount(d.fareText) ?? 5000);
+    const stageMeta = getStageMeta(d["المرحلة"] || d.stage || d["الحالة"] || d.status);
 
-  function parseFareAmount(textOverride) {
-    const fareEl = document.getElementById("fareAmount");
-    const raw = typeof textOverride === "string" ? textOverride : (fareEl ? fareEl.textContent : "");
-    const digitsOnly = (raw || "").replace(/[^\d]/g, "");
-    return Number(digitsOnly || 0);
-  }
+    const fromVal = cleanLocationLabel(d["من"] || d.from, "نقطة الانطلاق - بغداد");
+    const toVal = cleanLocationLabel(d["إلى"] || d.to, "الوجهة - بغداد");
 
-  function normalizeFareText(rawText, fallbackAmount) {
-    const num = parseFareAmount(rawText) || Number(fallbackAmount || 5000);
-    return formatIQD(num);
-  }
+    const cCoords = Array.isArray(d["إحداثيات العميل"]) && d["إحداثيات العميل"].length === 2
+      ? [Number(d["إحداثيات العميل"][0]), Number(d["إحداثيات العميل"][1])]
+      : (Array.isArray(d.customerCoords) && d.customerCoords.length === 2
+          ? [Number(d.customerCoords[0]), Number(d.customerCoords[1])]
+          : null);
 
-  function getStageMeta(statusRaw) {
-    const s = String(statusRaw || "").trim();
-    if (s === "in_progress" || s === "جاري التنفيذ") return { key: "in_progress", ...RIDE_STAGES.in_progress };
-    if (s === "accepted" || s === "مقبول") return { key: "accepted", ...RIDE_STAGES.accepted };
-    if (s === "completed" || s === "مكتمل") return { key: "completed", ...RIDE_STAGES.completed };
-    if (s === "cancelled" || s === "ملغي") return { key: "cancelled", ...RIDE_STAGES.cancelled };
-    return { key: "pending", ...RIDE_STAGES.pending };
+    const dCoords = Array.isArray(d["إحداثيات نقطة الإسقاط"]) && d["إحداثيات نقطة الإسقاط"].length === 2
+      ? [Number(d["إحداثيات نقطة الإسقاط"][0]), Number(d["إحداثيات نقطة الإسقاط"][1])]
+      : (Array.isArray(d.dropoffCoords) && d.dropoffCoords.length === 2
+          ? [Number(d.dropoffCoords[0]), Number(d.dropoffCoords[1])]
+          : null);
+
+    return {
+      id: doc.id,
+      customerId: d["معرف العميل"] || d.customerId || "",
+      from: fromVal,
+      to: toVal,
+      fareNumber: fareNum,
+      fareText: formatIQD(fareNum),
+      paymentMethod: d["طريقة الدفع"] || d.paymentMethod || "نقداً",
+      paidFromWallet: Boolean(d["مدفوع من المحفظة"] ?? d.paidFromWallet ?? false),
+      status: stageMeta.key,
+      stageLabel: d["وصف المرحلة"] || stageMeta.label,
+      stageStep: stageMeta.step,
+      captainName: d.captainName || d["اسم الكابتن"] || "",
+      captainPhone: d.captainPhone || d["هاتف الكابتن"] || "",
+      captainCar: d.captainCar || d["مركبة الكابتن"] || "",
+      customerCoords: cCoords,
+      dropoffCoords: dCoords,
+      timestamp: Number(d["الطابع الزمني"] ?? d.timestamp ?? 0),
+      isDemo: false
+    };
   }
+  
 
   function normalizeRideDoc(doc) {
     const d = doc.data() || {};
