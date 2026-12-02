@@ -64,6 +64,19 @@
     return uid;
   }
 
+  function getCaptainWalletId() {
+    var cap = readJson(CAP_KEY);
+    var cleanPhone = cap && cap.phone ? String(cap.phone).replace(/[^\d]/g, "") : "";
+    return cleanPhone ? "cap_wallet_" + cleanPhone : "cap_wallet_" + getUid();
+  }
+
+  function getActiveWalletDocId() {
+    var cap = readJson(CAP_KEY);
+    var hasCap = !!(cap && (cap.name || cap.phone || cap.car));
+    if (activeAccountMode === "captain" && hasCap) return getCaptainWalletId();
+    return getUid();
+  }
+
   function ensureCustomerFromBooking() {
     var existing = readJson(CUST_KEY);
     if (existing && (existing.name || existing.phone)) return existing;
@@ -177,6 +190,14 @@
       .an-actions-row {
         display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px;
       }
+      .an-quick-grid {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px;
+      }
+      .an-mini-pill {
+        background: #F3F4F6; color: #1F2937; border: 1px solid #E5E7EB;
+        border-radius: 12px; padding: 10px 8px; font-size: 12px; font-weight: 800;
+        text-align: center; cursor: pointer;
+      }
     `;
     document.head.appendChild(st);
 
@@ -215,32 +236,30 @@
 
             <div class="an-meta-grid" id="anMetaGrid"></div>
             <div id="anProfileActions"></div>
+            <div id="anRoleShortcuts"></div>
           </div>
 
-          <div class="an-card">
-            <div class="an-row" id="anGoTaxi"><span style="font-size:14px;font-weight:800">🚖 طلب رحلة تكسي</span><span>←</span></div>
-            <div class="an-row" id="anGoCards"><span style="font-size:14px;font-weight:800">💳 المحفظة وكرتات الرحلات</span><span>←</span></div>
-            <div class="an-row" id="anGoLater"><span style="font-size:14px;font-weight:800">🕒 خدمة ادفع بعدين</span><span>←</span></div>
-            <div class="an-row" id="anGoDiscounts"><span style="font-size:14px;font-weight:800">🏷️ الخصومات والقسائم</span><span>←</span></div>
+          <div class="an-card" id="anMenuCard">
+            <div class="an-row" id="anGoCards"><span style="font-size:14px;font-weight:800" id="anGoCardsLabel">💳 محفظة الكابتن وكرتات الشحن</span><span>←</span></div>
             <div class="an-row" id="anGoCaptain"><span style="font-size:14px;font-weight:800;color:#0D25E8" id="anGoCaptainLabel">🛞 وضع الكابتن والتسجيل</span><span style="color:#0D25E8;font-weight:900">←</span></div>
           </div>
         </div>
 
         <div id="anSectionCards" style="display:none">
           <div class="an-wallet-hero">
-            <div style="font-size:12px;opacity:.9;font-weight:700">الرصيد المتاح في محفظة سريع</div>
+            <div style="font-size:12px;opacity:.9;font-weight:700" id="anWalletHeroTitle">محفظة الكابتن وأرباح سريع</div>
             <div style="font-size:28px;font-weight:900;margin:6px 0" id="anWalletBal">0 دينار</div>
             <div style="font-size:11px;opacity:.85" id="anWalletUid"></div>
           </div>
 
           <div class="an-card">
-            <strong style="font-size:14px;display:block;margin-bottom:8px">🎟️ شحن المحفظة بكرت رحلات</strong>
+            <strong style="font-size:14px;display:block;margin-bottom:8px" id="anRedeemCardTitle">🎟️ شحن محفظة الكابتن / تفعيل كرت</strong>
             <input type="text" id="anVoucherInp" class="an-inp" placeholder="SR-XXXX-XXXX-XXXX" style="text-align:center;text-transform:uppercase">
             <button type="button" class="an-btn" id="anRedeemBtn">تفعيل الكرت وإضافة الرصيد</button>
           </div>
 
           <div class="an-card">
-            <strong style="font-size:14px;display:block;margin-bottom:8px">🛒 إصدار كرت شحن من رصيدك</strong>
+            <strong style="font-size:14px;display:block;margin-bottom:8px" id="anBuyCardTitle">🛒 إصدار كرت شحن من رصيد الكابتن</strong>
             <select id="anBuyTierSel" class="an-inp">
               <option value="2000">كرت 2,000 دينار</option>
               <option value="5000">كرت 5,000 دينار</option>
@@ -259,7 +278,7 @@
         <div id="anSectionLater" style="display:none">
           <div class="an-card" style="text-align:center">
             <div style="font-size:40px;margin-bottom:8px">🕒</div>
-            <strong style="font-size:16px;display:block;margin-bottom:6px">خدمة ادفع بعدين</strong>
+            <strong style="font-size:16px;display:block;margin-bottom:6px">خدمة ادفع بعدين (لرحلات الزبون)</strong>
             <p style="font-size:12px;color:#6B7280;margin-bottom:12px">اطلب رحلتك الآن وسدد الأجرة لاحقاً ضمن رصيدك المعتمد في سريع.</p>
             <div id="anLaterStatus" style="font-size:13px;font-weight:900;color:#0D25E8;margin-bottom:14px"></div>
             <button type="button" class="an-btn" id="anToggleLaterBtn">تفعيل / إيقاف الخدمة</button>
@@ -293,27 +312,19 @@
     document.getElementById("anPickCaptainBtn").onclick = function () {
       activeAccountMode = "captain";
       renderMainAccountCard();
+      syncWallet();
     };
     document.getElementById("anPickCustomerBtn").onclick = function () {
       activeAccountMode = "customer";
       renderMainAccountCard();
+      syncWallet();
     };
     document.getElementById("anCloseBtn").onclick = function () {
       if (currentSubSection !== "main") showSubSection("main");
       else App.closeAllOverlays();
     };
-    document.getElementById("anGoTaxi").onclick = function () {
-      ensureCustomerFromBooking();
-      if (typeof App.openCustomerTaxi === "function") App.openCustomerTaxi();
-    };
     document.getElementById("anGoCards").onclick = function () {
       showSubSection("cards");
-    };
-    document.getElementById("anGoLater").onclick = function () {
-      showSubSection("later");
-    };
-    document.getElementById("anGoDiscounts").onclick = function () {
-      if (typeof App.openDiscountsScreen === "function") App.openDiscountsScreen();
     };
     document.getElementById("anGoCaptain").onclick = function () {
       if (readJson(CAP_KEY) && typeof App.openCaptainScreen === "function") {
@@ -346,10 +357,11 @@
       var snap = await db.collection("vouchers").doc(code).get();
       if (!snap.exists || snap.data().used) return App.toast("الكرت غير صالح أو مستخدم مسبقاً");
       var amount = Number(snap.data().amount || 0);
-      await db.collection("vouchers").doc(code).update({ used: true, usedBy: getUid(), usedAt: Date.now() });
-      await db.collection("wallets").doc(getUid()).set({ balance: firebase.firestore.FieldValue.increment(amount) }, { merge: true });
+      var walletId = getActiveWalletDocId();
+      await db.collection("vouchers").doc(code).update({ used: true, usedBy: walletId, usedAt: Date.now() });
+      await db.collection("wallets").doc(walletId).set({ balance: firebase.firestore.FieldValue.increment(amount) }, { merge: true });
       document.getElementById("anVoucherInp").value = "";
-      App.toast("تمت إضافة " + App.fmtDinar(amount) + " إلى محفظتك ✓");
+      App.toast("تمت إضافة " + App.fmtDinar(amount) + " إلى المحفظة ✓");
     };
     document.getElementById("anBuyCardBtn").onclick = async function () {
       var amount = Number(document.getElementById("anBuyTierSel").value || 2000);
@@ -362,9 +374,10 @@
         }).join("");
       };
       var code = "SR-" + seg() + "-" + seg() + "-" + seg();
+      var walletId = getActiveWalletDocId();
       var db = firebase.firestore();
-      await db.collection("wallets").doc(getUid()).update({ balance: firebase.firestore.FieldValue.increment(-amount) });
-      await db.collection("vouchers").doc(code).set({ code: code, amount: amount, used: false, createdBy: getUid(), createdAt: Date.now() });
+      await db.collection("wallets").doc(walletId).update({ balance: firebase.firestore.FieldValue.increment(-amount) });
+      await db.collection("vouchers").doc(code).set({ code: code, amount: amount, used: false, createdBy: walletId, createdAt: Date.now() });
       document.getElementById("anIssuedCode").textContent = code;
       document.getElementById("anIssuedBox").style.display = "block";
       App.toast("تم إصدار كرت الشحن بنجاح ✓");
@@ -429,6 +442,7 @@
     var enterBtn = document.getElementById("anEnterActiveModeBtn");
     var metaGrid = document.getElementById("anMetaGrid");
     var actionsBox = document.getElementById("anProfileActions");
+    var shortcutsBox = document.getElementById("anRoleShortcuts");
 
     if (hasCap && hasCust) {
       dualBox.style.display = "block";
@@ -467,6 +481,12 @@
         '</div>' +
         '<button type="button" class="an-obtn" id="anRecreateCapBtn" style="margin-top:8px">🔄 إعادة إنشاء حساب كابتن آخر</button>';
 
+      shortcutsBox.innerHTML =
+        '<div class="an-quick-grid">' +
+          '<button type="button" class="an-mini-pill" id="anCapWalletShortcut">💳 محفظة الكابتن والكرتات</button>' +
+          '<button type="button" class="an-mini-pill" id="anCapBoardShortcut">🛞 لوحة الكابتن</button>' +
+        '</div>';
+
       document.getElementById("anEditCapBtn").onclick = function () { showSubSection("capreg", cap); };
       document.getElementById("anRecreateCapBtn").onclick = function () {
         writeJson(CAP_KEY, null);
@@ -480,6 +500,10 @@
         App.toast("تم حذف حساب الكابتن");
         renderMainAccountCard();
       };
+      document.getElementById("anCapWalletShortcut").onclick = function () { showSubSection("cards"); };
+      document.getElementById("anCapBoardShortcut").onclick = function () {
+        if (typeof App.openCaptainScreen === "function") App.openCaptainScreen();
+      };
     } else if (activeAccountMode === "customer" && hasCust) {
       document.getElementById("anAvatarIcon").textContent = "🙋";
       document.getElementById("anRoleBadge").textContent = "حساب زبون نشط";
@@ -488,6 +512,7 @@
       enterBtn.style.display = "inline-block";
       enterBtn.textContent = "طلب رحلة";
       enterBtn.onclick = function () {
+        ensureCustomerFromBooking();
         if (typeof App.openCustomerTaxi === "function") App.openCustomerTaxi();
       };
 
@@ -503,8 +528,25 @@
           '<button type="button" class="an-obtn" id="anCreateCapFromCustBtn">🛞 إنشاء حساب كابتن</button>' +
         '</div>';
 
+      shortcutsBox.innerHTML =
+        '<div class="an-quick-grid">' +
+          '<button type="button" class="an-mini-pill" id="anCustTaxiBtn">🚖 طلب رحلة تكسي</button>' +
+          '<button type="button" class="an-mini-pill" id="anCustLaterBtn">🕒 خدمة ادفع بعدين</button>' +
+          '<button type="button" class="an-mini-pill" id="anCustDiscBtn">🏷️ الخصومات والقسائم</button>' +
+          '<button type="button" class="an-mini-pill" id="anCustWalletBtn">💳 المحفظة والكرتات</button>' +
+        '</div>';
+
       document.getElementById("anEditCustBtn").onclick = function () { showSubSection("custreg", cust); };
       document.getElementById("anCreateCapFromCustBtn").onclick = function () { showSubSection("capreg", null); };
+      document.getElementById("anCustTaxiBtn").onclick = function () {
+        ensureCustomerFromBooking();
+        if (typeof App.openCustomerTaxi === "function") App.openCustomerTaxi();
+      };
+      document.getElementById("anCustLaterBtn").onclick = function () { showSubSection("later"); };
+      document.getElementById("anCustDiscBtn").onclick = function () {
+        if (typeof App.openDiscountsScreen === "function") App.openDiscountsScreen();
+      };
+      document.getElementById("anCustWalletBtn").onclick = function () { showSubSection("cards"); };
     } else {
       document.getElementById("anAvatarIcon").textContent = "👤";
       document.getElementById("anRoleBadge").textContent = "غير مسجل بعد";
@@ -522,10 +564,27 @@
           '<button type="button" class="an-btn" id="anNewCapBtn">🛞 حساب كابتن</button>' +
         '</div>';
 
+      shortcutsBox.innerHTML =
+        '<div class="an-quick-grid">' +
+          '<button type="button" class="an-mini-pill" id="anGuestTaxiBtn">🚖 طلب رحلة تكسي</button>' +
+          '<button type="button" class="an-mini-pill" id="anGuestDiscBtn">🏷️ الخصومات والقسائم</button>' +
+        '</div>';
+
       document.getElementById("anNewCustBtn").onclick = function () { showSubSection("custreg", null); };
       document.getElementById("anNewCapBtn").onclick = function () { showSubSection("capreg", null); };
+      document.getElementById("anGuestTaxiBtn").onclick = function () {
+        ensureCustomerFromBooking();
+        if (typeof App.openCustomerTaxi === "function") App.openCustomerTaxi();
+      };
+      document.getElementById("anGuestDiscBtn").onclick = function () {
+        if (typeof App.openDiscountsScreen === "function") App.openDiscountsScreen();
+      };
     }
 
+    var isCapContext = activeAccountMode === "captain" && hasCap;
+    document.getElementById("anGoCardsLabel").textContent = isCapContext
+      ? "💳 محفظة الكابتن وكرتات الشحن"
+      : "💳 المحفظة وكرتات الرحلات";
     document.getElementById("anGoCaptainLabel").textContent = hasCap
       ? "🛞 فتح لوحة الكابتن (" + (cap.name || "مسجل") + ")"
       : "🛞 تسجيل حساب كابتن جديد";
@@ -540,14 +599,27 @@
     document.getElementById("anSectionCustReg").style.display = sec === "custreg" ? "block" : "none";
     document.getElementById("anSectionCapReg").style.display = sec === "capreg" ? "block" : "none";
 
+    var cap = readJson(CAP_KEY);
+    var isCapContext = activeAccountMode === "captain" && !!(cap && (cap.name || cap.phone || cap.car));
+
     var titles = {
       main: "الحساب",
-      cards: "المحفظة وكرتات الرحلات",
-      later: "ادفع بعدين",
+      cards: isCapContext ? "محفظة الكابتن وكرتات الشحن" : "المحفظة وكرتات الرحلات",
+      later: "خدمة ادفع بعدين",
       custreg: editData ? "تعديل حساب الزبون" : "إنشاء حساب زبون",
       capreg: editData ? "تعديل حساب الكابتن" : "إنشاء حساب كابتن"
     };
     document.getElementById("anTitleText").textContent = titles[sec] || "الحساب";
+
+    document.getElementById("anWalletHeroTitle").textContent = isCapContext
+      ? "محفظة الكابتن (" + (cap.name || "مسجل") + ")"
+      : "الرصيد المتاح في محفظة سريع";
+    document.getElementById("anRedeemCardTitle").textContent = isCapContext
+      ? "🎟️ شحن محفظة الكابتن بكرت"
+      : "🎟️ شحن المحفظة بكرت رحلات";
+    document.getElementById("anBuyCardTitle").textContent = isCapContext
+      ? "🛒 إصدار كرت شحن من رصيد الكابتن"
+      : "🛒 إصدار كرت شحن من رصيدك";
 
     if (sec === "main") {
       renderMainAccountCard();
@@ -564,13 +636,13 @@
       document.getElementById("anCapPlateInp").value = k.plate || "";
     }
 
-    document.getElementById("anWalletUid").textContent = "معرّف المحفظة: " + getUid();
+    document.getElementById("anWalletUid").textContent = "معرّف المحفظة: " + getActiveWalletDocId();
     document.getElementById("anLaterStatus").textContent = payLaterActive ? "الحالة: مفعّل ✓ (الحد المتاح 15,000 دينار)" : "الحالة: غير مفعّل";
   }
 
   function syncWallet() {
     if (typeof firebase === "undefined" || !firebase.apps || !firebase.apps.length) return;
-    firebase.firestore().collection("wallets").doc(getUid()).onSnapshot(function (doc) {
+    firebase.firestore().collection("wallets").doc(getActiveWalletDocId()).onSnapshot(function (doc) {
       userWalletBalance = doc.exists ? Number(doc.data().balance || 0) : 0;
       var el = document.getElementById("anWalletBal");
       if (el) el.textContent = App.fmtDinar(userWalletBalance);
