@@ -21,6 +21,77 @@
       document.querySelectorAll(".saree-overlay-screen").forEach(function (el) {
         el.classList.remove("active");
       });
+    },
+    returnToHomeCustomer: function () {
+      App.closeAllOverlays();
+
+      var hideIds = [
+        "captainScreen", "captainView", "captainModal", "sareeCaptainScreen",
+        "accountView", "sareeAccountScreen", "captainDrawer", "captainMenu",
+        "captainSidebar", "captainOverlay"
+      ];
+      for (var i = 0; i < hideIds.length; i++) {
+        var el = document.getElementById(hideIds[i]);
+        if (el) {
+          el.classList.remove("active", "open", "show");
+          el.style.display = "none";
+        }
+      }
+
+      document.querySelectorAll("div, section, aside, nav").forEach(function (node) {
+        if (node === document.body || node === document.documentElement) return;
+        if (node.id && (node.id.indexOf("sMap") !== -1 || node.id.indexOf("home") !== -1 || node.id.indexOf("booking") !== -1)) return;
+        var cs = getComputedStyle(node);
+        var txt = (node.textContent || "");
+        var isCapDrawerOrScreen =
+          txt.indexOf("سريع كابتن") !== -1 ||
+          txt.indexOf("العودة إلى وضع الزبون") !== -1 ||
+          txt.indexOf("العودة الى وضع الزبون") !== -1;
+
+        if (isCapDrawerOrScreen && (cs.position === "fixed" || cs.position === "absolute" || node.offsetHeight > window.innerHeight * 0.45)) {
+          node.classList.remove("active", "open", "show");
+          node.style.display = "none";
+        }
+      });
+
+      var homeCandidates = [
+        "homeView", "homeScreen", "mainView", "mainScreen", "mapScreen",
+        "bookingScreen", "customerScreen", "appContent", "appRoot", "root"
+      ];
+      for (var j = 0; j < homeCandidates.length; j++) {
+        var hc = document.getElementById(homeCandidates[j]);
+        if (hc) {
+          hc.classList.add("active");
+          var hcs = getComputedStyle(hc);
+          if (hcs.display === "none" || hcs.visibility === "hidden" || Number(hcs.opacity) === 0) {
+            hc.style.display = "block";
+            hc.style.visibility = "visible";
+            hc.style.opacity = "1";
+          }
+        }
+      }
+
+      var homeTab = document.querySelector("#pNavHome, #tab-home, [data-tab='home'], [data-target='home'], [data-page='home']");
+      if (homeTab) {
+        try { homeTab.click(); } catch (_) {}
+      }
+
+      if (typeof showScreen === "function") {
+        try { showScreen("home"); } catch (_) {}
+      }
+      if (typeof switchTab === "function") {
+        try { switchTab("home"); } catch (_) {}
+      }
+
+      if (typeof App.openCustomerTaxi === "function") {
+        try {
+          var mapEl = document.getElementById("sMap") || document.getElementById("map");
+          var isHidden = !mapEl || mapEl.offsetHeight === 0 || getComputedStyle(mapEl).display === "none";
+          if (isHidden) App.openCustomerTaxi();
+        } catch (_) {}
+      }
+
+      window.scrollTo(0, 0);
     }
   });
 
@@ -666,8 +737,24 @@
     return false;
   }
 
+  function isSwitchToCustomerTrigger(target) {
+    if (!target || !target.closest) return false;
+    var el = target.closest("button, a, div, span, li, [role='button']");
+    if (!el || !el.textContent) return false;
+    var txt = el.textContent.replace(/\s+/g, " ").trim();
+    return txt.indexOf("العودة إلى وضع الزبون") !== -1 || txt.indexOf("العودة الى وضع الزبون") !== -1;
+  }
+
   document.addEventListener("click", function (e) {
     var t = e.target;
+    if (isSwitchToCustomerTrigger(t)) {
+      activeAccountMode = "customer";
+      ensureCustomerFromBooking();
+      setTimeout(function () {
+        App.returnToHomeCustomer();
+      }, 120);
+      return;
+    }
     if (isAccountTrigger(t)) {
       e.preventDefault();
       e.stopImmediatePropagation();
