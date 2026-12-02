@@ -22,6 +22,22 @@ window.SareeApp = window.SareeApp || {
 window.addEventListener("load", function () {
   const App = window.SareeApp;
   const RUSH_EXTRA = 500;
+  const ACTIVE_KEY = "saree_active_ride";
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyBeuinPd0RCMtsnUTMLhnulbh0NGMlKC4I",
+    authDomain: "taxi-saree-d1227.firebaseapp.com",
+    projectId: "taxi-saree-d1227",
+    storageBucket: "taxi-saree-d1227.firebasestorage.app",
+    messagingSenderId: "502855369020",
+    appId: "1:502855369020:web:e541f7f0e83790526d9e39"
+  };
+  function getDb() {
+    try {
+      if (typeof firebase === "undefined" || !firebase.firestore) return null;
+      const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(FIREBASE_CONFIG);
+      return firebase.firestore(app);
+    } catch (e) { console.warn("Firebase:", e); return null; }
+  }
 
   let step = "pickup";
   let pickupLat = App.BAGHDAD_LAT, pickupLng = App.BAGHDAD_LNG;
@@ -163,6 +179,12 @@ window.addEventListener("load", function () {
           <span style="background:#FACC15;color:#111827;padding:2px 14px;border-radius:99px;font-size:12px;font-weight:900;display:inline-block;margin-top:4px">اطلب سوبر</span>
         </div>
         <h3 id="sSearchTitle" style="text-align:center;font-size:17px;font-weight:900;margin:8px 0 12px">البحث عن أقرب سائق سوبر</h3>
+        <div id="sCapBox" style="display:none;background:#ECFDF5;border:1.5px solid #6EE7B7;border-radius:14px;padding:12px;margin-bottom:10px;text-align:right">
+          <div style="font-size:12px;color:#065F46;font-weight:800">✓ تم قبول طلبك</div>
+          <strong id="sCapName" style="display:block;font-size:15px;margin:4px 0"></strong>
+          <span id="sCapCar" style="font-size:12px;color:#374151;font-weight:700"></span>
+          <a id="sCapCall" href="#" style="display:block;margin-top:8px;background:#059669;color:#fff;text-align:center;padding:9px;border-radius:10px;font-weight:800;font-size:13px;text-decoration:none">📞 اتصال بالكابتن</a>
+        </div>
         <button type="button" class="s-obtn" id="sRushBtn">انا مستعجل كثيرا (+500 دينار)</button>
         <div style="margin-top:14px;border-top:1px solid #F3F4F6;padding-top:12px;font-size:13px;font-weight:700">
           <strong style="display:block;margin-bottom:8px">مواصفات الرحلة</strong>
@@ -328,7 +350,7 @@ window.addEventListener("load", function () {
     } else if (s === "tiers") {
       document.getElementById("sStepTiers").style.display = "block"; pin.style.display = "none"; gps.style.display = "none"; calcFares(); drawRoute(false);
     } else if (s === "searching") {
-      document.getElementById("sStepSearch").style.display = "block"; pin.style.display = "none"; gps.style.display = "none"; drawRoute(true);
+      document.getElementById("sStepSearch").style.display = "block"; pin.style.display = "none"; gps.style.display = "none"; drawRoute(!(activeRideId && rideStatus !== "pending"));
     }
     if (sMap) setTimeout(() => sMap.invalidateSize(), 120);
   }
@@ -336,7 +358,14 @@ window.addEventListener("load", function () {
   App.openCustomerTaxi = function () {
     App.openOverlay("sareeCustomerScreen");
     initMap();
-    setStep("pickup");
+    // إن وُجد طلب جارٍ نعيد عرضه بدل البدء من جديد
+    if (activeRideId) {
+      fillSearchSummary();
+      setStep("searching");
+      if (!rideUnsub) attachRideListener(activeRideId);
+    } else {
+      setStep("pickup");
+    }
   };
 
   document.addEventListener("click", function (e) {
@@ -710,17 +739,141 @@ window.addEventListener("load", function () {
     } else App.toast("رمز غير صالح (جرب SAREE20)");
   };
 
+  /* =====================================================================
+     إدارة الطلب الجاري: يبقى الطلب قائماً حتى يلغيه الزبون بنفسه
+     - يُحفظ في الجهاز (localStorage) ويُراقَب في السحابة
+     - الخروج من الشاشة أو إغلاق التطبيق لا يلغي الطلب
+     - عند العودة تُستعاد شاشة «البحث عن سائق» أو بيانات الكابتن
+     ===================================================================== */
+  const RIDE_NAMES = { super: "سوبر", saver: "توفير", plus: "بلس" };
+  let ordering = false;
+  let rideUnsub = null;
+  let rideStatus = "pending";
+  let rideWasAccepted = false;
+
+  function saveRide() {
+    if (!activeRideId) return;
+    try {
+      localStorage.setItem(ACTIVE_KEY, JSON.stringify({
+        id: activeRideId, tier: tier, fare: prices[tier], rush: isRush, pay: payMethod,
+        pickupAddr: pickupAddr, dropoffAddr: dropoffAddr,
+        pickupLat: pickupLat, pickupLng: pickupLng, dropoffLat: dropoffLat, dropoffLng: dropoffLng,
+        ts: Date.now()
+      }));
+    } catch (_) {}
+  }
+  function loadRide() {
+    try {
+      const r = JSON.parse(localStorage.getItem(ACTIVE_KEY) || "null");
+      return r && r.id ? r : null;
+    } catch (_) { return null; }
+  }
+  function clearRideStore() { try { localStorage.removeItem(ACTIVE_KEY); } catch (_) {} }
+
+  function restoreState(s) {
+    activeRideId = s.id;
+    tier = s.tier || "super";
+    isRush = !!s.rush;
+    payMethod = s.pay || "cash";
+    if (Number(s.fare)) prices[tier] = Number(s.fare);
+    pickupAddr = s.pickupAddr || pickupAddr;
+    dropoffAddr = s.dropoffAddr || "";
+    if (isFinite(Number(s.pickupLat))) pickupLat = Number(s.pickupLat);
+    if (isFinite(Number(s.pickupLng))) pickupLng = Number(s.pickupLng);
+    if (isFinite(Number(s.dropoffLat))) dropoffLat = Number(s.dropoffLat);
+    if (isFinite(Number(s.dropoffLng))) dropoffLng = Number(s.dropoffLng);
+  }
+
+  function fillSearchSummary() {
+    document.getElementById("sSearchTitle").textContent = "البحث عن أقرب سائق " + RIDE_NAMES[tier];
+    document.getElementById("sSumFrom").textContent = pickupAddr;
+    document.getElementById("sSumTo").textContent = dropoffAddr;
+    document.getElementById("sSumFare").textContent = App.fmtDinar(prices[tier]);
+    document.getElementById("sRushTag").style.display = isRush ? "inline-block" : "none";
+    const rBtn = document.getElementById("sRushBtn");
+    if (isRush) { rBtn.textContent = "تمت إضافة أولوية الاستعجال (+" + RUSH_EXTRA + " دينار) ⚡"; rBtn.disabled = true; }
+    else { rBtn.textContent = "انا مستعجل كثيرا (+" + RUSH_EXTRA + " دينار)"; rBtn.disabled = false; }
+    document.getElementById("sCapBox").style.display = "none";
+    rBtn.style.display = "block";
+  }
+
+  function detachRideListener() {
+    if (rideUnsub) { try { rideUnsub(); } catch (_) {} rideUnsub = null; }
+  }
+
+  // إنهاء الطلب محلياً (اكتمل / أُلغي) والعودة لبداية الطلب
+  function finishRide() {
+    detachRideListener();
+    clearRideStore();
+    activeRideId = null;
+    rideStatus = "pending";
+    rideWasAccepted = false;
+    isRush = false;
+    const capBox = document.getElementById("sCapBox");
+    if (capBox) capBox.style.display = "none";
+    if (step === "searching") setStep("pickup");
+  }
+
+  function applyRideStatus(d) {
+    const s = d.status || "pending";
+    if (s === "completed") { App.toast("اكتملت رحلتك، شكراً لاستخدامك سريع ✓"); finishRide(); return; }
+    if (s === "cancelled") { App.toast("تم إلغاء الطلب"); finishRide(); return; }
+
+    const accepted = s !== "pending";
+    if (accepted && !rideWasAccepted) App.toast("قبل الكابتن " + (d.captainName || "") + " طلبك 🚖");
+    const changed = accepted !== rideWasAccepted;
+    rideWasAccepted = accepted;
+    rideStatus = s;
+
+    if (d["رقم الأجرة"] && Number(d["رقم الأجرة"]) !== prices[tier]) {
+      prices[tier] = Number(d["رقم الأجرة"]);
+      document.getElementById("sSumFare").textContent = App.fmtDinar(prices[tier]);
+      saveRide();
+    }
+
+    const capBox = document.getElementById("sCapBox");
+    capBox.style.display = accepted ? "block" : "none";
+    document.getElementById("sRushBtn").style.display = accepted ? "none" : "block";
+    document.getElementById("sSearchTitle").textContent = accepted
+      ? "الكابتن في الطريق إليك"
+      : "البحث عن أقرب سائق " + RIDE_NAMES[tier];
+    if (accepted) {
+      document.getElementById("sCapName").textContent = d.captainName || "كابتن سريع";
+      document.getElementById("sCapCar").textContent = d.captainCar || "";
+      const call = document.getElementById("sCapCall");
+      const ph = String(d.captainPhone || "").replace(/[^\d+]/g, "");
+      call.href = ph ? "tel:" + ph : "#";
+      call.style.display = ph ? "block" : "none";
+    }
+    if (changed && step === "searching") drawRoute(!accepted);
+  }
+
+  function attachRideListener(id) {
+    detachRideListener();
+    const db = getDb();
+    if (!db || !id) return;
+    rideUnsub = db.collection("طلبات_الركوب").doc(id).onSnapshot(function (doc) {
+      if (id !== activeRideId) return;
+      if (!doc.exists) {
+        // لا نحذف الطلب المحلي إذا كانت النتيجة من الكاش فقط (انقطاع إنترنت)
+        if (!doc.metadata.fromCache) { App.toast("لم يعد الطلب موجوداً"); finishRide(); }
+        return;
+      }
+      applyRideStatus(doc.data());
+    }, function () { /* أخطاء الشبكة: نُبقي الطلب كما هو */ });
+  }
+
   document.getElementById("sOrderBtn").onclick = async () => {
-    const names = { super: "سوبر", saver: "توفير", plus: "بلس" }, fare = prices[tier]; isRush = false;
-    document.getElementById("sSearchTitle").textContent = "البحث عن أقرب سائق " + names[tier];
-    document.getElementById("sSumFrom").textContent = pickupAddr; document.getElementById("sSumTo").textContent = dropoffAddr;
-    document.getElementById("sSumFare").textContent = App.fmtDinar(fare); document.getElementById("sRushTag").style.display = "none";
-    const rBtn = document.getElementById("sRushBtn"); rBtn.disabled = false; rBtn.textContent = "انا مستعجل كثيرا (+" + RUSH_EXTRA + " دينار)";
-    setStep("searching");
-    if (typeof firebase !== "undefined" && firebase.apps.length) {
-      const ref = await firebase.firestore().collection("طلبات_الركوب").add({
+    if (ordering || activeRideId) return;
+    ordering = true;
+    const fare = prices[tier];
+    isRush = false;
+    const db = getDb();
+    try {
+      if (!db) throw new Error("no-db");
+      const ref = await db.collection("طلبات_الركوب").add({
         "معرف العميل": localStorage.getItem("saree_user_uid") || "usr_saree",
-        "من": pickupAddr, "إلى": dropoffAddr, "فئة الرحلة": names[tier],
+        "من": pickupAddr, "إلى": dropoffAddr, "فئة الرحلة": RIDE_NAMES[tier],
         "رقم الأجرة": fare, fareText: fare.toLocaleString("en-US") + " د.ع",
         "مستعجل": false, "طريقة الدفع": payMethod === "wallet" ? "المحفظة" : "نقداً",
         "خيارات الرحلة": rideOpts, "الحالة": "معلق", status: "pending", "المرحلة": "pending",
@@ -728,35 +881,74 @@ window.addEventListener("load", function () {
         "تم إنشاؤه في": new Date().toLocaleString("ar-IQ"), "الطابع الزمني": Date.now()
       });
       activeRideId = ref.id;
+    } catch (e) {
+      ordering = false;
+      App.toast("تعذر إرسال الطلب، تحقق من الإنترنت وحاول مجدداً");
+      return;
     }
+    rideWasAccepted = false;
+    rideStatus = "pending";
+    saveRide();
+    fillSearchSummary();
+    setStep("searching");
+    attachRideListener(activeRideId);
+    ordering = false;
     App.toast("جاري البحث عن أقرب سائق سريع...");
   };
 
   document.getElementById("sRushBtn").onclick = async function () {
-    if (isRush) return; isRush = true; const newFare = prices[tier] + RUSH_EXTRA; prices[tier] = newFare;
-    document.getElementById("sSumFare").textContent = App.fmtDinar(newFare); document.getElementById("sRushTag").style.display = "inline-block";
-    this.textContent = "تمت إضافة أولوية الاستعجال (+" + RUSH_EXTRA + " دينار) ⚡"; this.disabled = true;
-    if (activeRideId && typeof firebase !== "undefined" && firebase.apps.length) {
-      await firebase.firestore().collection("طلبات_الركوب").doc(activeRideId).update({
-        "رقم الأجرة": newFare, fareText: newFare.toLocaleString("en-US") + " د.ع", "مستعجل": true
-      }).catch(() => {});
-    }
+    if (isRush || !activeRideId) return;
+    const db = getDb();
+    const newFare = prices[tier] + RUSH_EXTRA;
+    try {
+      if (db) {
+        await db.collection("طلبات_الركوب").doc(activeRideId).update({
+          "رقم الأجرة": newFare, fareText: newFare.toLocaleString("en-US") + " د.ع", "مستعجل": true
+        });
+      }
+    } catch (e) { App.toast("تعذرت إضافة الاستعجال، حاول مجدداً"); return; }
+    isRush = true;
+    prices[tier] = newFare;
+    fillSearchSummary();
+    saveRide();
     App.toast("تمت إضافة مبلغ الاستعجال ⚡");
   };
 
+  // الإلغاء بيد الزبون فقط
   document.getElementById("sCancelBtn").onclick = async () => {
-    if (activeRideId && typeof firebase !== "undefined" && firebase.apps.length) {
-      await firebase.firestore().collection("طلبات_الركوب").doc(activeRideId).update({
-        "الحالة": "ملغي", status: "cancelled", "المرحلة": "cancelled"
-      }).catch(() => {});
+    if (!activeRideId) { setStep("pickup"); return; }
+    if (!confirm("هل تريد إلغاء الطلب؟")) return;
+    const id = activeRideId;
+    const db = getDb();
+    detachRideListener();
+    try {
+      if (db) {
+        await db.collection("طلبات_الركوب").doc(id).update({
+          "الحالة": "ملغي", status: "cancelled", "المرحلة": "cancelled"
+        });
+      }
+    } catch (e) {
+      attachRideListener(id);
+      App.toast("تعذر إلغاء الطلب الآن، تحقق من الإنترنت وحاول مجدداً");
+      return;
     }
-    activeRideId = null; setStep("pickup"); App.toast("تم إلغاء الطلب");
+    finishRide();
+    App.toast("تم إلغاء الطلب");
   };
+
+  // عند فتح التطبيق: استرجاع الطلب الجاري ومراقبته حتى قبل فتح الشاشة
+  (function hydrateActiveRide() {
+    const saved = loadRide();
+    if (saved) { restoreState(saved); attachRideListener(saved.id); }
+  })();
 
   document.getElementById("sBackBtn").onclick = () => {
     if (step === "dropoff") setStep("pickup");
     else if (step === "pin" || step === "tiers") setStep("dropoff");
-    else App.closeAllOverlays();
+    else {
+      if (activeRideId) App.toast("طلبك ما زال قائماً — ستجده عند العودة لطلب التكسي");
+      App.closeAllOverlays();
+    }
   };
 
   document.getElementById("sAccBtn").onclick = () => {
