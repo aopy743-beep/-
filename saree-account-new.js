@@ -21,63 +21,6 @@
       document.querySelectorAll(".saree-overlay-screen").forEach(function (el) {
         el.classList.remove("active");
       });
-    },
-    returnToHomeCustomer: function () {
-      App.closeAllOverlays();
-      ["captainScreen", "captainView", "captainModal", "sareeCaptainScreen", "accountView", "sareeAccountScreen"].forEach(function (id) {
-        var el = document.getElementById(id);
-        if (el) {
-          el.classList.remove("active", "open", "show");
-          if (id === "captainScreen" || id === "captainView" || id === "sareeCaptainScreen" || id === "accountView") {
-            el.style.display = "none";
-          }
-        }
-      });
-
-      document.querySelectorAll("[class*='captain'], [id*='captain']").forEach(function (el) {
-        if (el === document.body || el === document.documentElement) return;
-        var txt = (el.textContent || "");
-        if (txt.indexOf("العودة إلى وضع الزبون") !== -1 || txt.indexOf("سريع كابتن") !== -1) {
-          if (el.offsetHeight > window.innerHeight * 0.5 || getComputedStyle(el).position === "fixed") {
-            el.classList.remove("active", "open", "show");
-            el.style.display = "none";
-          }
-        }
-      });
-
-      var homeCandidates = [
-        "homeView", "homeScreen", "mainView", "mainScreen", "mapScreen",
-        "bookingScreen", "customerScreen", "appContent", "appRoot", "root"
-      ];
-      for (var i = 0; i < homeCandidates.length; i++) {
-        var hc = document.getElementById(homeCandidates[i]);
-        if (hc) {
-          hc.classList.add("active");
-          if (getComputedStyle(hc).display === "none") {
-            hc.style.display = "";
-          }
-        }
-      }
-
-      var homeTab = document.querySelector("#pNavHome, #tab-home, [data-tab='home'], [data-target='home']");
-      if (homeTab) {
-        try { homeTab.click(); } catch (_) {}
-      }
-
-      if (typeof showScreen === "function") {
-        try { showScreen("home"); } catch (_) {}
-      }
-      if (typeof switchTab === "function") {
-        try { switchTab("home"); } catch (_) {}
-      }
-      if (typeof App.openCustomerTaxi === "function") {
-        try {
-          var custMap = document.getElementById("sMap") || document.getElementById("map") || document.getElementById("sPickupInp");
-          if (!custMap) App.openCustomerTaxi();
-        } catch (_) {}
-      }
-
-      window.scrollTo(0, 0);
     }
   });
 
@@ -430,3 +373,329 @@
           return chars.charAt(Math.floor(Math.random() * chars.length));
         }).join("");
       };
+      var code = "SR-" + seg() + "-" + seg() + "-" + seg();
+      var walletId = getActiveWalletDocId();
+      var db = firebase.firestore();
+      await db.collection("wallets").doc(walletId).update({ balance: firebase.firestore.FieldValue.increment(-amount) });
+      await db.collection("vouchers").doc(code).set({ code: code, amount: amount, used: false, createdBy: walletId, createdAt: Date.now() });
+      document.getElementById("anIssuedCode").textContent = code;
+      document.getElementById("anIssuedBox").style.display = "block";
+      App.toast("تم إصدار كرت الشحن بنجاح ✓");
+    };
+    document.getElementById("anCopyIssuedBtn").onclick = function () {
+      var c = document.getElementById("anIssuedCode").textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(c).catch(function () {});
+      }
+      App.toast("تم نسخ رمز الكرت ✓");
+    };
+    document.getElementById("anToggleLaterBtn").onclick = function () {
+      payLaterActive = !payLaterActive;
+      localStorage.setItem("saree_pay_later", String(payLaterActive));
+      showSubSection("later");
+      App.toast(payLaterActive ? "تم تفعيل خدمة ادفع بعدين ✓" : "تم إيقاف الخدمة");
+    };
+    document.getElementById("anSaveCapBtn").onclick = async function () {
+      var name = document.getElementById("anCapNameInp").value.trim();
+      var phone = document.getElementById("anCapPhoneInp").value.trim();
+      var car = document.getElementById("anCapCarInp").value.trim();
+      var plate = document.getElementById("anCapPlateInp").value.trim();
+      if (!name || !phone || !car) return App.toast("يرجى إكمال الاسم والهاتف والمركبة");
+      var payload = { name: name, phone: phone, car: car, plate: plate, status: "active", timestamp: Date.now() };
+      writeJson(CAP_KEY, payload);
+      activeAccountMode = "captain";
+      if (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length) {
+        await firebase.firestore().collection("captains").doc("cap_" + phone.replace(/[^\d]/g, "")).set(payload, { merge: true }).catch(function () {});
+      }
+      App.toast("تم حفظ حساب الكابتن بنجاح ✓");
+      showSubSection("main");
+    };
+
+    var sOrderBtn = document.getElementById("sOrderBtn");
+    if (sOrderBtn) {
+      sOrderBtn.addEventListener("click", function () {
+        ensureCustomerFromBooking();
+      }, true);
+    }
+
+    var legacyView = document.getElementById("accountView");
+    if (legacyView) {
+      new MutationObserver(function () {
+        if (legacyView.classList.contains("active")) {
+          legacyView.classList.remove("active");
+          App.openAccountScreen("main");
+        }
+      }).observe(legacyView, { attributes: true, attributeFilter: ["class"] });
+    }
+  }
+
+  function renderMainAccountCard() {
+    mountAccountScreen();
+    var cap = readJson(CAP_KEY);
+    var cust = readJson(CUST_KEY);
+    var hasCap = !!(cap && (cap.name || cap.phone || cap.car));
+    var hasCust = !!(cust && (cust.name || cust.phone || cust.city || cust.lastPickup));
+
+    var dualBox = document.getElementById("anDualSwitcher");
+    var pickCapBtn = document.getElementById("anPickCaptainBtn");
+    var pickCustBtn = document.getElementById("anPickCustomerBtn");
+    var enterBtn = document.getElementById("anEnterActiveModeBtn");
+    var metaGrid = document.getElementById("anMetaGrid");
+    var actionsBox = document.getElementById("anProfileActions");
+    var shortcutsBox = document.getElementById("anRoleShortcuts");
+
+    if (hasCap && hasCust) {
+      dualBox.style.display = "block";
+      if (!activeAccountMode) activeAccountMode = "captain";
+    } else {
+      dualBox.style.display = "none";
+      if (hasCap) activeAccountMode = "captain";
+      else if (hasCust) activeAccountMode = "customer";
+      else activeAccountMode = null;
+    }
+
+    pickCapBtn.classList.toggle("active", activeAccountMode === "captain");
+    pickCustBtn.classList.toggle("active", activeAccountMode === "customer");
+
+    if (activeAccountMode === "captain" && hasCap) {
+      document.getElementById("anAvatarIcon").textContent = "🛞";
+      document.getElementById("anRoleBadge").textContent = "حساب كابتن مسجل";
+      document.getElementById("anUserName").textContent = cap.name || "كابتن سريع";
+      document.getElementById("anUserSub").textContent = (cap.car || "مركبة مسجلة") + (cap.phone ? " • " + cap.phone : "");
+      enterBtn.style.display = "inline-block";
+      enterBtn.textContent = "دخول الكابتن";
+      enterBtn.onclick = function () {
+        if (typeof App.openCaptainScreen === "function") App.openCaptainScreen();
+      };
+
+      metaGrid.innerHTML =
+        '<div class="an-meta-box"><span>رقم الهاتف</span><strong>' + esc(cap.phone || "غير محدد") + '</strong></div>' +
+        '<div class="an-meta-box"><span>المركبة</span><strong>' + esc(cap.car || "غير محدد") + '</strong></div>' +
+        '<div class="an-meta-box"><span>رقم اللوحة</span><strong>' + esc(cap.plate || "غير محدد") + '</strong></div>' +
+        '<div class="an-meta-box"><span>حالة الحساب</span><strong>نشط ✓</strong></div>';
+
+      actionsBox.innerHTML =
+        '<div class="an-actions-row">' +
+          '<button type="button" class="an-obtn" id="anEditCapBtn">✏️ تعديل الحساب</button>' +
+          '<button type="button" class="an-dbtn" id="anDeleteCapBtn">🗑️ حذف الحساب</button>' +
+        '</div>' +
+        '<button type="button" class="an-obtn" id="anRecreateCapBtn" style="margin-top:8px">🔄 إعادة إنشاء حساب كابتن آخر</button>';
+
+      shortcutsBox.innerHTML =
+        '<div class="an-quick-grid">' +
+          '<button type="button" class="an-mini-pill" id="anCapWalletShortcut">💳 محفظة الكابتن والكرتات</button>' +
+          '<button type="button" class="an-mini-pill" id="anCapBoardShortcut">🛞 لوحة الكابتن</button>' +
+        '</div>';
+
+      document.getElementById("anEditCapBtn").onclick = function () { showSubSection("capreg", cap); };
+      document.getElementById("anRecreateCapBtn").onclick = function () {
+        writeJson(CAP_KEY, null);
+        showSubSection("capreg", null);
+        App.toast("أدخل بيانات حساب الكابتن الجديد");
+      };
+      document.getElementById("anDeleteCapBtn").onclick = function () {
+        if (!confirm("هل تريد حذف حساب الكابتن وإعادة إنشائه؟")) return;
+        writeJson(CAP_KEY, null);
+        activeAccountMode = hasCust ? "customer" : null;
+        App.toast("تم حذف حساب الكابتن");
+        renderMainAccountCard();
+      };
+      document.getElementById("anCapWalletShortcut").onclick = function () { showSubSection("cards"); };
+      document.getElementById("anCapBoardShortcut").onclick = function () {
+        if (typeof App.openCaptainScreen === "function") App.openCaptainScreen();
+      };
+    } else if (activeAccountMode === "customer" && hasCust) {
+      document.getElementById("anAvatarIcon").textContent = "🙋";
+      document.getElementById("anRoleBadge").textContent = "حساب زبون نشط";
+      document.getElementById("anUserName").textContent = cust.name || "زبون تكسي سريع";
+      document.getElementById("anUserSub").textContent = (cust.city || "بغداد") + (cust.phone ? " • " + cust.phone : "");
+      enterBtn.style.display = "inline-block";
+      enterBtn.textContent = "طلب رحلة";
+      enterBtn.onclick = function () {
+        ensureCustomerFromBooking();
+        if (typeof App.openCustomerTaxi === "function") App.openCustomerTaxi();
+      };
+
+      metaGrid.innerHTML =
+        '<div class="an-meta-box"><span>رقم الهاتف</span><strong>' + esc(cust.phone || "غير محدد") + '</strong></div>' +
+        '<div class="an-meta-box"><span>المنطقة</span><strong>' + esc(cust.city || "بغداد") + '</strong></div>' +
+        '<div class="an-meta-box"><span>ادفع بعدين</span><strong>' + (payLaterActive ? "مفعّل ✓" : "غير مفعّل") + '</strong></div>' +
+        '<div class="an-meta-box"><span>معرّف الحساب</span><strong>' + esc(getUid()) + '</strong></div>';
+
+      actionsBox.innerHTML =
+        '<div class="an-actions-row">' +
+          '<button type="button" class="an-obtn" id="anEditCustBtn">✏️ تعديل الزبون</button>' +
+          '<button type="button" class="an-obtn" id="anCreateCapFromCustBtn">🛞 إنشاء حساب كابتن</button>' +
+        '</div>';
+
+      shortcutsBox.innerHTML =
+        '<div class="an-quick-grid">' +
+          '<button type="button" class="an-mini-pill" id="anCustTaxiBtn">🚖 طلب رحلة تكسي</button>' +
+          '<button type="button" class="an-mini-pill" id="anCustLaterBtn">🕒 خدمة ادفع بعدين</button>' +
+          '<button type="button" class="an-mini-pill" id="anCustDiscBtn">🏷️ الخصومات والقسائم</button>' +
+          '<button type="button" class="an-mini-pill" id="anCustWalletBtn">💳 المحفظة والكرتات</button>' +
+        '</div>';
+
+      document.getElementById("anEditCustBtn").onclick = function () { showSubSection("custreg", cust); };
+      document.getElementById("anCreateCapFromCustBtn").onclick = function () { showSubSection("capreg", null); };
+      document.getElementById("anCustTaxiBtn").onclick = function () {
+        ensureCustomerFromBooking();
+        if (typeof App.openCustomerTaxi === "function") App.openCustomerTaxi();
+      };
+      document.getElementById("anCustLaterBtn").onclick = function () { showSubSection("later"); };
+      document.getElementById("anCustDiscBtn").onclick = function () {
+        if (typeof App.openDiscountsScreen === "function") App.openDiscountsScreen();
+      };
+      document.getElementById("anCustWalletBtn").onclick = function () { showSubSection("cards"); };
+    } else {
+      document.getElementById("anAvatarIcon").textContent = "👤";
+      document.getElementById("anRoleBadge").textContent = "غير مسجل بعد";
+      document.getElementById("anUserName").textContent = "مستخدم تكسي سريع";
+      document.getElementById("anUserSub").textContent = "اختر إنشاء حساب زبون أو حساب كابتن";
+      enterBtn.style.display = "none";
+
+      metaGrid.innerHTML =
+        '<div class="an-meta-box"><span>المدينة</span><strong>بغداد</strong></div>' +
+        '<div class="an-meta-box"><span>معرّف الحساب</span><strong>' + esc(getUid()) + '</strong></div>';
+
+      actionsBox.innerHTML =
+        '<div class="an-actions-row">' +
+          '<button type="button" class="an-obtn" id="anNewCustBtn">🙋 حساب زبون</button>' +
+          '<button type="button" class="an-btn" id="anNewCapBtn">🛞 حساب كابتن</button>' +
+        '</div>';
+
+      shortcutsBox.innerHTML =
+        '<div class="an-quick-grid">' +
+          '<button type="button" class="an-mini-pill" id="anGuestTaxiBtn">🚖 طلب رحلة تكسي</button>' +
+          '<button type="button" class="an-mini-pill" id="anGuestDiscBtn">🏷️ الخصومات والقسائم</button>' +
+        '</div>';
+
+      document.getElementById("anNewCustBtn").onclick = function () { showSubSection("custreg", null); };
+      document.getElementById("anNewCapBtn").onclick = function () { showSubSection("capreg", null); };
+      document.getElementById("anGuestTaxiBtn").onclick = function () {
+        ensureCustomerFromBooking();
+        if (typeof App.openCustomerTaxi === "function") App.openCustomerTaxi();
+      };
+      document.getElementById("anGuestDiscBtn").onclick = function () {
+        if (typeof App.openDiscountsScreen === "function") App.openDiscountsScreen();
+      };
+    }
+
+    var isCapContext = activeAccountMode === "captain" && hasCap;
+    document.getElementById("anGoCardsLabel").textContent = isCapContext
+      ? "💳 محفظة الكابتن وكرتات الشحن"
+      : "💳 المحفظة وكرتات الرحلات";
+    document.getElementById("anGoCaptainLabel").textContent = hasCap
+      ? "🛞 فتح لوحة الكابتن (" + (cap.name || "مسجل") + ")"
+      : "🛞 تسجيل حساب كابتن جديد";
+  }
+
+  function showSubSection(sec, editData) {
+    mountAccountScreen();
+    currentSubSection = sec;
+    document.getElementById("anSectionMain").style.display = sec === "main" ? "block" : "none";
+    document.getElementById("anSectionCards").style.display = sec === "cards" ? "block" : "none";
+    document.getElementById("anSectionLater").style.display = sec === "later" ? "block" : "none";
+    document.getElementById("anSectionCustReg").style.display = sec === "custreg" ? "block" : "none";
+    document.getElementById("anSectionCapReg").style.display = sec === "capreg" ? "block" : "none";
+
+    var cap = readJson(CAP_KEY);
+    var isCapContext = activeAccountMode === "captain" && !!(cap && (cap.name || cap.phone || cap.car));
+
+    var titles = {
+      main: "الحساب",
+      cards: isCapContext ? "محفظة الكابتن وكرتات الشحن" : "المحفظة وكرتات الرحلات",
+      later: "خدمة ادفع بعدين",
+      custreg: editData ? "تعديل حساب الزبون" : "إنشاء حساب زبون",
+      capreg: editData ? "تعديل حساب الكابتن" : "إنشاء حساب كابتن"
+    };
+    document.getElementById("anTitleText").textContent = titles[sec] || "الحساب";
+
+    document.getElementById("anWalletHeroTitle").textContent = isCapContext
+      ? "محفظة الكابتن (" + (cap.name || "مسجل") + ")"
+      : "الرصيد المتاح في محفظة سريع";
+    document.getElementById("anRedeemCardTitle").textContent = isCapContext
+      ? "🎟️ شحن محفظة الكابتن بكرت"
+      : "🎟️ شحن المحفظة بكرت رحلات";
+    document.getElementById("anBuyCardTitle").textContent = isCapContext
+      ? "🛒 إصدار كرت شحن من رصيد الكابتن"
+      : "🛒 إصدار كرت شحن من رصيدك";
+
+    if (sec === "main") {
+      renderMainAccountCard();
+    } else if (sec === "custreg") {
+      var c = editData || readJson(CUST_KEY) || {};
+      document.getElementById("anCustNameInp").value = c.name || "";
+      document.getElementById("anCustPhoneInp").value = c.phone || "";
+      document.getElementById("anCustCityInp").value = c.city || "بغداد";
+    } else if (sec === "capreg") {
+      var k = editData || readJson(CAP_KEY) || {};
+      document.getElementById("anCapNameInp").value = k.name || "";
+      document.getElementById("anCapPhoneInp").value = k.phone || "";
+      document.getElementById("anCapCarInp").value = k.car || "";
+      document.getElementById("anCapPlateInp").value = k.plate || "";
+    }
+
+    document.getElementById("anWalletUid").textContent = "معرّف المحفظة: " + getActiveWalletDocId();
+    document.getElementById("anLaterStatus").textContent = payLaterActive ? "الحالة: مفعّل ✓ (الحد المتاح 15,000 دينار)" : "الحالة: غير مفعّل";
+  }
+
+  function syncWallet() {
+    if (typeof firebase === "undefined" || !firebase.apps || !firebase.apps.length) return;
+    firebase.firestore().collection("wallets").doc(getActiveWalletDocId()).onSnapshot(function (doc) {
+      userWalletBalance = doc.exists ? Number(doc.data().balance || 0) : 0;
+      var el = document.getElementById("anWalletBal");
+      if (el) el.textContent = App.fmtDinar(userWalletBalance);
+    });
+  }
+
+  App.openAccountScreen = function (sub, preferredMode) {
+    mountAccountScreen();
+    hideLegacyAccountView();
+    if (preferredMode) activeAccountMode = preferredMode;
+    showSubSection(sub || "main");
+    App.openOverlay("sareeAccountScreen");
+    syncWallet();
+  };
+
+  function isAccountTrigger(target) {
+    if (!target || !target.closest) return false;
+    if (target.closest("#pNavAccount, #tab-account, [data-open-account]")) return true;
+    var btn = target.closest("button, a, [role='button'], .bottom-tab, .nav-item");
+    if (btn && btn.textContent && btn.textContent.trim().indexOf("الحساب") !== -1) return true;
+    return false;
+  }
+
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    if (isAccountTrigger(t)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      App.openAccountScreen("main");
+      setTimeout(hideLegacyAccountView, 0);
+    } else if (t.closest && t.closest("#patchCardsBtn")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      App.openAccountScreen("cards");
+    } else if (t.closest && t.closest("#patchLaterBtn")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      App.openAccountScreen("later");
+    } else if (t.closest && t.closest("#patchCaptainBtn, #bannerCaptainRegBtn")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (readJson(CAP_KEY) && typeof App.openCaptainScreen === "function") {
+        App.openCaptainScreen();
+      } else {
+        App.openAccountScreen("capreg");
+      }
+    }
+  }, true);
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mountAccountScreen);
+  } else {
+    mountAccountScreen();
+  }
+  window.addEventListener("load", mountAccountScreen);
+})();
