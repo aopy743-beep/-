@@ -1263,36 +1263,81 @@ window.addEventListener("load", function () {
   }
 
   document.getElementById("sOrderBtn").onclick = async () => {
-    if (ordering || activeRideId) return;
-    ordering = true;
-    const fare = prices[tier];
-    isRush = false;
-    const db = getDb();
-    try {
-      if (!db) throw new Error("no-db");
-      const ref = await db.collection("طلبات_الركوب").add({
-        "معرف العميل": localStorage.getItem("saree_user_uid") || "usr_saree",
-        "من": pickupAddr, "إلى": dropoffAddr, "فئة الرحلة": RIDE_NAMES[tier],
-        "رقم الأجرة": fare, fareText: fare.toLocaleString("en-US") + " د.ع",
-        "مستعجل": false, "طريقة الدفع": payMethod === "wallet" ? "المحفظة" : "نقداً",
-        "خيارات الرحلة": rideOpts, "الحالة": "معلق", status: "pending", "المرحلة": "pending",
-        "إحداثيات العميل": new Array(pickupLat, pickupLng), "إحداثيات نقطة الإسقاط": new Array(dropoffLat, dropoffLng),
-        "تم إنشاؤه في": new Date().toLocaleString("ar-IQ"), "الطابع الزمني": Date.now()
-      });
-      activeRideId = ref.id;
-    } catch (e) {
-      ordering = false;
-      App.toast("تعذر إرسال الطلب، تحقق من الإنترنت وحاول مجدداً");
+    if (ordering) return;
+    if (activeRideId) {
+      fillSearchSummary();
+      setStep("searching");
       return;
     }
-    rideWasAccepted = false;
-    rideStatus = "pending";
-    saveRide();
-    fillSearchSummary();
-    setStep("searching");
-    attachRideListener(activeRideId);
-    ordering = false;
-    App.toast("جاري البحث عن أقرب سائق سريع...");
+
+    const cleanPickup = (document.getElementById("sPickupInp")?.value || pickupAddr || "").trim();
+    const cleanDropoff = (dropoffAddr || document.getElementById("sDropoffInp")?.value || "").trim();
+    if (!cleanPickup) {
+      App.toast("يرجى تحديد نقطة الانطلاق أولاً");
+      return;
+    }
+    if (!cleanDropoff) {
+      App.toast("يرجى تحديد نقطة الوصول أولاً");
+      setStep("dropoff");
+      return;
+    }
+
+    pickupAddr = cleanPickup;
+    dropoffAddr = cleanDropoff;
+    const fare = Number(prices[tier] || 2500);
+    isRush = false;
+
+    const db = getDb();
+    if (!db) {
+      App.toast("تعذر تهيئة خدمة قاعدة البيانات، تحقق من تحميل مكتبات Firebase");
+      return;
+    }
+
+    ordering = true;
+    const btn = document.getElementById("sOrderBtn");
+    const prevLabel = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "جاري إرسال الطلب...";
+
+    try {
+      const ref = await db.collection("طلبات_الركوب").add({
+        "معرف العميل": localStorage.getItem("saree_user_uid") || "usr_saree",
+        "من": pickupAddr,
+        "إلى": dropoffAddr,
+        "فئة الرحلة": RIDE_NAMES[tier],
+        "رقم الأجرة": fare,
+        fareText: fare.toLocaleString("en-US") + " د.ع",
+        "مستعجل": false,
+        "طريقة الدفع": payMethod === "wallet" ? "المحفظة" : "نقداً",
+        "خيارات الرحلة": rideOpts,
+        "الحالة": "معلق",
+        status: "pending",
+        "المرحلة": "pending",
+        "إحداثيات العميل": [Number(pickupLat), Number(pickupLng)],
+        "إحداثيات نقطة الإسقاط": [Number(dropoffLat), Number(dropoffLng)],
+        "تم إنشاؤه في": new Date().toLocaleString("ar-IQ"),
+        "الطابع الزمني": Date.now()
+      });
+
+      activeRideId = ref.id;
+      rideWasAccepted = false;
+      rideStatus = "pending";
+      saveRide();
+      fillSearchSummary();
+      setStep("searching");
+      attachRideListener(activeRideId);
+      App.toast("جاري البحث عن أقرب سائق سريع...");
+    } catch (e) {
+      console.error("Order submit failed:", e);
+      const errMsg = e && e.code === "permission-denied"
+        ? "تعذر إرسال الطلب بسبب صلاحيات قاعدة البيانات"
+        : "تعذر إرسال الطلب، تحقق من الإنترنت وحاول مجدداً";
+      App.toast(errMsg);
+    } finally {
+      ordering = false;
+      btn.disabled = false;
+      btn.textContent = prevLabel;
+    }
   };
 
   document.getElementById("sRushBtn").onclick = async function () {
@@ -1339,3 +1384,6 @@ window.addEventListener("load", function () {
     else { App.closeAllOverlays(); document.getElementById("pNavAccount")?.click(); }
   };
 });
+```[cite: 10]
+
+هل تريد حفظ هذا الكود المحدث كملف `saree-customer.js` جاهز للتحميل؟
