@@ -134,12 +134,12 @@
     }
     return uid;
   }
-
-  function getCaptainWalletId() {
+function getCaptainWalletId() {
     var cap = readJson(CAP_KEY);
     var cleanPhone = cap && cap.phone ? String(cap.phone).replace(/[^\d]/g, "") : "";
     return cleanPhone ? "cap_wallet_" + cleanPhone : "cap_wallet_" + getUid();
   }
+  
 
   function getActiveWalletDocId() {
     var cap = readJson(CAP_KEY);
