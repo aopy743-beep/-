@@ -25,7 +25,7 @@ window.addEventListener("load", function () {
   const ACTIVE_KEY = "saree_active_ride";
   const FIREBASE_CONFIG = {
     apiKey: "AIzaSyBeuinPd0RCMtsnUTMLhnulbh0NGMlKC4I",
-    authDomain: "firebaseapp.com",
+    authDomain: "taxi-saree-d1227.firebaseapp.com",
     projectId: "taxi-saree-d1227",
     storageBucket: "taxi-saree-d1227.firebasestorage.app",
     messagingSenderId: "502855369020",
@@ -37,20 +37,6 @@ window.addEventListener("load", function () {
       const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(FIREBASE_CONFIG);
       return firebase.firestore(app);
     } catch (e) { console.warn("Firebase:", e); return null; }
-  }
-
-  // ضمان تسجيل الدخول في Firebase Auth لتحقيق شرط signedIn()
-  async function ensureAuthUser() {
-    if (typeof firebase === "undefined" || !firebase.auth) return null;
-    const auth = firebase.auth();
-    if (auth.currentUser) return auth.currentUser;
-    try {
-      const cred = await auth.signInAnonymously();
-      return cred.user;
-    } catch (e) {
-      console.warn("Firebase Auth:", e);
-      return null;
-    }
   }
 
   let step = "pickup";
@@ -138,7 +124,40 @@ window.addEventListener("load", function () {
     @keyframes sp { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.7); opacity: 0; } }
     .s-mod { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 3500; display: none; align-items: flex-end; justify-content: center; }
     .s-mod.open { display: flex; }
-    .s-mcard { background: #fff; width: 100%; max-width: 480px; border-radius: 24px 24px 0 0; padding: 20px; }
+    .s-mcard { background: #fff; width: 100%; max-width: 480px; border-radius: 24px 24px 0 0; padding: 20px; max-height: 88vh; overflow-y: auto; }
+
+    #toast { z-index: 99999 !important; }
+    .s-capcard { background: #ECFDF5; border: 1.5px solid #6EE7B7; border-radius: 16px; padding: 12px; margin-bottom: 10px; text-align: right; }
+    .s-eta { display: flex; align-items: center; justify-content: space-between; background: #fff; border: 1.5px solid #FDBA74; border-radius: 12px; padding: 9px 12px; margin: 8px 0 10px; }
+    .s-eta-main { font-size: 15px; font-weight: 900; color: #111827; }
+    .s-eta-main b { color: #EA580C; font-size: 20px; }
+    .s-eta-sub { font-size: 11px; font-weight: 800; color: #6B7280; }
+    .s-cap-row { display: flex; align-items: center; gap: 10px; }
+    .s-cap-av { width: 58px; height: 58px; border-radius: 50%; background: #E5E7EB; border: 2.5px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.18); display: flex; align-items: center; justify-content: center; font-size: 28px; overflow: hidden; flex-shrink: 0; }
+    .s-cap-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .s-cap-info { flex: 1; min-width: 0; }
+    .s-cap-act { display: flex; gap: 8px; flex-shrink: 0; }
+    .s-cap-ibtn { position: relative; width: 44px; height: 44px; border-radius: 50%; border: none; display: flex; align-items: center; justify-content: center; font-size: 20px; cursor: pointer; text-decoration: none; box-shadow: 0 3px 10px rgba(0,0,0,.15); }
+    .s-cap-ibtn.chat { background: #0D25E8; color: #fff; }
+    .s-cap-ibtn.call { background: #059669; color: #fff; }
+    .s-cap-dot { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; border-radius: 99px; background: #EF4444; color: #fff; font-size: 10px; font-weight: 900; display: none; align-items: center; justify-content: center; padding: 0 4px; font-style: normal; border: 2px solid #fff; }
+    .s-car-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .s-chip { background: #fff; border: 1px solid #D1D5DB; border-radius: 10px; padding: 5px 10px; font-size: 12px; font-weight: 800; color: #1F2937; display: inline-flex; align-items: center; gap: 6px; }
+    .s-chip .sw { width: 14px; height: 14px; border-radius: 50%; border: 1px solid #9CA3AF; display: inline-block; }
+    .s-plate { background: #fff; border: 2px solid #111827; border-radius: 8px; padding: 3px 12px; font-size: 14px; font-weight: 900; letter-spacing: 2px; color: #111827; direction: ltr; }
+    .s-car-pin { width: 40px; height: 40px; border-radius: 50%; background: #fff; border: 3px solid #FF6B00; box-shadow: 0 4px 12px rgba(255,107,0,.5); display: flex; align-items: center; justify-content: center; font-size: 22px; }
+    .s-reason { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1.5px solid #E5E7EB; border-radius: 12px; margin-bottom: 8px; cursor: pointer; font-size: 14px; font-weight: 800; color: #1F2937; }
+    .s-reason .rd { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #9CA3AF; flex-shrink: 0; }
+    .s-reason.sel { border-color: #DC2626; background: #FEF2F2; }
+    .s-reason.sel .rd { border-color: #DC2626; background: radial-gradient(#DC2626 45%, transparent 50%); }
+    .s-danger { width: 100%; background: #DC2626; color: #fff; border: none; border-radius: 14px; padding: 14px; font-size: 15px; font-weight: 800; cursor: pointer; }
+    .s-danger:disabled { background: #FCA5A5; cursor: not-allowed; }
+    .s-chat-msgs { height: 260px; overflow-y: auto; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .s-bub { max-width: 78%; padding: 7px 11px; border-radius: 14px; font-size: 13px; font-weight: 700; line-height: 1.5; word-break: break-word; }
+    .s-bub.me { align-self: flex-start; background: #0D25E8; color: #fff; border-bottom-right-radius: 4px; }
+    .s-bub.cap { align-self: flex-end; background: #fff; color: #111827; border: 1px solid #E5E7EB; border-bottom-left-radius: 4px; }
+    .s-qr { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0; }
+    .s-qr button { flex: none; border: 1px solid #C7D2FE; background: #EEF2FF; color: #3730A3; border-radius: 99px; padding: 6px 12px; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; }
   `;
   document.head.appendChild(st);
 
@@ -155,7 +174,7 @@ window.addEventListener("load", function () {
     <div class="s-pin" id="sCenterPin"><div class="s-pin-o" id="sPinHead"></div><div class="s-pin-s"></div></div>
     <button type="button" class="s-gps" id="sGpsBtn" title="موقعي الحالي">🎯</button>
 
-    <div class="s-sheet">
+    <div class="s-sheet" id="sSheet">
       <div class="s-handle"></div>
       <div id="sStepPickup">
         <div class="s-box"><span class="s-dot-o"></span><input id="sPickupInp" value="${pickupAddr}" placeholder="من أين؟ حرك الخريطة أو ابحث"/><span>🔍</span></div>
@@ -188,16 +207,32 @@ window.addEventListener("load", function () {
       </div>
 
       <div id="sStepSearch" style="display:none">
-        <div style="background:linear-gradient(135deg,#0D25E8,#1D4ED8);border-radius:16px;padding:12px;color:#fff;text-align:center;margin-bottom:10px">
+        <div id="sRushBanner" style="background:linear-gradient(135deg,#0D25E8,#1D4ED8);border-radius:16px;padding:12px;color:#fff;text-align:center;margin-bottom:10px">
           <div style="font-size:13px;font-weight:800">تريد طلبك ميتأخر؟</div>
           <span style="background:#FACC15;color:#111827;padding:2px 14px;border-radius:99px;font-size:12px;font-weight:900;display:inline-block;margin-top:4px">اطلب سوبر</span>
         </div>
         <h3 id="sSearchTitle" style="text-align:center;font-size:17px;font-weight:900;margin:8px 0 12px">البحث عن أقرب سائق سوبر</h3>
-        <div id="sCapBox" style="display:none;background:#ECFDF5;border:1.5px solid #6EE7B7;border-radius:14px;padding:12px;margin-bottom:10px;text-align:right">
+        <div id="sCapBox" class="s-capcard" style="display:none">
           <div style="font-size:12px;color:#065F46;font-weight:800">✓ تم قبول طلبك</div>
-          <strong id="sCapName" style="display:block;font-size:15px;margin:4px 0"></strong>
-          <span id="sCapCar" style="font-size:12px;color:#374151;font-weight:700"></span>
-          <a id="sCapCall" href="#" style="display:block;margin-top:8px;background:#059669;color:#fff;text-align:center;padding:9px;border-radius:10px;font-weight:800;font-size:13px;text-decoration:none">📞 اتصال بالكابتن</a>
+          <div class="s-eta">
+            <div class="s-eta-main"><span id="sEtaLead">يصل خلال</span> <b id="sEtaMin">--</b> <span id="sEtaUnit">دقيقة</span></div>
+            <div class="s-eta-sub">🟠 <span id="sEtaKm">--</span></div>
+          </div>
+          <div class="s-cap-row">
+            <div class="s-cap-av" id="sCapAvatar">👤</div>
+            <div class="s-cap-info">
+              <strong id="sCapName" style="display:block;font-size:15px;color:#111827"></strong>
+              <span id="sCapCar" style="font-size:12px;color:#374151;font-weight:700"></span>
+            </div>
+            <div class="s-cap-act">
+              <button type="button" class="s-cap-ibtn chat" id="sCapChat" title="مراسلة الكابتن">💬<i class="s-cap-dot" id="sChatDot">0</i></button>
+              <a class="s-cap-ibtn call" id="sCapCall" href="#" title="اتصال بالكابتن">📞</a>
+            </div>
+          </div>
+          <div class="s-car-chips">
+            <span class="s-chip" id="sCapColorChip" style="display:none"><i class="sw" id="sCapSwatch"></i><span id="sCapColor"></span></span>
+            <span class="s-plate" id="sCapPlate" style="display:none"></span>
+          </div>
         </div>
         <button type="button" class="s-obtn" id="sRushBtn">انا مستعجل كثيرا (+500 دينار)</button>
         <div style="margin-top:14px;border-top:1px solid #F3F4F6;padding-top:12px;font-size:13px;font-weight:700">
@@ -223,6 +258,27 @@ window.addEventListener("load", function () {
       <div style="display:flex;justify-content:space-between;margin-bottom:12px"><strong>قسيمة خصم سريع</strong><button type="button" id="sClosePromo" style="border:none;background:none;font-size:18px">✕</button></div>
       <div class="s-box"><input id="sPromoInp" placeholder="أدخل SAREE20 أو BAGHDAD20"></div>
       <button type="button" class="s-btn" id="sApplyPromo">تطبيق الخصم (-500 دينار)</button>
+    </div></div>
+
+    <div class="s-mod" id="sCancelMod"><div class="s-mcard">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><strong style="font-size:16px">لماذا تريد إلغاء الطلب؟</strong><button type="button" id="sCloseCancel" style="border:none;background:none;font-size:18px">✕</button></div>
+      <p style="font-size:12px;color:#6B7280;margin:0 0 12px;font-weight:700">اختر سبباً ليساعدنا على تحسين الخدمة</p>
+      <div id="sReasonList"></div>
+      <textarea id="sReasonNote" rows="2" maxlength="200" placeholder="اكتب السبب (اختياري)..." style="display:none;width:100%;box-sizing:border-box;border:1.5px solid #E5E7EB;border-radius:12px;padding:10px;font-size:13px;font-weight:700;font-family:inherit;outline:none;margin-bottom:8px;resize:none"></textarea>
+      <button type="button" class="s-danger" id="sConfirmCancel" disabled>تأكيد إلغاء الطلب</button>
+      <button type="button" class="s-gbtn" id="sKeepRide" style="margin-top:8px">تراجع، أكمل الطلب</button>
+    </div></div>
+
+    <div class="s-mod" id="sChatMod"><div class="s-mcard">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><strong id="sChatTitle" style="font-size:15px">مراسلة الكابتن</strong><button type="button" id="sCloseChat" style="border:none;background:none;font-size:18px">✕</button></div>
+      <div class="s-chat-msgs" id="sChatMsgs"></div>
+      <div class="s-qr" id="sChatQuick">
+        <button type="button">أنا بانتظارك</button><button type="button">وين وصلت؟</button><button type="button">أنا عند نقطة الانطلاق</button><button type="button">رجاءً اتصل بي</button>
+      </div>
+      <div style="display:flex;gap:8px">
+        <input id="sChatInp" maxlength="500" placeholder="اكتب رسالتك..." autocomplete="off" style="flex:1;border:1.5px solid #D1D5DB;border-radius:12px;padding:10px 12px;font-size:14px;font-weight:700;outline:none">
+        <button type="button" class="s-btn" id="sChatSend" style="width:auto;padding:0 18px">إرسال</button>
+      </div>
     </div></div>
   `;
   document.body.appendChild(view);
@@ -257,7 +313,7 @@ window.addEventListener("load", function () {
       osmLayer.on("tileerror", function () {
         if (tileFallbackUsed) return;
         tileFallbackUsed = true;
-        L.tileLayer("https://{s}{z}/{x}/{y}{r}.png", {
+        L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
           subdomains: "abcd",
           maxZoom: 19
         }).addTo(sMap);
@@ -286,7 +342,7 @@ window.addEventListener("load", function () {
     clearTimeout(geoTimer);
     geoTimer = setTimeout(async () => {
       try {
-        const url = "https://openstreetmap.org" + lat + "&lon=" + lng;
+        const url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=ar&lat=" + lat + "&lon=" + lng;
         const r = await fetch(url);
         const d = await r.json();
         const a = (d && d.address) || {};
@@ -330,6 +386,13 @@ window.addEventListener("load", function () {
     const p2 = new Array(dropoffLat, dropoffLng);
     pMarker = L.marker(p1).addTo(sMap).bindPopup("الانطلاق");
     dMarker = L.marker(p2).addTo(sMap).bindPopup("الوصول");
+    // بعد قبول الكابتن: نعرض سيارته ومساره البرتقالي نحو الزبون بدل خط الرحلة الأزرق
+    if (activeRideId && rideStatus !== "pending") {
+      refreshCaptainOnMap();
+      if (capLatLng) fitToCaptain();
+      else { progMove = true; sMap.setView(p1, 15); setTimeout(() => { progMove = false; sMap.invalidateSize(); }, 350); }
+      return;
+    }
     if (pulse) {
       pulseMarker = L.marker(p1, {
         icon: L.divIcon({ className: "", html: '<div class="s-pulse"></div>', iconSize: new Array(100, 100), iconAnchor: new Array(50, 50) })
@@ -364,7 +427,7 @@ window.addEventListener("load", function () {
     } else if (s === "tiers") {
       document.getElementById("sStepTiers").style.display = "block"; pin.style.display = "none"; gps.style.display = "none"; calcFares(); drawRoute(false);
     } else if (s === "searching") {
-      document.getElementById("sStepSearch").style.display = "block"; pin.style.display = "none"; gps.style.display = "none"; drawRoute(!(activeRideId && rideStatus !== "searching" && rideStatus !== "pending"));
+      document.getElementById("sStepSearch").style.display = "block"; pin.style.display = "none"; gps.style.display = "none"; drawRoute(!(activeRideId && rideStatus !== "pending"));
     }
     if (sMap) setTimeout(() => sMap.invalidateSize(), 120);
   }
@@ -372,6 +435,7 @@ window.addEventListener("load", function () {
   App.openCustomerTaxi = function () {
     App.openOverlay("sareeCustomerScreen");
     initMap();
+    // إن وُجد طلب جارٍ نعيد عرضه بدل البدء من جديد
     if (activeRideId) {
       fillSearchSummary();
       setStep("searching");
@@ -407,11 +471,14 @@ window.addEventListener("load", function () {
 
   /* =====================================================================
      محرك البحث الذكي عن الأماكن
+     يدعم: اسم مكان / نوع مكان (مستشفى، جامعة، مطعم...) / الأقرب إليك
+     المصادر: قائمة معالم بغداد + Overpass (أماكن قريبة) + Photon + Nominatim
      ===================================================================== */
-  const IRAQ_BBOX = "38.79,29.06,48.57,37.38";
-  const OVERPASS_URLS = ["https://overpass-api.de", "https://kumi.systems"];
+  const IRAQ_BBOX = "38.79,29.06,48.57,37.38"; // minLon,minLat,maxLon,maxLat
+  const OVERPASS_URLS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
   const opCache = new Map();
 
+  /*PURE_START*/
   const PLACE_CATS = [
     { label: "مستشفى", icon: "🏥", keys: ["مستشفى", "مستشفيات", "مشفى", "طوارئ"], q: ['"amenity"="hospital"'] },
     { label: "عيادة", icon: "🩺", keys: ["عيادة", "عيادات", "طبيب", "دكتور", "مستوصف", "مركز صحي"], q: ['"amenity"="clinic"', '"amenity"="doctors"'] },
@@ -441,6 +508,7 @@ window.addEventListener("load", function () {
       .replace(/ؤ/g, "و").replace(/ئ/g, "ي").replace(/\s+/g, " ").trim();
   }
 
+  // يتعرف على نوع المكان من النص. rest = بقية النص بعد كلمة النوع (اسم مكان محدد)
   function detectCategory(nq) {
     if (!nq) return null;
     let i, j, nk;
@@ -462,6 +530,7 @@ window.addEventListener("load", function () {
     const x = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
     return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
   }
+  /*PURE_END*/
 
   function iconFor(key, val) {
     const m = {
@@ -513,6 +582,7 @@ window.addEventListener("load", function () {
     throw lastErr;
   }
 
+  // أقرب الأماكن من نوع معين (مثلاً كل المستشفيات حولك)
   async function nearbyCategory(cat, ref, signal) {
     const radii = [4000, 12000];
     let items = [];
@@ -541,7 +611,7 @@ window.addEventListener("load", function () {
   }
 
   async function photonSearch(q, ref, signal) {
-    const url = "https://komoot.io" + encodeURIComponent(q) +
+    const url = "https://photon.komoot.io/api/?limit=10&q=" + encodeURIComponent(q) +
       "&lat=" + ref[0] + "&lon=" + ref[1] + "&bbox=" + IRAQ_BBOX;
     const r = await fetch(url, { signal: signal });
     if (!r.ok) throw new Error("photon " + r.status);
@@ -558,7 +628,7 @@ window.addEventListener("load", function () {
 
   async function nominatimSearch(q, ref, signal) {
     const d = 0.5;
-    const url = "https://openstreetmap.org" +
+    const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&accept-language=ar&countrycodes=iq&q=" +
       encodeURIComponent(q) + "&viewbox=" + [ref[1] - d, ref[0] + d, ref[1] + d, ref[0] - d].join(",");
     const r = await fetch(url, { signal: signal });
     if (!r.ok) throw new Error("nominatim " + r.status);
@@ -685,7 +755,7 @@ window.addEventListener("load", function () {
     setStep("tiers");
   };
 
-  /* ----- البحث في «من أين؟» ----- */
+  /* ----- البحث في «من أين؟» (لم يكن له بحث من قبل) ----- */
   const pickInput = document.getElementById("sPickupInp");
   const pickBox = pickInput.closest(".s-box");
   const pickList = document.createElement("div");
@@ -747,12 +817,15 @@ window.addEventListener("load", function () {
   };
 
   /* =====================================================================
-     إدارة الطلب الجاري
+     إدارة الطلب الجاري: يبقى الطلب قائماً حتى يلغيه الزبون بنفسه
+     - يُحفظ في الجهاز (localStorage) ويُراقَب في السحابة
+     - الخروج من الشاشة أو إغلاق التطبيق لا يلغي الطلب
+     - عند العودة تُستعاد شاشة «البحث عن سائق» أو بيانات الكابتن
      ===================================================================== */
   const RIDE_NAMES = { super: "سوبر", saver: "توفير", plus: "بلس" };
   let ordering = false;
   let rideUnsub = null;
-  let rideStatus = "searching";
+  let rideStatus = "pending";
   let rideWasAccepted = false;
 
   function saveRide() {
@@ -801,28 +874,354 @@ window.addEventListener("load", function () {
     rBtn.style.display = "block";
   }
 
+
+  /* =====================================================================
+     تتبع الكابتن بعد القبول + المراسلة + أسباب الإلغاء
+     - موقع الكابتن من captain_locations/{captainId} (يكتبه تطبيق الكابتن كل 10 ثوانٍ)
+     - المسار البرتقالي والوقت المقدر عبر OSRM مع بديل خط مباشر عند تعذر الاتصال
+     - الرسائل في rides/{rideId}/messages (نفس مسار تطبيق الكابتن)
+     ===================================================================== */
+  const gid = id => document.getElementById(id);
+  const ETA_SPEED_KMH = 25;
+  let capUnsub = null, capTrackId = null, capMarker = null, capRouteLine = null;
+  let capLatLng = null, capRouteAt = 0, capRoutePos = null, capRouteSeq = 0, capFitted = false, capArrivedToast = false;
+  let chatUnsub = null, chatSeenCap = 0, chatCapCount = 0, chatIsOpen = false, chatInit = false;
+
+  const COLOR_MAP = {
+    "ابيض": "#FFFFFF", "اسود": "#111827", "فضي": "#C0C0C0", "رمادي": "#6B7280", "احمر": "#DC2626",
+    "ازرق": "#2563EB", "اخضر": "#16A34A", "اصفر": "#FACC15", "ذهبي": "#D4AF37", "بني": "#78350F",
+    "برتقالي": "#F97316", "بيج": "#E7D3B0", "عنابي": "#7F1D1D", "نيلي": "#1E3A8A", "كحلي": "#1E3A8A",
+    "white": "#FFFFFF", "black": "#111827", "silver": "#C0C0C0", "gray": "#6B7280", "grey": "#6B7280",
+    "red": "#DC2626", "blue": "#2563EB", "green": "#16A34A", "yellow": "#FACC15", "gold": "#D4AF37", "brown": "#78350F"
+  };
+  function colorSwatch(name) {
+    const n = normAr(name);
+    for (const k in COLOR_MAP) if (n.indexOf(normAr(k)) !== -1) return COLOR_MAP[k];
+    return "#E5E7EB";
+  }
+  function safeImg(u) { return typeof u === "string" && /^(https?:\/\/|data:image\/)/i.test(u.trim()); }
+  function realVal(v) { v = String(v == null ? "" : v).trim(); return v && v !== "غير محدد" ? v : ""; }
+
+  function renderCaptainCard(d) {
+    gid("sCapName").textContent = d.captainName || "كابتن سريع";
+    gid("sCapCar").textContent = realVal(d.carType || d.captainCar) || "مركبة سريع";
+    // صورة الكابتن
+    const av = gid("sCapAvatar");
+    const photo = d.avatarUrl || d.captainPhoto || "";
+    if (safeImg(photo)) {
+      if (av.dataset.src !== photo) {
+        av.dataset.src = photo;
+        av.textContent = "";
+        const img = new Image();
+        img.alt = d.captainName || "كابتن";
+        img.onerror = function () { av.textContent = "👤"; av.dataset.src = ""; };
+        img.src = photo.trim();
+        av.appendChild(img);
+      }
+    } else { av.dataset.src = ""; av.textContent = "👤"; }
+    // لون السيارة ورقمها
+    const color = realVal(d.carColor), plate = realVal(d.plateNumber);
+    gid("sCapColorChip").style.display = color ? "inline-flex" : "none";
+    if (color) { gid("sCapColor").textContent = "اللون: " + color; gid("sCapSwatch").style.background = colorSwatch(color); }
+    gid("sCapPlate").style.display = plate ? "inline-block" : "none";
+    if (plate) gid("sCapPlate").textContent = plate;
+    // الاتصال
+    const call = gid("sCapCall");
+    const ph = String(d.captainPhone || "").replace(/[^\d+]/g, "");
+    call.href = ph ? "tel:" + ph : "#";
+    call.style.display = ph ? "flex" : "none";
+    gid("sChatTitle").textContent = "مراسلة " + (d.captainName || "الكابتن");
+  }
+
+  function updateEta(mins, km, approx) {
+    const lead = gid("sEtaLead"), min = gid("sEtaMin"), unit = gid("sEtaUnit");
+    if (km < 0.08) {
+      lead.textContent = "الكابتن وصل إلى موقعك"; min.textContent = "📍"; unit.textContent = "";
+      if (!capArrivedToast) { capArrivedToast = true; App.toast("الكابتن وصل إلى نقطة الانطلاق 📍"); }
+    } else {
+      lead.textContent = "يصل خلال"; unit.textContent = "دقيقة";
+      min.textContent = (approx ? "≈" : "") + Math.max(1, Math.round(mins));
+    }
+    gid("sEtaKm").textContent = fmtKm(km);
+  }
+
+  function fitToCaptain() {
+    if (!sMap || !capLatLng) return;
+    const sh = gid("sSheet");
+    const bottom = Math.min(sh ? sh.offsetHeight : 300, window.innerHeight * 0.55) + 20;
+    progMove = true;
+    sMap.fitBounds(L.latLngBounds([capLatLng, [pickupLat, pickupLng]]), {
+      paddingTopLeft: [50, 90], paddingBottomRight: [50, bottom], maxZoom: 16
+    });
+    setTimeout(() => { progMove = false; }, 500);
+  }
+
+  async function fetchCaptainRoute() {
+    if (!sMap || !capLatLng) return;
+    capRouteAt = Date.now();
+    capRoutePos = capLatLng.slice();
+    const my = ++capRouteSeq;
+    const from = capLatLng.slice(), to = [pickupLat, pickupLng];
+    let pts = [from, to], mins = null, km = null, approx = true;
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 7000);
+      const url = "https://router.project-osrm.org/route/v1/driving/" + from[1] + "," + from[0] + ";" + to[1] + "," + to[0] + "?overview=full&geometries=geojson";
+      const r = await fetch(url, { signal: ctrl.signal });
+      clearTimeout(t);
+      const d = await r.json();
+      const rt = d && d.routes && d.routes[0];
+      if (rt && rt.geometry && rt.geometry.coordinates && rt.geometry.coordinates.length > 1) {
+        pts = rt.geometry.coordinates.map(c => [c[1], c[0]]);
+        pts.push(to);
+        mins = rt.duration / 60; km = rt.distance / 1000; approx = false;
+      }
+    } catch (_) {}
+    if (my !== capRouteSeq || !rideWasAccepted || !sMap) return;
+    if (mins == null) { km = kmBetween(from, to) * 1.3; mins = km / ETA_SPEED_KMH * 60; }
+    if (capRouteLine) sMap.removeLayer(capRouteLine);
+    const opts = { color: "#FF6B00", weight: 5, opacity: 0.95, lineCap: "round", lineJoin: "round" };
+    if (approx) opts.dashArray = "8 10";
+    capRouteLine = L.polyline(pts, opts).addTo(sMap);
+    updateEta(mins, km, approx);
+    if (!capFitted) { capFitted = true; fitToCaptain(); }
+  }
+
+  function refreshCaptainOnMap() {
+    if (!sMap || !capLatLng || !rideWasAccepted) return;
+    if (!capMarker) {
+      capMarker = L.marker(capLatLng, {
+        zIndexOffset: 1000,
+        icon: L.divIcon({ className: "", html: '<div class="s-car-pin">🚖</div>', iconSize: [40, 40], iconAnchor: [20, 20] })
+      }).addTo(sMap);
+    } else capMarker.setLatLng(capLatLng);
+    const moved = !capRoutePos || kmBetween(capRoutePos, capLatLng) > 0.05;
+    if (!capRouteLine || (moved && Date.now() - capRouteAt > 10000)) fetchCaptainRoute();
+  }
+
+  function startCaptainTracking(id) {
+    if (!id || id === capTrackId) return;
+    stopCaptainTracking();
+    capTrackId = id;
+    const db = getDb();
+    if (!db) return;
+    capUnsub = db.collection("captain_locations").doc(id).onSnapshot(function (doc) {
+      if (!doc.exists) return;
+      const l = doc.data() || {};
+      if (!isFinite(Number(l.lat)) || !isFinite(Number(l.lng))) return;
+      capLatLng = [Number(l.lat), Number(l.lng)];
+      refreshCaptainOnMap();
+    }, function () {});
+  }
+
+  function stopCaptainTracking() {
+    if (capUnsub) { try { capUnsub(); } catch (_) {} capUnsub = null; }
+    capRouteSeq++;
+    if (sMap) {
+      if (capMarker) sMap.removeLayer(capMarker);
+      if (capRouteLine) sMap.removeLayer(capRouteLine);
+    }
+    capMarker = null; capRouteLine = null; capLatLng = null; capTrackId = null;
+    capRoutePos = null; capRouteAt = 0; capFitted = false; capArrivedToast = false;
+    gid("sEtaMin").textContent = "--"; gid("sEtaKm").textContent = "--";
+  }
+
+  /* ----- المراسلة ----- */
+  function updateChatDot() {
+    const dot = gid("sChatDot");
+    const n = chatIsOpen ? 0 : Math.max(0, chatCapCount - chatSeenCap);
+    dot.textContent = n > 9 ? "9+" : String(n);
+    dot.style.display = n ? "flex" : "none";
+  }
+
+  function attachChat(id) {
+    detachChat();
+    const db = getDb();
+    if (!db || !id) return;
+    try {
+      chatUnsub = db.collection("rides").doc(id).collection("messages").orderBy("createdAt", "asc").onSnapshot(function (snap) {
+        if (id !== activeRideId) return;
+        const box = gid("sChatMsgs");
+        box.innerHTML = "";
+        let capCount = 0;
+        if (snap.empty) {
+          const e = document.createElement("div");
+          e.style.cssText = "color:#64748B;text-align:center;font-weight:700;font-size:12px;margin:auto";
+          e.textContent = "ابدأ المحادثة مع الكابتن";
+          box.appendChild(e);
+        }
+        snap.forEach(function (doc) {
+          const m = doc.data() || {};
+          const mine = m.sender === "customer";
+          if (!mine) capCount++;
+          const b = document.createElement("div");
+          b.className = "s-bub " + (mine ? "me" : "cap");
+          b.textContent = m.text || "";
+          box.appendChild(b);
+        });
+        if (chatInit && capCount > chatCapCount && !chatIsOpen) App.toast("رسالة جديدة من الكابتن 💬");
+        chatInit = true;
+        chatCapCount = capCount;
+        if (chatIsOpen) { chatSeenCap = capCount; box.scrollTop = box.scrollHeight; }
+        updateChatDot();
+      }, function () {});
+    } catch (_) {}
+  }
+
+  function detachChat() {
+    if (chatUnsub) { try { chatUnsub(); } catch (_) {} chatUnsub = null; }
+    chatSeenCap = 0; chatCapCount = 0; chatIsOpen = false; chatInit = false;
+    const box = gid("sChatMsgs"); if (box) box.innerHTML = "";
+    gid("sChatMod").classList.remove("open");
+    updateChatDot();
+  }
+
+  function openChat() {
+    if (!activeRideId) return;
+    chatIsOpen = true;
+    chatSeenCap = chatCapCount;
+    updateChatDot();
+    gid("sChatMod").classList.add("open");
+    const box = gid("sChatMsgs");
+    setTimeout(() => { box.scrollTop = box.scrollHeight; }, 50);
+  }
+
+  async function sendChat(text) {
+    text = String(text || "").trim();
+    if (!text || !activeRideId) return;
+    const db = getDb();
+    if (!db) return App.toast("تعذر الاتصال بالخادم");
+    try {
+      await db.collection("rides").doc(activeRideId).collection("messages").add({
+        sender: "customer", text: text.slice(0, 500), createdAt: Date.now()
+      });
+    } catch (_) { App.toast("تعذر إرسال الرسالة"); }
+  }
+
+  gid("sCapChat").onclick = openChat;
+  gid("sCloseChat").onclick = () => { chatIsOpen = false; gid("sChatMod").classList.remove("open"); updateChatDot(); };
+  gid("sChatSend").onclick = () => { const i = gid("sChatInp"); const t = i.value; i.value = ""; sendChat(t); };
+  gid("sChatInp").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); gid("sChatSend").click(); } });
+  gid("sChatQuick").addEventListener("click", e => { const b = e.target.closest("button"); if (b) sendChat(b.textContent); });
+  gid("sCapCall").addEventListener("click", e => { if (gid("sCapCall").getAttribute("href") === "#") e.preventDefault(); });
+
+  /* ----- أسباب الإلغاء ----- */
+  // acc: يظهر فقط بعد قبول الكابتن — pend: يظهر فقط قبل القبول
+  const CANCEL_REASONS = [
+    { k: "captain_late", t: "الكابتن تأخر", acc: true },
+    { k: "captain_far", t: "الكابتن بعيد أو لا يتحرك نحوي", acc: true },
+    { k: "captain_asked", t: "الكابتن طلب مني الإلغاء", acc: true },
+    { k: "long_wait", t: "وقت البحث عن كابتن طويل", pend: true },
+    { k: "changed_mind", t: "غيّرت رأيي" },
+    { k: "edit_trip", t: "أريد تعديل بيانات الرحلة" },
+    { k: "dest_changed", t: "تغيّرت وجهتي" },
+    { k: "wrong_pickup", t: "موقع الانطلاق غير صحيح" },
+    { k: "price_high", t: "السعر مرتفع" },
+    { k: "other_transport", t: "وجدت وسيلة نقل أخرى" },
+    { k: "by_mistake", t: "طلبت بالخطأ" },
+    { k: "other", t: "سبب آخر" }
+  ];
+  let chosenReason = null, cancelling = false;
+
+  function openCancelModal() {
+    chosenReason = null;
+    const accepted = rideStatus !== "pending";
+    const list = gid("sReasonList");
+    list.innerHTML = "";
+    CANCEL_REASONS.filter(r => r.acc ? accepted : r.pend ? !accepted : true).forEach(function (r) {
+      const row = document.createElement("div");
+      row.className = "s-reason";
+      row.dataset.k = r.k;
+      row.innerHTML = '<span class="rd"></span><span></span>';
+      row.lastChild.textContent = r.t;
+      list.appendChild(row);
+    });
+    gid("sReasonNote").style.display = "none";
+    gid("sReasonNote").value = "";
+    gid("sConfirmCancel").disabled = true;
+    gid("sConfirmCancel").textContent = "تأكيد إلغاء الطلب";
+    gid("sCancelMod").classList.add("open");
+  }
+
+  gid("sReasonList").addEventListener("click", function (e) {
+    const row = e.target.closest(".s-reason");
+    if (!row) return;
+    chosenReason = CANCEL_REASONS.find(r => r.k === row.dataset.k) || null;
+    gid("sReasonList").querySelectorAll(".s-reason").forEach(el => el.classList.toggle("sel", el === row));
+    gid("sReasonNote").style.display = chosenReason && chosenReason.k === "other" ? "block" : "none";
+    gid("sConfirmCancel").disabled = !chosenReason;
+  });
+  gid("sCloseCancel").onclick = gid("sKeepRide").onclick = () => gid("sCancelMod").classList.remove("open");
+
+  async function doCancel(reason, note) {
+    if (cancelling || !activeRideId) return;
+    cancelling = true;
+    const btn = gid("sConfirmCancel");
+    btn.disabled = true; btn.textContent = "جاري الإلغاء...";
+    const id = activeRideId;
+    const db = getDb();
+    const wasStatus = rideStatus;
+    detachRideListener();
+    const info = {
+      cancelledBy: "customer", cancelReason: reason.t, cancelReasonKey: reason.k,
+      cancelNote: note || "", cancelledAt: Date.now(), cancelledWhileStatus: wasStatus
+    };
+    try {
+      if (db) {
+        await db.collection("طلبات_الركوب").doc(id).update(Object.assign({
+          "الحالة": "ملغي", status: "cancelled", "المرحلة": "cancelled"
+        }, info));
+        db.collection("rides").doc(id).set(Object.assign({ status: "cancelled", updatedAt: Date.now() }, info), { merge: true }).catch(function () {});
+      }
+    } catch (e) {
+      attachRideListener(id);
+      cancelling = false;
+      btn.disabled = false; btn.textContent = "تأكيد إلغاء الطلب";
+      App.toast("تعذر إلغاء الطلب الآن، تحقق من الإنترنت وحاول مجدداً");
+      return;
+    }
+    cancelling = false;
+    gid("sCancelMod").classList.remove("open");
+    finishRide();
+    App.toast("تم إلغاء الطلب ✓");
+    // تعديل الرحلة / تغيّر الوجهة: نعيده لاختيار الوجهة مع بقاء نقطة الانطلاق
+    if (reason.k === "edit_trip" || reason.k === "dest_changed") {
+      dropoffAddr = "";
+      setStep("dropoff");
+    }
+  }
+
+  gid("sConfirmCancel").onclick = () => {
+    if (!chosenReason) return;
+    doCancel(chosenReason, gid("sReasonNote").value.trim());
+  };
+
   function detachRideListener() {
     if (rideUnsub) { try { rideUnsub(); } catch (_) {} rideUnsub = null; }
   }
 
+  // إنهاء الطلب محلياً (اكتمل / أُلغي) والعودة لبداية الطلب
   function finishRide() {
     detachRideListener();
+    stopCaptainTracking();
+    detachChat();
+    gid("sCancelMod").classList.remove("open");
     clearRideStore();
     activeRideId = null;
-    rideStatus = "searching";
+    rideStatus = "pending";
     rideWasAccepted = false;
     isRush = false;
-    const capBox = document.getElementById("sCapBox");
-    if (capBox) capBox.style.display = "none";
+    gid("sCapBox").style.display = "none";
+    gid("sRushBanner").style.display = "block";
     if (step === "searching") setStep("pickup");
   }
 
   function applyRideStatus(d) {
-    const s = d.status || "searching";
+    const s = d.status || "pending";
     if (s === "completed") { App.toast("اكتملت رحلتك، شكراً لاستخدامك سريع ✓"); finishRide(); return; }
     if (s === "cancelled") { App.toast("تم إلغاء الطلب"); finishRide(); return; }
 
-    const accepted = s !== "searching" && s !== "pending";
+    const accepted = s !== "pending";
     if (accepted && !rideWasAccepted) App.toast("قبل الكابتن " + (d.captainName || "") + " طلبك 🚖");
     const changed = accepted !== rideWasAccepted;
     rideWasAccepted = accepted;
@@ -834,19 +1233,16 @@ window.addEventListener("load", function () {
       saveRide();
     }
 
-    const capBox = document.getElementById("sCapBox");
-    capBox.style.display = accepted ? "block" : "none";
-    document.getElementById("sRushBtn").style.display = accepted ? "none" : "block";
-    document.getElementById("sSearchTitle").textContent = accepted
+    gid("sCapBox").style.display = accepted ? "block" : "none";
+    gid("sRushBtn").style.display = accepted ? "none" : "block";
+    gid("sRushBanner").style.display = accepted ? "none" : "block";
+    gid("sSearchTitle").textContent = accepted
       ? "الكابتن في الطريق إليك"
       : "البحث عن أقرب سائق " + RIDE_NAMES[tier];
     if (accepted) {
-      document.getElementById("sCapName").textContent = d.captainName || "كابتن سريع";
-      document.getElementById("sCapCar").textContent = d.captainCar || "";
-      const call = document.getElementById("sCapCall");
-      const ph = String(d.captainPhone || "").replace(/[^\d+]/g, "");
-      call.href = ph ? "tel:" + ph : "#";
-      call.style.display = ph ? "block" : "none";
+      renderCaptainCard(d);
+      if (d.captainId) startCaptainTracking(String(d.captainId));
+      if (!chatUnsub) attachChat(activeRideId);
     }
     if (changed && step === "searching") drawRoute(!accepted);
   }
@@ -858,11 +1254,12 @@ window.addEventListener("load", function () {
     rideUnsub = db.collection("طلبات_الركوب").doc(id).onSnapshot(function (doc) {
       if (id !== activeRideId) return;
       if (!doc.exists) {
+        // لا نحذف الطلب المحلي إذا كانت النتيجة من الكاش فقط (انقطاع إنترنت)
         if (!doc.metadata.fromCache) { App.toast("لم يعد الطلب موجوداً"); finishRide(); }
         return;
       }
       applyRideStatus(doc.data());
-    }, function () {});
+    }, function () { /* أخطاء الشبكة: نُبقي الطلب كما هو */ });
   }
 
   document.getElementById("sOrderBtn").onclick = async () => {
@@ -873,7 +1270,72 @@ window.addEventListener("load", function () {
     const db = getDb();
     try {
       if (!db) throw new Error("no-db");
-      const user = await ensureAuthUser();
-      if (!user) {
-        ordering = false;
-        App.toast("يجب تسجيل الدخول أولاً
+      const ref = await db.collection("طلبات_الركوب").add({
+        "معرف العميل": localStorage.getItem("saree_user_uid") || "usr_saree",
+        "من": pickupAddr, "إلى": dropoffAddr, "فئة الرحلة": RIDE_NAMES[tier],
+        "رقم الأجرة": fare, fareText: fare.toLocaleString("en-US") + " د.ع",
+        "مستعجل": false, "طريقة الدفع": payMethod === "wallet" ? "المحفظة" : "نقداً",
+        "خيارات الرحلة": rideOpts, "الحالة": "معلق", status: "pending", "المرحلة": "pending",
+        "إحداثيات العميل": new Array(pickupLat, pickupLng), "إحداثيات نقطة الإسقاط": new Array(dropoffLat, dropoffLng),
+        "تم إنشاؤه في": new Date().toLocaleString("ar-IQ"), "الطابع الزمني": Date.now()
+      });
+      activeRideId = ref.id;
+    } catch (e) {
+      ordering = false;
+      App.toast("تعذر إرسال الطلب، تحقق من الإنترنت وحاول مجدداً");
+      return;
+    }
+    rideWasAccepted = false;
+    rideStatus = "pending";
+    saveRide();
+    fillSearchSummary();
+    setStep("searching");
+    attachRideListener(activeRideId);
+    ordering = false;
+    App.toast("جاري البحث عن أقرب سائق سريع...");
+  };
+
+  document.getElementById("sRushBtn").onclick = async function () {
+    if (isRush || !activeRideId) return;
+    const db = getDb();
+    const newFare = prices[tier] + RUSH_EXTRA;
+    try {
+      if (db) {
+        await db.collection("طلبات_الركوب").doc(activeRideId).update({
+          "رقم الأجرة": newFare, fareText: newFare.toLocaleString("en-US") + " د.ع", "مستعجل": true
+        });
+      }
+    } catch (e) { App.toast("تعذرت إضافة الاستعجال، حاول مجدداً"); return; }
+    isRush = true;
+    prices[tier] = newFare;
+    fillSearchSummary();
+    saveRide();
+    App.toast("تمت إضافة مبلغ الاستعجال ⚡");
+  };
+
+  // الإلغاء بيد الزبون فقط — يظهر له اختيار سبب الإلغاء أولاً
+  document.getElementById("sCancelBtn").onclick = () => {
+    if (!activeRideId) { setStep("pickup"); return; }
+    openCancelModal();
+  };
+
+  // عند فتح التطبيق: استرجاع الطلب الجاري ومراقبته حتى قبل فتح الشاشة
+  (function hydrateActiveRide() {
+    const saved = loadRide();
+    if (saved) { restoreState(saved); attachRideListener(saved.id); }
+  })();
+
+  document.getElementById("sBackBtn").onclick = () => {
+    if (step === "dropoff") setStep("pickup");
+    else if (step === "pin" || step === "tiers") setStep("dropoff");
+    else {
+      if (activeRideId) App.toast("طلبك ما زال قائماً — ستجده عند العودة لطلب التكسي");
+      App.closeAllOverlays();
+    }
+  };
+
+  document.getElementById("sAccBtn").onclick = () => {
+    if (typeof App.openAccountScreen === "function") App.openAccountScreen();
+    else { App.closeAllOverlays(); document.getElementById("pNavAccount")?.click(); }
+  };
+});
