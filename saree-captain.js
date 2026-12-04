@@ -1369,3 +1369,109 @@ window.addEventListener("load", function () {
     }, 150);
   };
 });
+(function () {
+  "use strict";
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function closeCustomerAndTripScreens() {
+    var customerScreenIds = [
+      "sareeCustomerScreen",
+      "customerTaxiScreen",
+      "customerMapScreen",
+      "rideBookingScreen",
+      "sareeRideScreen"
+    ];
+
+    customerScreenIds.forEach(function (id) {
+      var el = $(id);
+      if (el) {
+        el.classList.remove("active");
+        el.classList.remove("open");
+        el.style.display = "none";
+      }
+    });
+  }
+
+  function showMainHomeView() {
+    var mainApp =
+      document.querySelector(".app-shell") ||
+      document.getElementById("appShell") ||
+      document.body;
+
+    if (mainApp && mainApp !== document.body) {
+      mainApp.classList.remove("hidden");
+      mainApp.classList.add("active");
+      mainApp.style.display = "";
+    }
+
+    var homeSection =
+      document.getElementById("homeSection") ||
+      document.getElementById("sareeHomePatch") ||
+      document.getElementById("mainHomeScreen") ||
+      document.querySelector('[data-page="home"]') ||
+      document.querySelector('[data-section="home"]');
+
+    if (homeSection) {
+      homeSection.classList.remove("hidden");
+      homeSection.classList.add("active");
+      homeSection.style.display = "";
+    }
+
+    document.querySelectorAll("[data-page], [data-section]").forEach(function (sec) {
+      var key = sec.dataset.page || sec.dataset.section;
+      if (key && key !== "home") {
+        sec.classList.remove("active");
+        sec.style.display = "none";
+      }
+    });
+
+    document.querySelectorAll("[data-nav], .bottom-nav button, .nav-item").forEach(function (btn) {
+      var isHome =
+        btn.dataset.nav === "home" ||
+        btn.id === "navHome" ||
+        btn.id === "btnHome" ||
+        /الرئيسية/.test(btn.textContent || "");
+      btn.classList.toggle("active", isHome);
+    });
+
+    if (window.App && typeof window.App.openHomeScreen === "function") {
+      window.App.openHomeScreen();
+    } else if (typeof window.showHome === "function") {
+      window.showHome();
+    } else if (typeof window.openHome === "function") {
+      window.openHome();
+    }
+  }
+
+  function bindCustomerMenuButton() {
+    var btn = $("cMenuCustomer");
+    if (!btn) return;
+
+    btn.onclick = function (e) {
+      if (e && typeof e.preventDefault === "function") {
+        e.preventDefault();
+      }
+
+      var drawerBg = $("cDrawerBg");
+      if (drawerBg) {
+        drawerBg.classList.remove("open");
+      }
+
+      if (window.App && typeof window.App.closeAllOverlays === "function") {
+        window.App.closeAllOverlays();
+      }
+
+      closeCustomerAndTripScreens();
+      showMainHomeView();
+    };
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindCustomerMenuButton);
+  } else {
+    bindCustomerMenuButton();
+  }
+})();
