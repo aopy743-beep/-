@@ -116,7 +116,10 @@ window.addEventListener("load", function () {
   function fmtDist(km) { return km < 1 ? Math.round(km * 1000) + " م" : km.toFixed(1) + " كم"; }
   function fmtEta(km) { return Math.max(1, Math.round(km / 25 * 60)) + " د"; }
   function validPt(p) { return Array.isArray(p) && p.length === 2 && isFinite(Number(p[0])) && isFinite(Number(p[1])); }
-  function capIdOf(cap) { return "cap_" + String((cap && cap.phone) || "07700000000").replace(/[^\d]/g, ""); }
+   function capIdOf(cap) {
+    if (cap && cap.capId) return cap.capId; // المعرّف الثابت المحجوز عند التسجيل
+    return "cap_" + String((cap && cap.phone) || "07700000000").replace(/[^\d]/g, "");
+  } 
 
   function renderDrawerAvatar(cap) {
     const box = $("cDrawerAvatar");
@@ -586,6 +589,10 @@ window.addEventListener("load", function () {
     setTimeout(function () { if (capMap) { capMap.invalidateSize(); if (!activeTrip) capMap.setView(capPos, 16); } }, 150);
     startTracking();
     syncCaptainWallet();
+         startTracking();
+    syncCaptainWallet();
+    if (typeof App.refreshCaptainVerification === "function") App.refreshCaptainVerification();
+    showPanel(null);
     showPanel(null);
     refreshMsgDot();
     if (activeTrip) enterPhase(); else resumeTrip();
@@ -649,6 +656,15 @@ window.addEventListener("load", function () {
   };
   $("cPowerBtn").onclick = function () {
     if (activeTrip) { App.toast("لديك رحلة جارية — أنهِها أولاً"); return; }
+       $("cPowerBtn").onclick = function () {
+    if (activeTrip) { App.toast("لديك رحلة جارية — أنهِها أولاً"); return; }
+    var vcap = loadCaptainProfile();
+    if (!isOnline && vcap && (vcap.verificationStatus === "rejected" || vcap.verificationStatus === "suspended")) {
+      App.toast("حسابك مرفوض أو موقوف. تواصل مع الدعم");
+      return;
+    }
+    if (isOnline) goOffline(); else goOnline();
+  };
     if (isOnline) goOffline(); else goOnline();
   };
 
