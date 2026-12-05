@@ -289,7 +289,7 @@
       </div>
     `;
     document.body.appendChild(accView);
-
+    
     document.getElementById("aPickCaptainBtn").onclick = function () {
       activeAccountMode = "captain";
       renderMainAccountCard();
@@ -416,6 +416,27 @@
     }
   }
 
+  // نافذة تأكيد داخلية (confirm() الأصلية لا تعمل داخل تطبيقات WebView/APK)
+  function askConfirm(title, msg, okLabel, onOk) {
+    var old = document.getElementById("sareeConfirmBox");
+    if (old) old.remove();
+    var box = document.createElement("div");
+    box.id = "sareeConfirmBox";
+    box.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px";
+    box.innerHTML =
+      '<div style="background:#fff;border-radius:20px;padding:20px;max-width:340px;width:100%;text-align:center;direction:rtl">' +
+        '<div style="font-size:17px;font-weight:900;color:#111827;margin-bottom:8px">' + title + '</div>' +
+        '<div style="font-size:13px;color:#6B7280;line-height:1.7;margin-bottom:16px">' + msg + '</div>' +
+        '<div style="display:flex;gap:8px">' +
+          '<button type="button" id="sareeConfirmNo" style="flex:1;padding:12px;border:1.5px solid #E5E7EB;background:#fff;border-radius:12px;font-weight:800;font-size:14px;cursor:pointer">إلغاء</button>' +
+          '<button type="button" id="sareeConfirmYes" style="flex:1;padding:12px;border:none;background:#DC2626;color:#fff;border-radius:12px;font-weight:800;font-size:14px;cursor:pointer">' + okLabel + '</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(box);
+    document.getElementById("sareeConfirmNo").onclick = function () { box.remove(); };
+    document.getElementById("sareeConfirmYes").onclick = function () { box.remove(); onOk(); };
+  }
+
   function renderMainAccountCard() {
     mountAccountScreen();
     var cap = readJson(CAP_KEY);
@@ -474,11 +495,13 @@
         App.toast("أدخل بيانات حساب الكابتن الجديد");
       };
       document.getElementById("aDeleteCapBtn").onclick = function () {
-        if (!confirm("هل تريد حذف حساب الكابتن وإعادة إنشائه؟")) return;
-        writeJson(CAP_KEY, null);
-        activeAccountMode = hasCust ? "customer" : null;
-        App.toast("تم حذف حساب الكابتن");
-        renderMainAccountCard();
+        askConfirm("حذف حساب الكابتن", "سيتم حذف بيانات حساب الكابتن من هذا الجهاز وإيقاف البحث عن الرحلات. هل أنت متأكد؟", "نعم، احذف", function () {
+          if (typeof App.stopCaptainSearch === "function") App.stopCaptainSearch();
+          writeJson(CAP_KEY, null);
+          activeAccountMode = hasCust ? "customer" : null;
+          App.toast("تم حذف حساب الكابتن");
+          renderMainAccountCard();
+        });
       };
     } else if (activeAccountMode === "customer" && hasCust) {
       document.getElementById("aAvatarIcon").textContent = "🙋";
