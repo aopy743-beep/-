@@ -627,4 +627,3 @@
   }
   window.addEventListener("load", mountAccountScreen);
 })();
-<script type="module" src="./js/app-wallet-bridge.js"></script>
