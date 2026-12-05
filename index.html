@@ -132,7 +132,7 @@
       to { opacity: 1; transform: translateY(0); }
     }
 
-    /* الصفحة الرئيسية المطابقة للصورة */
+    /* الصفحة الرئيسية */
     .home-wrapper {
       padding: 16px;
     }
@@ -522,7 +522,7 @@
       border-color: var(--orange-primary);
     }
 
-    /* شريط التنقل السفلي المطابق للصورة */
+    /* شريط التنقل السفلي */
     .app-bottom-bar {
       position: fixed;
       bottom: 0;
@@ -585,7 +585,6 @@
       box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
     }
   </style>
-  </style>
 </head>
 <body>
 
@@ -606,7 +605,7 @@
     </div>
   </header>
 
-  <!-- 1. الشاشة الرئيسية (مطابقة للصورة) -->
+  <!-- 1. الشاشة الرئيسية -->
   <div id="homeView" class="view-section active">
     <div class="home-wrapper">
       <div class="main-box-container">
@@ -897,7 +896,7 @@
     </div>
   </div>
 
-  <!-- شريط التنقل السفلي المطابق للصورة -->
+  <!-- شريط التنقل السفلي -->
   <nav class="app-bottom-bar" id="appBottomBar">
     <button type="button" class="bottom-tab active" id="tab-home" onclick="switchBottomTab('home')">
       <div class="tab-icon-pill">🏠</div>
@@ -962,7 +961,8 @@
     }
 
     if (tabName === "home") {
-      document.getElementById("roleLabel").textContent = "وضع الزبون";
+      const roleLabel = document.getElementById("roleLabel");
+      if (roleLabel) roleLabel.textContent = "وضع الزبون";
       navigateToView("homeView");
     } else if (tabName === "discounts") {
       navigateToView("discountsView");
@@ -976,9 +976,73 @@
     }
   }
 
-  function goHomeView() {
-    switchBottomTab("home");
+  function closeExternalCustomerScreens() {
+    const externalIds = [
+      "sareeCustomerScreen",
+      "customerTaxiScreen",
+      "customerMapScreen",
+      "rideBookingScreen",
+      "sareeRideScreen",
+      "cDrawerBg"
+    ];
+
+    externalIds.forEach(function (id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove("active", "open");
+      if (id !== "cDrawerBg") {
+        el.style.display = "none";
+      }
+    });
   }
+
+  function returnToHomeScreen(e) {
+    if (e && typeof e.preventDefault === "function") {
+      e.preventDefault();
+    }
+
+    if (window.App && typeof window.App.closeAllOverlays === "function") {
+      try {
+        window.App.closeAllOverlays();
+      } catch (err) {}
+    }
+
+    closeExternalCustomerScreens();
+    switchBottomTab("home");
+
+    if (window.App && typeof window.App.openHomeScreen === "function") {
+      try {
+        window.App.openHomeScreen();
+      } catch (err) {}
+    } else if (typeof window.showHome === "function") {
+      try {
+        window.showHome();
+      } catch (err) {}
+    } else if (typeof window.openHome === "function") {
+      try {
+        window.openHome();
+      } catch (err) {}
+    }
+  }
+
+  function goHomeView() {
+    returnToHomeScreen();
+  }
+
+  window.goHomeView = returnToHomeScreen;
+
+  document.addEventListener(
+    "click",
+    function (e) {
+      const targetBtn = e.target.closest(
+        "#cMenuCustomer, [data-action='go-home'], [data-go-home]"
+      );
+      if (targetBtn) {
+        returnToHomeScreen(e);
+      }
+    },
+    true
+  );
 
   function handleRolePillClick() {
     const driverSec = document.getElementById("driverView");
@@ -1289,14 +1353,14 @@
     showToast("تم قبول الرحلة! جاري التوجه إلى الزبون");
   }
 </script>
-    <script src="./firebase-app-compat.js"></script>
-  <script src="./firebase-firestore-compat.js"></script>
-  <script src="./features.js?v=72"></script>
-  <script src="live-patch.js"></script>
-  <script src="saree-customer.js?v=12"></script>
-  <script src="saree-captain.js?v=15"></script>
-  <script src="saree-discounts.js?v=7"></script>
-  <script src="saree-account.js?v=8"></script>
-  <script src="saree-account-new.js?v=7"></script>
+<script src="./firebase-app-compat.js"></script>
+<script src="./firebase-firestore-compat.js"></script>
+<script src="./features.js?v=72"></script>
+<script src="live-patch.js"></script>
+<script src="saree-customer.js?v=6"></script>
+<script src="saree-captain.js?v=7"></script>
+<script src="saree-discounts.js?v=4"></script>
+<script src="saree-account.js?v=8"></script>
+<script src="saree-account-new.js?v=6"></script>
 </body>
 </html>
