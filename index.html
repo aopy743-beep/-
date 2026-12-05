@@ -132,7 +132,7 @@
       to { opacity: 1; transform: translateY(0); }
     }
 
-    /* الصفحة الرئيسية */
+    /* الصفحة الرئيسية المطابقة للصورة */
     .home-wrapper {
       padding: 16px;
     }
@@ -319,8 +319,7 @@
       justify-content: center;
       cursor: pointer;
     }
-
-    .map-hint {
+        .map-hint {
       background: #F9FAFB;
       padding: 8px 12px;
       font-size: 11px;
@@ -522,53 +521,6 @@
       border-color: var(--orange-primary);
     }
 
-    /* شريط التنقل السفلي */
-    .app-bottom-bar {
-      position: fixed;
-      bottom: 0;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 100%;
-      max-width: 480px;
-      background: var(--surface);
-      border-top: 1px solid var(--border-light);
-      display: flex;
-      justify-content: space-around;
-      align-items: center;
-      padding: 8px 0 10px;
-      z-index: 1500;
-    }
-
-    .bottom-tab {
-      background: none;
-      border: none;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      cursor: pointer;
-      color: var(--text-muted);
-      font-size: 12px;
-      font-weight: 700;
-      flex: 1;
-    }
-
-    .tab-icon-pill {
-      padding: 4px 20px;
-      border-radius: 999px;
-      font-size: 20px;
-      transition: background 0.2s;
-    }
-
-    .bottom-tab.active {
-      color: #111827;
-      font-weight: 800;
-    }
-
-    .bottom-tab.active .tab-icon-pill {
-      background: #E5E7EB;
-    }
-
     .toast {
       position: fixed;
       top: 76px;
@@ -605,7 +557,7 @@
     </div>
   </header>
 
-  <!-- 1. الشاشة الرئيسية -->
+  <!-- 1. الشاشة الرئيسية (مطابقة للصورة) -->
   <div id="homeView" class="view-section active">
     <div class="home-wrapper">
       <div class="main-box-container">
@@ -637,7 +589,7 @@
       </div>
     </div>
   </div>
-
+  
   <!-- 2. شاشة التكسي والخريطة والخطوات الثلاث -->
   <div id="customerView" class="view-section">
     <div class="subpage-header">
@@ -896,23 +848,8 @@
     </div>
   </div>
 
-  <!-- شريط التنقل السفلي -->
-  <nav class="app-bottom-bar" id="appBottomBar">
-    <button type="button" class="bottom-tab active" id="tab-home" onclick="switchBottomTab('home')">
-      <div class="tab-icon-pill">🏠</div>
-      <span>الرئيسية</span>
-    </button>
-    <button type="button" class="bottom-tab" id="tab-discounts" onclick="switchBottomTab('discounts')">
-      <div class="tab-icon-pill">🏷️</div>
-      <span>الخصومات</span>
-    </button>
-    <button type="button" class="bottom-tab" id="tab-account" onclick="switchBottomTab('account')">
-      <div class="tab-icon-pill">👤</div>
-      <span>الحساب</span>
-    </button>
-  </nav>
-</div>
-
+  </div>
+  
 <script>
   if (window.lucide) {
     lucide.createIcons();
@@ -961,8 +898,7 @@
     }
 
     if (tabName === "home") {
-      const roleLabel = document.getElementById("roleLabel");
-      if (roleLabel) roleLabel.textContent = "وضع الزبون";
+      document.getElementById("roleLabel").textContent = "وضع الزبون";
       navigateToView("homeView");
     } else if (tabName === "discounts") {
       navigateToView("discountsView");
@@ -976,73 +912,9 @@
     }
   }
 
-  function closeExternalCustomerScreens() {
-    const externalIds = [
-      "sareeCustomerScreen",
-      "customerTaxiScreen",
-      "customerMapScreen",
-      "rideBookingScreen",
-      "sareeRideScreen",
-      "cDrawerBg"
-    ];
-
-    externalIds.forEach(function (id) {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.classList.remove("active", "open");
-      if (id !== "cDrawerBg") {
-        el.style.display = "none";
-      }
-    });
-  }
-
-  function returnToHomeScreen(e) {
-    if (e && typeof e.preventDefault === "function") {
-      e.preventDefault();
-    }
-
-    if (window.App && typeof window.App.closeAllOverlays === "function") {
-      try {
-        window.App.closeAllOverlays();
-      } catch (err) {}
-    }
-
-    closeExternalCustomerScreens();
-    switchBottomTab("home");
-
-    if (window.App && typeof window.App.openHomeScreen === "function") {
-      try {
-        window.App.openHomeScreen();
-      } catch (err) {}
-    } else if (typeof window.showHome === "function") {
-      try {
-        window.showHome();
-      } catch (err) {}
-    } else if (typeof window.openHome === "function") {
-      try {
-        window.openHome();
-      } catch (err) {}
-    }
-  }
-
   function goHomeView() {
-    returnToHomeScreen();
+    switchBottomTab("home");
   }
-
-  window.goHomeView = returnToHomeScreen;
-
-  document.addEventListener(
-    "click",
-    function (e) {
-      const targetBtn = e.target.closest(
-        "#cMenuCustomer, [data-action='go-home'], [data-go-home]"
-      );
-      if (targetBtn) {
-        returnToHomeScreen(e);
-      }
-    },
-    true
-  );
 
   function handleRolePillClick() {
     const driverSec = document.getElementById("driverView");
@@ -1178,7 +1050,7 @@
 
     drawRoutePath(startCoords, endCoords);
   }
-
+  
   async function drawRoutePath(start, end) {
     if (!baghdadMap) return;
     if (routeLine) baghdadMap.removeLayer(routeLine);
@@ -1353,14 +1225,14 @@
     showToast("تم قبول الرحلة! جاري التوجه إلى الزبون");
   }
 </script>
-<script src="./firebase-app-compat.js"></script>
-<script src="./firebase-firestore-compat.js"></script>
-<script src="./features.js?v=72"></script>
-<script src="live-patch.js"></script>
-<script src="saree-customer.js?v=11"></script>
-<script src="saree-captain.js?v=11"></script>
-<script src="saree-discounts.js?v=10"></script>
-<script src="saree-account.js?v=10"></script>
-<script src="saree-account-new.js?v=10"></script>
+  <script src="./firebase-app-compat.js"></script>
+  <script src="./firebase-firestore-compat.js"></script>
+  <script src="./features.js?v=72"></script>
+  <script src="live-patch.js"></script>
+  <script src="saree-customer.js?v=6"></script>
+  <script src="saree-captain.js?v=7"></script>
+  <script src="saree-discounts.js?v=4"></script>
+  <script src="saree-account.js?v=8"></script>
+  <script src="saree-account-new.js?v=6"></script>
 </body>
 </html>
