@@ -1339,3 +1339,4 @@ window.addEventListener("load", function () {
     else { App.closeAllOverlays(); document.getElementById("pNavAccount")?.click(); }
   };
 });
+import { settleCompletedRideWallet } from "./wallet-cards-module.js";
