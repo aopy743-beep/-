@@ -1048,3 +1048,9 @@ window.addEventListener("load", function () {
     App.closeAllOverlays();
   };
 });
+import {
+  subscribeToWallet,
+  subscribeToWalletTransactions,
+  redeemRechargeCard,
+  purchaseCardFromWallet,
+} from "./wallet-cards-module.js";
