@@ -118,9 +118,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     return "cap_default_saree";
   }
-    const cap = getCaptainProfile();
-    if (cap && cap.capId) return cap.capId; // المعرّف الثابت المحجوز عند التسجيل
-    if (cap && cap.phone) {
+
   function getActivePurchaseWalletBalance() {
     const isCaptainRole = Boolean(localStorage.getItem("saree_cap_data"));
     if (isCaptainRole && currentCaptainBalance > 0) {
