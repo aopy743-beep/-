@@ -1,274 +1,338 @@
-/* =========================================================
-   تكسي سريع - النظام المالي للكابتن (Supabase + زين كاش)
-========================================================= */
+/* =====================================================================
+   تكسي سريع - النظام المالي للكابتن
+   - عمولة الشركة: تُخصم من المحفظة عند إنهاء الرحلة النقدية (رصيد سالب)
+   - حد الرصيد السالب 5,000 د.ع: بعده يتوقف استقبال الرحلات مؤقتاً
+   - سقف الشحن: يمكن الشحن حتى يصل الرصيد إلى 15,000 د.ع
+   - الشحن عبر زين كاش (الدفع الفعلي يتم من الخادم: functions/index.js)
+   ===================================================================== */
 (function () {
-  var SUPA_URL = 'https://supabase.co';
-  var SUPA_KEY = 'sb_publishable_mN8oduZW8AQuJUWoxCXDxw_L-frhRE7';
-  var supa = window.supabase ? window.supabase.createClient(SUPA_URL, SUPA_KEY) : null;
+  "use strict";
 
-  var LIMIT = -5000;
-  var TOPUP_CAP = 15000;
-  var COMM_RATE = 0.15;
-  var state = { balance: 0, chosen: 5000 };
-
-  function fmt(n) { return Math.round(Number(n) || 0).toLocaleString('en-US'); }
-  function calcComm(fare) { return Math.round((Number(fare) || 0) * COMM_RATE / 50) * 50; }
-  function capId() {
-    var p = (window.captainPhone || localStorage.getItem('saree_cap_phone') || '').replace(/\s+/g, '');
-    return p ? 'cap_' + p : null;
-  }
-  function injectStyles() {
-    if (document.getElementById('sf-style')) return;
-    var s = document.createElement('style');
-    s.id = 'sf-style';
-    s.textContent =
-      '#sf-btn{position:fixed;top:64px;right:14px;z-index:9998;background:linear-gradient(135deg,#0f172a,#1e293b);color:#fff;border:1.5px solid #334155;border-radius:14px;padding:7px 12px;display:flex;align-items:center;gap:8px;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer;font-family:inherit;direction:rtl}' +
-      '#sf-btn .sf-dot{width:8px;height:8px;border-radius:50%;background:#10b981}' +
-      '#sf-btn.blocked .sf-dot{background:#ef4444}' +
-      '#sf-btn .sf-lbl{font-size:10px;color:#94a3b8;display:block;line-height:1.1}' +
-      '#sf-btn .sf-val{font-size:13px;font-weight:800;color:#fff;direction:ltr;display:inline-block}' +
-      '#sf-btn .sf-val.neg{color:#f87171}' +
-      '#sf-modal{display:none;position:fixed;inset:0;z-index:10050;background:rgba(2,6,23,.78);backdrop-filter:blur(4px);align-items:flex-end;justify-content:center;direction:rtl;font-family:inherit}' +
-      '#sf-modal.open{display:flex}' +
-      '#sf-sheet{background:#0f172a;color:#f1f5f9;width:100%;max-width:480px;max-height:90vh;border-radius:22px 22px 0 0;border-top:2px solid #f59e0b;display:flex;flex-direction:column;overflow:hidden}' +
-      '.sf-hdr{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #1e293b}' +
-      '.sf-hdr h3{margin:0;font-size:16px;font-weight:800;color:#fff}' +
-      '.sf-x{background:#1e293b;border:none;color:#cbd5e1;width:32px;height:32px;border-radius:10px;font-size:18px;cursor:pointer}' +
-      '.sf-body{padding:14px 18px 24px;overflow-y:auto}' +
-      '.sf-card{background:linear-gradient(135deg,#1e293b,#0f172a);border:1px solid #334155;border-radius:16px;padding:14px;margin-bottom:12px}' +
-      '.sf-big{font-size:28px;font-weight:900;margin:4px 0;direction:ltr;display:inline-block}' +
-      '.sf-big.pos{color:#34d399}.sf-big.neg{color:#f87171}' +
-      '.sf-bar{height:7px;background:#020617;border-radius:99px;overflow:hidden;margin:8px 0 6px}' +
-      '.sf-bar i{display:block;height:100%;background:linear-gradient(90deg,#ef4444,#f59e0b,#10b981);transition:width .3s}' +
-      '.sf-note{font-size:11px;color:#94a3b8;line-height:1.5}' +
-      '.sf-alert{background:rgba(239,68,68,.15);border:1px solid #ef4444;color:#fecaca;border-radius:12px;padding:10px 12px;font-size:12px;margin-bottom:12px;display:none}' +
-      '.sf-alert.show{display:block}' +
-      '.sf-sec{font-size:12px;font-weight:700;color:#cbd5e1;margin:12px 0 8px}' +
-      '.sf-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}' +
-      '.sf-amt{background:#1e293b;border:1.5px solid #334155;color:#fff;border-radius:12px;padding:10px 6px;font-weight:800;font-size:13px;cursor:pointer}' +
-      '.sf-amt.sel{border-color:#f59e0b;background:rgba(245,158,11,.15);color:#fbbf24}' +
-      '.sf-amt:disabled{opacity:.35;cursor:not-allowed}' +
-      '.sf-zc{width:100%;background:linear-gradient(135deg,#059669,#10b981);color:#fff;border:none;border-radius:13px;padding:13px;font-size:14px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}' +
-      '.sf-zc:disabled{opacity:.45;cursor:not-allowed}' +
-      '.sf-tx{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #1e293b;font-size:12px}' +
-      '.sf-tx:last-child{border-bottom:none}' +
-      '.sf-tx .in{color:#34d399;font-weight:800}.sf-tx .out{color:#f87171;font-weight:800}' +
-      '.sf-tx small{display:block;color:#64748b;font-size:10px;margin-top:2px}';
-    document.head.appendChild(s);
-  }
-
-  function buildUI() {
-    if (document.getElementById('sf-btn')) return;
-    injectStyles();
-    var btn = document.createElement('button');
-    btn.id = 'sf-btn';
-    btn.type = 'button';
-    btn.innerHTML = '<span class="sf-dot"></span><span><span class="sf-lbl">محفظة الكابتن</span><span class="sf-val" id="sf-top-val">0 د.ع</span></span>';
-    btn.onclick = openModal;
-    document.body.appendChild(btn);
-
-    var m = document.createElement('div');
-    m.id = 'sf-modal';
-    m.innerHTML =
-      '<div id="sf-sheet">' +
-        '<div class="sf-hdr"><h3>المحفظة والحساب المالي</h3><button class="sf-x" id="sf-close">&times;</button></div>' +
-        '<div class="sf-body">' +
-          '<div class="sf-alert" id="sf-block-msg">رصيدك وصل إلى <b>-5,000 د.ع</b>. تم إيقاف استقبال الطلبات مؤقتاً — اشحن محفظتك عبر زين كاش للمتابعة.</div>' +
-          '<div class="sf-card">' +
-            '<div style="font-size:11px;color:#94a3b8">الرصيد الحالي</div>' +
-            '<div class="sf-big pos" id="sf-bal">0 د.ع</div>' +
-            '<div class="sf-bar"><i id="sf-meter" style="width:50%"></i></div>' +
-            '<div class="sf-note">عمولة التطبيق <b>15%</b> (تُقرّب لأقرب 50 د.ع) &bull; حد السالب <b>-5,000 د.ع</b> &bull; سقف الشحن <b>15,000 د.ع</b></div>' +
-          '</div>' +
-          '<div class="sf-sec">شحن الرصيد عبر زين كاش (الوضع التجريبي)</div>' +
-          '<div class="sf-grid" id="sf-amts">' +
-            '<button type="button" class="sf-amt sel" data-v="5000">5,000 د.ع</button>' +
-            '<button type="button" class="sf-amt" data-v="10000">10,000 د.ع</button>' +
-            '<button type="button" class="sf-amt" data-v="15000">15,000 د.ع</button>' +
-          '</div>' +
-          '<button type="button" class="sf-zc" id="sf-pay">شحن تجريبي فوري عبر زين كاش</button>' +
-          '<div class="sf-note" id="sf-cap-note" style="margin-top:6px"></div>' +
-          '<div class="sf-sec">سجل الحركات المالية</div>' +
-          '<div id="sf-list"><div class="sf-note">جاري التحميل...</div></div>' +
-        '</div>' +
-      '</div>';
-    document.body.appendChild(m);
-
-    document.getElementById('sf-close').onclick = closeModal;
-    m.onclick = function (e) { if (e.target === m) closeModal(); };
-    document.querySelectorAll('#sf-amts .sf-amt').forEach(function (b) {
-      b.onclick = function () {
-        document.querySelectorAll('#sf-amts .sf-amt').forEach(function (x) { x.classList.remove('sel'); });
-        b.classList.add('sel');
-        updateTopupButtons();
-      };
-    });
-    document.getElementById('sf-pay').onclick = startZainCash;
-      }
-   function updateUI() {
-    var b = state.balance;
-    var blocked = b <= LIMIT;
-    var topVal = document.getElementById('sf-top-val');
-    var topBtn = document.getElementById('sf-btn');
-    if (topVal) {
-      topVal.textContent = fmt(b) + ' د.ع';
-      topVal.className = 'sf-val' + (b < 0 ? ' neg' : '');
-    }
-    if (topBtn) topBtn.classList.toggle('blocked', blocked);
-
-    var balEl = document.getElementById('sf-bal');
-    if (balEl) {
-      balEl.textContent = fmt(b) + ' د.ع';
-      balEl.className = 'sf-big ' + (b < 0 ? 'neg' : 'pos');
-    }
-    var pct = Math.max(0, Math.min(100, ((b - LIMIT) / (TOPUP_CAP - LIMIT)) * 100));
-    var meter = document.getElementById('sf-meter');
-    if (meter) meter.style.width = pct + '%';
-
-    var alertEl = document.getElementById('sf-block-msg');
-    if (alertEl) alertEl.classList.toggle('show', blocked);
-
-    window.captainBalance = b;
-    window.captainBlockedByBalance = blocked;
-    updateTopupButtons();
-  }
-
-  function updateTopupButtons() {
-    var maxAllowed = Math.max(0, TOPUP_CAP - state.balance);
-    var selBtn = document.querySelector('#sf-amts .sf-amt.sel');
-    state.chosen = selBtn ? Number(selBtn.dataset.v) : 0;
-
-    document.querySelectorAll('#sf-amts .sf-amt').forEach(function (btn) {
-      var v = Number(btn.dataset.v);
-      btn.disabled = v > maxAllowed;
-      if (btn.disabled && btn.classList.contains('sel')) btn.classList.remove('sel');
-    });
-    if (!document.querySelector('#sf-amts .sf-amt.sel')) {
-      var firstOk = document.querySelector('#sf-amts .sf-amt:not(:disabled)');
-      if (firstOk) { firstOk.classList.add('sel'); state.chosen = Number(firstOk.dataset.v); }
-      else state.chosen = 0;
-    }
-
-    var payBtn = document.getElementById('sf-pay');
-    var note = document.getElementById('sf-cap-note');
-    if (payBtn) payBtn.disabled = maxAllowed < 5000 || !state.chosen;
-    if (note) {
-      note.textContent = maxAllowed < 5000
-        ? 'رصيدك قريب من السقف الأعلى (15,000 د.ع) — لا حاجة للشحن حالياً.'
-        : 'أقصى مبلغ يمكنك شحنه الآن: ' + fmt(maxAllowed) + ' د.ع';
-    }
-  }
-
-  async function syncWallet() {
-    var id = capId();
-    if (!id || !supa) return;
-    var { data } = await supa.from('captain_wallets').select('balance').eq('cap_id', id).maybeSingle();
-    state.balance = data ? Number(data.balance) : 0;
-    updateUI();
-  }
-
-  async function renderLedger() {
-    var id = capId(), box = document.getElementById('sf-list');
-    if (!box) return;
-    if (!id || !supa) { box.innerHTML = '<div class="sf-note">سجّل الدخول لعرض الحركات.</div>'; return; }
-
-    var { data, error } = await supa
-      .from('captain_transactions')
-      .select('*')
-      .eq('cap_id', id)
-      .order('ts', { ascending: false })
-      .limit(20);
-
-    if (error || !data || data.length === 0) {
-      box.innerHTML = '<div class="sf-note">لا توجد حركات مالية مسجلة بعد.</div>';
-      return;
-    }
-
-    var html = '';
-    data.forEach(function (t) {
-      var isIn = t.type === 'in';
-      var d = new Date(Number(t.ts) || Date.now()).toLocaleString('ar-IQ');
-      html += '<div class="sf-tx"><div><b>' + (t.note || 'حركة مالية') + '</b><small>' + d + '</small></div>' +
-              '<div class="' + (isIn ? 'in' : 'out') + '">' + (isIn ? '+' : '-') + fmt(t.amount) + ' د.ع</div></div>';
-    });
-    box.innerHTML = html;
-  }
-    async function startZainCash() {
-    var id = capId();
-    if (!id) return alert('يرجى تسجيل الدخول ككابتن أولاً.');
-    var amount = state.chosen;
-    if (!amount || amount < 5000) return;
-
-    var payBtn = document.getElementById('sf-pay');
-    payBtn.disabled = true;
-    payBtn.textContent = 'جاري الشحن عبر زين كاش...';
-
-    try {
-      var { data, error } = await supa.rpc('saree_zaincash_topup', {
-        p_cap_id: id,
-        p_amount: amount
-      });
-      if (error) throw error;
-      state.balance = Number(data.balance);
-      updateUI();
-      await renderLedger();
-      alert('تم شحن ' + fmt(amount) + ' د.ع بنجاح في محفظتك.');
-    } catch (e) {
-      alert('تعذّر الشحن: ' + e.message);
-    } finally {
-      payBtn.textContent = 'شحن تجريبي فوري عبر زين كاش';
-      updateTopupButtons();
-    }
-  }
-
-  async function completeTrip(opts) {
-    var id = capId();
-    if (!id || !supa) throw new Error('الكابتن غير مسجل');
-    var fare = Number(opts && opts.fare) || 0;
-    var paidBy = (opts && opts.paidBy) || 'cash';
-    var rideId = (opts && opts.rideId) || String(Date.now());
-
-    var { data, error } = await supa.rpc('saree_complete_trip', {
-      p_cap_id: id,
-      p_fare: fare,
-      p_ride_id: rideId,
-      p_paid_by: paidBy
-    });
-    if (error) throw error;
-    state.balance = Number(data.balance);
-    updateUI();
-    return data;
-  }
-
-  function openModal() {
-    buildUI();
-    document.getElementById('sf-modal').classList.add('open');
-    syncWallet();
-    renderLedger();
-  }
-  function closeModal() {
-    var m = document.getElementById('sf-modal');
-    if (m) m.classList.remove('open');
-  }
-
-  window.SareeFinance = {
-    open: openModal,
-    close: closeModal,
-    calcCommission: calcComm,
-    completeTrip: completeTrip,
-    canAcceptRide: function () { return (Number(state.balance) || 0) > LIMIT; },
-    getBalance: function () { return state.balance; },
-    refresh: syncWallet
+  const CFG = {
+    COMMISSION_RATE: 0.15,     // نسبة الشركة من أجرة الرحلة  ← عدّلها حسب سياستك
+    ROUND_TO: 50,
+    MAX_NEGATIVE: 5000,        // أقصى رصيد سالب مسموح
+    MAX_BALANCE: 15000,        // أقصى رصيد بعد الشحن
+    MIN_TOPUP: 1000,           // أقل مبلغ شحن
+    FUNCTIONS_BASE: "https://us-central1-taxi-saree-d1227.cloudfunctions.net"
   };
 
-  function boot() {
-    buildUI();
-    setInterval(syncWallet, 15000);
-    setTimeout(syncWallet, 1500);
+  const App = window.SareeApp || {};
+  const $ = (id) => document.getElementById(id);
+  const fmt = (n) => Number(n || 0).toLocaleString("en-US") + " دينار";
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const toast = (m) => (App.toast ? App.toast(m) : alert(m));
+
+  let balance = null;
+  let wasBlocked = false;
+  let busy = false;
+
+  function db() {
+    try { return firebase.apps.length ? firebase.firestore() : null; } catch (e) { return null; }
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
-})();
+  function profile() {
+    try { return JSON.parse(localStorage.getItem("saree_cap_data") || "null"); } catch (e) { return null; }
+  }
+  function capId() {
+    const p = profile();
+    return "cap_" + String((p && p.phone) || "07700000000").replace(/[^\d]/g, "");
+  }
+  function roundTo(n, step) { return Math.round(n / step) * step; }
+  function commissionOf(fare) {
+    fare = Number(fare) || 0;
+    if (fare <= 0) return 0;
+    return Math.max(0, roundTo(fare * CFG.COMMISSION_RATE, CFG.ROUND_TO));
+  }
+  function isBlocked(b) { return b !== null && b < -CFG.MAX_NEGATIVE; }
+  function maxTopup() {
+    const b = balance === null ? 0 : balance;
+    return Math.max(0, CFG.MAX_BALANCE - b);
+  }
+
+  async function loadRemoteSettings() {
+    const d = db();
+    if (!d) return;
+    try {
+      const s = await d.collection("settings").doc("finance").get();
+      if (!s.exists) return;
+      const v = s.data() || {};
+      ["COMMISSION_RATE", "MAX_NEGATIVE", "MAX_BALANCE", "MIN_TOPUP", "ROUND_TO"].forEach((k) => {
+        const x = Number(v[k]);
+        if (isFinite(x) && x >= 0 && v[k] !== undefined) CFG[k] = x;
+      });
+      onBalance(balance);
+    } catch (e) {}
+  }
+
+  const st = document.createElement("style");
+  st.textContent = `
+    #finSheetBg { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 99000; display: none; }
+    #finSheetBg.open { display: block; }
+    #finSheet {
+      position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: 100%; max-width: 480px;
+      max-height: 92vh; overflow-y: auto; background: #fff; border-radius: 22px 22px 0 0; padding: 16px 16px 24px;
+      direction: rtl; font-family: inherit;
+    }
+    .fin-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+    .fin-x { background:#F3F4F6; border:none; width:34px; height:34px; border-radius:10px; font-size:16px; cursor:pointer; }
+    .fin-bal { text-align:center; padding:14px; border-radius:18px; background:#F8FAFC; border:1px solid #E5E7EB; }
+    .fin-bal strong { display:block; font-size:30px; font-weight:900; margin:2px 0 6px; }
+    .fin-chip { display:inline-block; padding:3px 12px; border-radius:99px; font-size:12px; font-weight:900; }
+    .fin-chip.ok { background:#D1FAE5; color:#065F46; } .fin-chip.warn { background:#FEF3C7; color:#92400E; } .fin-chip.stop { background:#FEE2E2; color:#991B1B; }
+    .fin-track { direction:ltr; position:relative; height:10px; border-radius:99px; margin:16px 4px 6px; overflow:visible;
+      background:linear-gradient(to right,#FCA5A5 0,#FCA5A5 25%,#A7F3D0 25%,#A7F3D0 100%); }
+    .fin-mark { position:absolute; top:-5px; width:20px; height:20px; border-radius:50%; background:#111827; border:3px solid #fff; box-shadow:0 2px 6px rgba(0,0,0,.3); transform:translateX(-50%); transition:left .3s; }
+    .fin-scale { direction:ltr; display:flex; justify-content:space-between; font-size:10px; font-weight:800; color:#6B7280; padding:0 2px; }
+    .fin-rules { margin:12px 0; padding:10px 12px; background:#EEF2FF; border-radius:14px; font-size:12px; font-weight:700; color:#1E3A8A; line-height:1.9; }
+    .fin-alert { display:none; margin:10px 0; padding:10px 12px; border-radius:14px; background:#FEE2E2; color:#991B1B; font-size:13px; font-weight:800; line-height:1.7; }
+    .fin-alert.show { display:block; }
+    .fin-chips { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+    .fin-amt { border:1.5px solid #D1D5DB; background:#fff; border-radius:12px; padding:8px 12px; font-weight:900; font-size:13px; cursor:pointer; }
+    .fin-amt.sel { border-color:#0D25E8; background:#EEF2FF; color:#0D25E8; }
+    .fin-input { width:100%; box-sizing:border-box; padding:12px; border:1.5px solid #D1D5DB; border-radius:12px; font-size:16px; font-weight:900; text-align:center; }
+    .fin-hint { font-size:12px; font-weight:800; color:#6B7280; margin:6px 0 10px; min-height:18px; text-align:center; }
+    .fin-hint.err { color:#DC2626; }
+    .fin-pay { width:100%; border:none; border-radius:14px; padding:14px; background:#0D25E8; color:#fff; font-size:15px; font-weight:900; cursor:pointer; }
+    .fin-pay[disabled] { background:#9CA3AF; cursor:not-allowed; }
+    .fin-sub { font-size:14px; font-weight:900; margin:18px 0 8px; }
+    .fin-row { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid #F3F4F6; gap:8px; }
+    .fin-row .amt { font-weight:900; font-size:14px; } .fin-row .amt.in { color:#059669; } .fin-row .amt.out { color:#DC2626; }
+    .fin-row small { display:block; color:#9CA3AF; font-size:11px; margin-top:2px; }
+    #finBlockedBar { position:fixed; top:0; left:50%; transform:translateX(-50%); width:100%; max-width:480px; z-index:98000; display:none;
+      background:#DC2626; color:#fff; padding:10px 14px; font-size:13px; font-weight:800; text-align:center; cursor:pointer; direction:rtl; }
+    #finBlockedBar.show { display:block; }
+  `;
+  document.head.appendChild(st);
+
+  const bg = document.createElement("div");
+  bg.id = "finSheetBg";
+  bg.innerHTML = `
+    <div id="finSheet">
+      <div class="fin-head">
+        <button type="button" class="fin-x" id="finClose">✕</button>
+        <strong style="font-size:16px">محفظة الكابتن</strong>
+        <span style="width:34px"></span>
+      </div>
+
+      <div class="fin-bal">
+        <span style="font-size:12px;color:#6B7280;font-weight:800">رصيدك الحالي</span>
+        <strong id="finBal">0 دينار</strong>
+        <span class="fin-chip ok" id="finStatus">الحساب فعّال</span>
+      </div>
+
+      <div class="fin-track"><div class="fin-mark" id="finMark" style="left:25%"></div></div>
+      <div class="fin-scale"><span>-5,000</span><span>0</span><span>15,000</span></div>
+
+      <div class="fin-alert" id="finAlert"></div>
+
+      <div class="fin-rules">
+        • بعد كل رحلة نقدية تُخصم عمولة الشركة من محفظتك (قد يصبح الرصيد سالباً).<br>
+        • تستطيع العمل حتى <b>-5,000</b> دينار، وبعدها يتوقف استقبال الرحلات مؤقتاً.<br>
+        • عند التسديد يعود حسابك فعّالاً فوراً.<br>
+        • يمكنك الشحن حتى يصل رصيدك إلى <b>15,000</b> دينار.
+      </div>
+
+      <div class="fin-sub">شحن الرصيد عبر زين كاش</div>
+      <div class="fin-chips" id="finChips"></div>
+      <input class="fin-input" id="finAmount" type="number" inputmode="numeric" placeholder="أو اكتب المبلغ" min="0">
+      <div class="fin-hint" id="finHint"></div>
+      <button type="button" class="fin-pay" id="finPayBtn" disabled>ادفع عبر زين كاش</button>
+
+      <div class="fin-sub">آخر العمليات</div>
+      <div id="finLedger"><p style="text-align:center;color:#9CA3AF;font-size:13px">...</p></div>
+    </div>`;
+  document.body.appendChild(bg);
+
+  const bar = document.createElement("div");
+  bar.id = "finBlockedBar";
+  bar.textContent = "⛔ استقبال الرحلات متوقف مؤقتاً — اضغط لتسديد المستحق";
+  document.body.appendChild(bar);
+
+  let selectedAmount = 0;
+
+  function renderChips() {
+    const max = maxTopup();
+    const list = [];
+    if (balance !== null && balance < 0) list.push({ v: Math.abs(balance), t: "سدّد المستحق " + Math.abs(balance).toLocaleString("en-US") });
+    [5000, 10000, 15000].forEach((v) => list.push({ v: v, t: v.toLocaleString("en-US") }));
+    list.push({ v: max, t: "الحد الأقصى " + max.toLocaleString("en-US") });
+    const seen = new Set();
+    $("finChips").innerHTML = list
+      .filter((x) => x.v >= CFG.MIN_TOPUP && x.v <= max && !seen.has(x.v) && seen.add(x.v))
+      .map((x) => '<button type="button" class="fin-amt' + (x.v === selectedAmount ? " sel" : "") + '" data-v="' + x.v + '">' + esc(x.t) + "</button>")
+      .join("");
+    $("finChips").querySelectorAll(".fin-amt").forEach((b) => {
+      b.onclick = () => { selectedAmount = Number(b.dataset.v); $("finAmount").value = selectedAmount; validateAmount(); renderChips(); };
+    });
+  }
+
+  function validateAmount() {
+    const v = Math.floor(Number($("finAmount").value) || 0);
+    selectedAmount = v;
+    const max = maxTopup();
+    const hint = $("finHint"), btn = $("finPayBtn");
+    hint.classList.remove("err");
+    let ok = false;
+    if (max < CFG.MIN_TOPUP) {
+      hint.textContent = "رصيدك وصل للحد الأقصى (" + CFG.MAX_BALANCE.toLocaleString("en-US") + ") — لا حاجة للشحن";
+    } else if (!v) {
+      hint.textContent = "يمكنك شحن من " + CFG.MIN_TOPUP.toLocaleString("en-US") + " حتى " + max.toLocaleString("en-US") + " دينار";
+    } else if (v < CFG.MIN_TOPUP) {
+      hint.textContent = "أقل مبلغ للشحن " + CFG.MIN_TOPUP.toLocaleString("en-US") + " دينار"; hint.classList.add("err");
+    } else if (v > max) {
+      hint.textContent = "أقصى مبلغ تستطيع شحنه الآن " + max.toLocaleString("en-US") + " دينار"; hint.classList.add("err");
+    } else {
+      hint.textContent = "رصيدك بعد الشحن: " + fmt((balance || 0) + v); ok = true;
+    }
+    btn.disabled = !ok || busy;
+  }
+  $("finAmount").addEventListener("input", () => { validateAmount(); renderChips(); });
+
+  function setBar(pct, neg) {
+    const f = $("cBalFill");
+    if (f) { f.style.width = Math.max(4, Math.min(100, pct)) + "%"; f.classList.toggle("neg", neg); }
+  }
+
+  function onBalance(b) {
+    if (b !== null && b !== undefined) balance = Number(b) || 0;
+    if (balance === null) return;
+
+    const span = CFG.MAX_NEGATIVE + CFG.MAX_BALANCE;
+    const pct = Math.max(0, Math.min(100, ((balance + CFG.MAX_NEGATIVE) / span) * 100));
+    $("finMark").style.left = pct + "%";
+    $("finBal").textContent = fmt(balance);
+    $("finBal").style.color = balance < 0 ? "#DC2626" : "#059669";
+    setBar(pct, balance < 0);
+
+    const blocked = isBlocked(balance);
+    const st = $("finStatus");
+    if (blocked) { st.textContent = "الحساب متوقف مؤقتاً"; st.className = "fin-chip stop"; }
+    else if (balance < -CFG.MAX_NEGATIVE * 0.7) { st.textContent = "اقتربت من حد الرصيد السالب"; st.className = "fin-chip warn"; }
+    else { st.textContent = "الحساب فعّال"; st.className = "fin-chip ok"; }
+
+    const al = $("finAlert");
+    if (blocked) {
+      al.innerHTML = "تجاوز رصيدك السالب " + CFG.MAX_NEGATIVE.toLocaleString("en-US") + " دينار، فتوقف استقبال الرحلات مؤقتاً.<br>سدّد " + fmt(Math.abs(balance)) + " لتعود فوراً.";
+      al.classList.add("show");
+    } else al.classList.remove("show");
+    bar.classList.toggle("show", blocked);
+
+    if (blocked && !wasBlocked) {
+      if (App.captainForceOffline) App.captainForceOffline();
+      toast("تجاوز رصيدك السالب الحد المسموح — تم إيقاف استقبال الرحلات مؤقتاً");
+    }
+    if (!blocked && wasBlocked) toast("تم تفعيل حسابك من جديد ✓ يمكنك استقبال الرحلات");
+    wasBlocked = blocked;
+
+    renderChips();
+    validateAmount();
+  }
+
+  const KIND = {
+    topup: { t: "شحن عبر زين كاش", c: "in" },
+    commission: { t: "عمولة الشركة", c: "out" },
+    trip_wallet: { t: "أجرة رحلة (دفع بالمحفظة)", c: "in" }
+  };
+  async function renderLedger(el, limit) {
+    el = el || $("finLedger");
+    const d = db();
+    if (!d) { el.innerHTML = '<p style="text-align:center;color:#F87171;font-size:13px;padding:16px">تعذر الاتصال بالخادم</p>'; return; }
+    try {
+      const snap = await d.collection("captain_transactions").where("capId", "==", capId()).get();
+      const rows = [];
+      snap.forEach((x) => rows.push(x.data()));
+      rows.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+      const shown = rows.slice(0, limit || 30);
+      el.innerHTML = shown.length ? shown.map((r) => {
+        const k = KIND[r.kind] || { t: r.type === "in" ? "تزويد" : "سحب", c: r.type === "in" ? "in" : "out" };
+        const sign = k.c === "in" ? "+" : "-";
+        return '<div class="fin-row"><div class="amt ' + k.c + '">' + sign + Number(r.amount || 0).toLocaleString("en-US") +
+          '</div><div style="text-align:right"><div style="font-weight:800;font-size:13px">' + esc(k.t) + "</div><small>" +
+          esc(r.note || "") + " • " + esc(r.date || "") + (r.balanceAfter !== undefined ? " • الرصيد بعدها " + Number(r.balanceAfter).toLocaleString("en-US") : "") +
+          "</small></div></div>";
+      }).join("") : '<p style="text-align:center;color:#9CA3AF;font-size:13px;padding:16px">لا توجد عمليات بعد</p>';
+    } catch (e) {
+      el.innerHTML = '<p style="text-align:center;color:#F87171;font-size:13px;padding:16px">تعذر تحميل العمليات</p>';
+    }
+  }
+
+  /* إنهاء الرحلة: الكابتن يغيّر الحالة فقط، والعمولة يحسبها الخادم ثم يعرضها التطبيق */
+  async function completeTrip(order, cid) {
+    const d = db();
+    if (!d) throw new Error("no-db");
+    const fare = Number(order["رقم الأجرة"] || 0);
+    const rideRef = d.collection("طلبات_الركوب").doc(order.id);
+    await rideRef.update({ "الحالة": "مكتمل", status: "completed", "المرحلة": "completed", completedAt: Date.now() });
+
+    const res = await new Promise((resolve) => {
+      let off = null;
+      const timer = setTimeout(() => { if (off) off(); resolve(null); }, 10000);
+      off = rideRef.onSnapshot((s) => {
+        const x = s.exists ? s.data() : null;
+        if (x && x.financeApplied) { clearTimeout(timer); off(); resolve(x); }
+      }, () => { clearTimeout(timer); resolve(null); });
+    });
+
+    let message;
+    if (!res) {
+      message = "تم إتمام الرحلة ✓ وستظهر العمولة في محفظتك خلال لحظات";
+    } else if (res.paidBy === "wallet") {
+      message = "تم إتمام الرحلة ✓ أُضيف " + fmt(res.captainNet) + " لمحفظتك بعد عمولة " + fmt(res.commission);
+    } else {
+      message = "تم إتمام الرحلة ✓ حصّلت " + fmt(res.fareFinal || fare) + " نقداً وخُصمت عمولة " + fmt(res.commission) + " من محفظتك";
+    }
+    return { commission: res ? res.commission : null, message };
+  }
+
+  async function startZainCash() {
+    if (busy) return;
+    const amount = Math.floor(Number($("finAmount").value) || 0);
+    if (amount < CFG.MIN_TOPUP || amount > maxTopup()) return validateAmount();
+    const p = profile();
+    if (!p) return toast("سجّل بيانات الكابتن أولاً");
+    busy = true; $("finPayBtn").disabled = true; $("finPayBtn").textContent = "جاري تحويلك إلى زين كاش...";
+    try {
+      const res = await fetch(CFG.FUNCTIONS_BASE + "/createZainCashTopup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ capId: capId(), phone: p.phone, amount: amount, returnUrl: location.origin + location.pathname })
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.redirectUrl) throw new Error(j.error || "init-failed");
+      location.href = j.redirectUrl;
+    } catch (e) {
+      busy = false; $("finPayBtn").textContent = "ادفع عبر زين كاش";
+      toast("تعذر بدء الدفع عبر زين كاش، حاول لاحقاً");
+      validateAmount();
+    }
+  }
+  $("finPayBtn").onclick = startZainCash;
+
+  function openTopup() {
+    selectedAmount = 0; $("finAmount").value = "";
+    bg.classList.add("open");
+    onBalance(balance);
+    renderLedger();
+  }
+  function closeTopup() { bg.classList.remove("open"); }
+  $("finClose").onclick = closeTopup;
+  bg.addEventListener("click", (e) => { if (e.target === bg) closeTopup(); });
+  bar.onclick = openTopup;
+
+  function handleReturn() {
+    const q = new URLSearchParams(location.search);
+    const r = q.get("zc");
+    if (!r) return;
+    history.replaceState(null, "", location.pathname);
+    setTimeout(() => {
+      if (App.openCaptainScreen) App.openCaptainScreen();
+      if (r === "success") toast("تم الدفع بنجاح ✓ يتم تحديث رصيدك");
+      else if (r === "pending") toast("عملية الدفع قيد المعالجة، سيُحدَّث رصيدك عند التأكيد");
+      else toast("لم تكتمل عملية الدفع");
+      setTimeout(openTopup, 600);
+    }, 900);
+  }
+
   window.SareeFinance = {
     config: CFG,
     onBalance: onBalance,
