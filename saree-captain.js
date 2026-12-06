@@ -1,5 +1,274 @@
+/* =========================================================
+   تكسي سريع - النظام المالي للكابتن (Supabase + زين كاش)
+========================================================= */
+(function () {
+  var SUPA_URL = 'https://supabase.co';
+  var SUPA_KEY = 'sb_publishable_mN8oduZW8AQuJUWoxCXDxw_L-frhRE7';
+  var supa = window.supabase ? window.supabase.createClient(SUPA_URL, SUPA_KEY) : null;
 
+  var LIMIT = -5000;
+  var TOPUP_CAP = 15000;
+  var COMM_RATE = 0.15;
+  var state = { balance: 0, chosen: 5000 };
 
+  function fmt(n) { return Math.round(Number(n) || 0).toLocaleString('en-US'); }
+  function calcComm(fare) { return Math.round((Number(fare) || 0) * COMM_RATE / 50) * 50; }
+  function capId() {
+    var p = (window.captainPhone || localStorage.getItem('saree_cap_phone') || '').replace(/\s+/g, '');
+    return p ? 'cap_' + p : null;
+  }
+  function injectStyles() {
+    if (document.getElementById('sf-style')) return;
+    var s = document.createElement('style');
+    s.id = 'sf-style';
+    s.textContent =
+      '#sf-btn{position:fixed;top:64px;right:14px;z-index:9998;background:linear-gradient(135deg,#0f172a,#1e293b);color:#fff;border:1.5px solid #334155;border-radius:14px;padding:7px 12px;display:flex;align-items:center;gap:8px;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer;font-family:inherit;direction:rtl}' +
+      '#sf-btn .sf-dot{width:8px;height:8px;border-radius:50%;background:#10b981}' +
+      '#sf-btn.blocked .sf-dot{background:#ef4444}' +
+      '#sf-btn .sf-lbl{font-size:10px;color:#94a3b8;display:block;line-height:1.1}' +
+      '#sf-btn .sf-val{font-size:13px;font-weight:800;color:#fff;direction:ltr;display:inline-block}' +
+      '#sf-btn .sf-val.neg{color:#f87171}' +
+      '#sf-modal{display:none;position:fixed;inset:0;z-index:10050;background:rgba(2,6,23,.78);backdrop-filter:blur(4px);align-items:flex-end;justify-content:center;direction:rtl;font-family:inherit}' +
+      '#sf-modal.open{display:flex}' +
+      '#sf-sheet{background:#0f172a;color:#f1f5f9;width:100%;max-width:480px;max-height:90vh;border-radius:22px 22px 0 0;border-top:2px solid #f59e0b;display:flex;flex-direction:column;overflow:hidden}' +
+      '.sf-hdr{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #1e293b}' +
+      '.sf-hdr h3{margin:0;font-size:16px;font-weight:800;color:#fff}' +
+      '.sf-x{background:#1e293b;border:none;color:#cbd5e1;width:32px;height:32px;border-radius:10px;font-size:18px;cursor:pointer}' +
+      '.sf-body{padding:14px 18px 24px;overflow-y:auto}' +
+      '.sf-card{background:linear-gradient(135deg,#1e293b,#0f172a);border:1px solid #334155;border-radius:16px;padding:14px;margin-bottom:12px}' +
+      '.sf-big{font-size:28px;font-weight:900;margin:4px 0;direction:ltr;display:inline-block}' +
+      '.sf-big.pos{color:#34d399}.sf-big.neg{color:#f87171}' +
+      '.sf-bar{height:7px;background:#020617;border-radius:99px;overflow:hidden;margin:8px 0 6px}' +
+      '.sf-bar i{display:block;height:100%;background:linear-gradient(90deg,#ef4444,#f59e0b,#10b981);transition:width .3s}' +
+      '.sf-note{font-size:11px;color:#94a3b8;line-height:1.5}' +
+      '.sf-alert{background:rgba(239,68,68,.15);border:1px solid #ef4444;color:#fecaca;border-radius:12px;padding:10px 12px;font-size:12px;margin-bottom:12px;display:none}' +
+      '.sf-alert.show{display:block}' +
+      '.sf-sec{font-size:12px;font-weight:700;color:#cbd5e1;margin:12px 0 8px}' +
+      '.sf-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}' +
+      '.sf-amt{background:#1e293b;border:1.5px solid #334155;color:#fff;border-radius:12px;padding:10px 6px;font-weight:800;font-size:13px;cursor:pointer}' +
+      '.sf-amt.sel{border-color:#f59e0b;background:rgba(245,158,11,.15);color:#fbbf24}' +
+      '.sf-amt:disabled{opacity:.35;cursor:not-allowed}' +
+      '.sf-zc{width:100%;background:linear-gradient(135deg,#059669,#10b981);color:#fff;border:none;border-radius:13px;padding:13px;font-size:14px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}' +
+      '.sf-zc:disabled{opacity:.45;cursor:not-allowed}' +
+      '.sf-tx{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #1e293b;font-size:12px}' +
+      '.sf-tx:last-child{border-bottom:none}' +
+      '.sf-tx .in{color:#34d399;font-weight:800}.sf-tx .out{color:#f87171;font-weight:800}' +
+      '.sf-tx small{display:block;color:#64748b;font-size:10px;margin-top:2px}';
+    document.head.appendChild(s);
+  }
+
+  function buildUI() {
+    if (document.getElementById('sf-btn')) return;
+    injectStyles();
+    var btn = document.createElement('button');
+    btn.id = 'sf-btn';
+    btn.type = 'button';
+    btn.innerHTML = '<span class="sf-dot"></span><span><span class="sf-lbl">محفظة الكابتن</span><span class="sf-val" id="sf-top-val">0 د.ع</span></span>';
+    btn.onclick = openModal;
+    document.body.appendChild(btn);
+
+    var m = document.createElement('div');
+    m.id = 'sf-modal';
+    m.innerHTML =
+      '<div id="sf-sheet">' +
+        '<div class="sf-hdr"><h3>المحفظة والحساب المالي</h3><button class="sf-x" id="sf-close">&times;</button></div>' +
+        '<div class="sf-body">' +
+          '<div class="sf-alert" id="sf-block-msg">رصيدك وصل إلى <b>-5,000 د.ع</b>. تم إيقاف استقبال الطلبات مؤقتاً — اشحن محفظتك عبر زين كاش للمتابعة.</div>' +
+          '<div class="sf-card">' +
+            '<div style="font-size:11px;color:#94a3b8">الرصيد الحالي</div>' +
+            '<div class="sf-big pos" id="sf-bal">0 د.ع</div>' +
+            '<div class="sf-bar"><i id="sf-meter" style="width:50%"></i></div>' +
+            '<div class="sf-note">عمولة التطبيق <b>15%</b> (تُقرّب لأقرب 50 د.ع) &bull; حد السالب <b>-5,000 د.ع</b> &bull; سقف الشحن <b>15,000 د.ع</b></div>' +
+          '</div>' +
+          '<div class="sf-sec">شحن الرصيد عبر زين كاش (الوضع التجريبي)</div>' +
+          '<div class="sf-grid" id="sf-amts">' +
+            '<button type="button" class="sf-amt sel" data-v="5000">5,000 د.ع</button>' +
+            '<button type="button" class="sf-amt" data-v="10000">10,000 د.ع</button>' +
+            '<button type="button" class="sf-amt" data-v="15000">15,000 د.ع</button>' +
+          '</div>' +
+          '<button type="button" class="sf-zc" id="sf-pay">شحن تجريبي فوري عبر زين كاش</button>' +
+          '<div class="sf-note" id="sf-cap-note" style="margin-top:6px"></div>' +
+          '<div class="sf-sec">سجل الحركات المالية</div>' +
+          '<div id="sf-list"><div class="sf-note">جاري التحميل...</div></div>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(m);
+
+    document.getElementById('sf-close').onclick = closeModal;
+    m.onclick = function (e) { if (e.target === m) closeModal(); };
+    document.querySelectorAll('#sf-amts .sf-amt').forEach(function (b) {
+      b.onclick = function () {
+        document.querySelectorAll('#sf-amts .sf-amt').forEach(function (x) { x.classList.remove('sel'); });
+        b.classList.add('sel');
+        updateTopupButtons();
+      };
+    });
+    document.getElementById('sf-pay').onclick = startZainCash;
+      }
+   function updateUI() {
+    var b = state.balance;
+    var blocked = b <= LIMIT;
+    var topVal = document.getElementById('sf-top-val');
+    var topBtn = document.getElementById('sf-btn');
+    if (topVal) {
+      topVal.textContent = fmt(b) + ' د.ع';
+      topVal.className = 'sf-val' + (b < 0 ? ' neg' : '');
+    }
+    if (topBtn) topBtn.classList.toggle('blocked', blocked);
+
+    var balEl = document.getElementById('sf-bal');
+    if (balEl) {
+      balEl.textContent = fmt(b) + ' د.ع';
+      balEl.className = 'sf-big ' + (b < 0 ? 'neg' : 'pos');
+    }
+    var pct = Math.max(0, Math.min(100, ((b - LIMIT) / (TOPUP_CAP - LIMIT)) * 100));
+    var meter = document.getElementById('sf-meter');
+    if (meter) meter.style.width = pct + '%';
+
+    var alertEl = document.getElementById('sf-block-msg');
+    if (alertEl) alertEl.classList.toggle('show', blocked);
+
+    window.captainBalance = b;
+    window.captainBlockedByBalance = blocked;
+    updateTopupButtons();
+  }
+
+  function updateTopupButtons() {
+    var maxAllowed = Math.max(0, TOPUP_CAP - state.balance);
+    var selBtn = document.querySelector('#sf-amts .sf-amt.sel');
+    state.chosen = selBtn ? Number(selBtn.dataset.v) : 0;
+
+    document.querySelectorAll('#sf-amts .sf-amt').forEach(function (btn) {
+      var v = Number(btn.dataset.v);
+      btn.disabled = v > maxAllowed;
+      if (btn.disabled && btn.classList.contains('sel')) btn.classList.remove('sel');
+    });
+    if (!document.querySelector('#sf-amts .sf-amt.sel')) {
+      var firstOk = document.querySelector('#sf-amts .sf-amt:not(:disabled)');
+      if (firstOk) { firstOk.classList.add('sel'); state.chosen = Number(firstOk.dataset.v); }
+      else state.chosen = 0;
+    }
+
+    var payBtn = document.getElementById('sf-pay');
+    var note = document.getElementById('sf-cap-note');
+    if (payBtn) payBtn.disabled = maxAllowed < 5000 || !state.chosen;
+    if (note) {
+      note.textContent = maxAllowed < 5000
+        ? 'رصيدك قريب من السقف الأعلى (15,000 د.ع) — لا حاجة للشحن حالياً.'
+        : 'أقصى مبلغ يمكنك شحنه الآن: ' + fmt(maxAllowed) + ' د.ع';
+    }
+  }
+
+  async function syncWallet() {
+    var id = capId();
+    if (!id || !supa) return;
+    var { data } = await supa.from('captain_wallets').select('balance').eq('cap_id', id).maybeSingle();
+    state.balance = data ? Number(data.balance) : 0;
+    updateUI();
+  }
+
+  async function renderLedger() {
+    var id = capId(), box = document.getElementById('sf-list');
+    if (!box) return;
+    if (!id || !supa) { box.innerHTML = '<div class="sf-note">سجّل الدخول لعرض الحركات.</div>'; return; }
+
+    var { data, error } = await supa
+      .from('captain_transactions')
+      .select('*')
+      .eq('cap_id', id)
+      .order('ts', { ascending: false })
+      .limit(20);
+
+    if (error || !data || data.length === 0) {
+      box.innerHTML = '<div class="sf-note">لا توجد حركات مالية مسجلة بعد.</div>';
+      return;
+    }
+
+    var html = '';
+    data.forEach(function (t) {
+      var isIn = t.type === 'in';
+      var d = new Date(Number(t.ts) || Date.now()).toLocaleString('ar-IQ');
+      html += '<div class="sf-tx"><div><b>' + (t.note || 'حركة مالية') + '</b><small>' + d + '</small></div>' +
+              '<div class="' + (isIn ? 'in' : 'out') + '">' + (isIn ? '+' : '-') + fmt(t.amount) + ' د.ع</div></div>';
+    });
+    box.innerHTML = html;
+  }
+    async function startZainCash() {
+    var id = capId();
+    if (!id) return alert('يرجى تسجيل الدخول ككابتن أولاً.');
+    var amount = state.chosen;
+    if (!amount || amount < 5000) return;
+
+    var payBtn = document.getElementById('sf-pay');
+    payBtn.disabled = true;
+    payBtn.textContent = 'جاري الشحن عبر زين كاش...';
+
+    try {
+      var { data, error } = await supa.rpc('saree_zaincash_topup', {
+        p_cap_id: id,
+        p_amount: amount
+      });
+      if (error) throw error;
+      state.balance = Number(data.balance);
+      updateUI();
+      await renderLedger();
+      alert('تم شحن ' + fmt(amount) + ' د.ع بنجاح في محفظتك.');
+    } catch (e) {
+      alert('تعذّر الشحن: ' + e.message);
+    } finally {
+      payBtn.textContent = 'شحن تجريبي فوري عبر زين كاش';
+      updateTopupButtons();
+    }
+  }
+
+  async function completeTrip(opts) {
+    var id = capId();
+    if (!id || !supa) throw new Error('الكابتن غير مسجل');
+    var fare = Number(opts && opts.fare) || 0;
+    var paidBy = (opts && opts.paidBy) || 'cash';
+    var rideId = (opts && opts.rideId) || String(Date.now());
+
+    var { data, error } = await supa.rpc('saree_complete_trip', {
+      p_cap_id: id,
+      p_fare: fare,
+      p_ride_id: rideId,
+      p_paid_by: paidBy
+    });
+    if (error) throw error;
+    state.balance = Number(data.balance);
+    updateUI();
+    return data;
+  }
+
+  function openModal() {
+    buildUI();
+    document.getElementById('sf-modal').classList.add('open');
+    syncWallet();
+    renderLedger();
+  }
+  function closeModal() {
+    var m = document.getElementById('sf-modal');
+    if (m) m.classList.remove('open');
+  }
+
+  window.SareeFinance = {
+    open: openModal,
+    close: closeModal,
+    calcCommission: calcComm,
+    completeTrip: completeTrip,
+    canAcceptRide: function () { return (Number(state.balance) || 0) > LIMIT; },
+    getBalance: function () { return state.balance; },
+    refresh: syncWallet
+  };
+
+  function boot() {
+    buildUI();
+    setInterval(syncWallet, 15000);
+    setTimeout(syncWallet, 1500);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
   window.SareeFinance = {
     config: CFG,
     onBalance: onBalance,
