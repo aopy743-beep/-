@@ -1,0 +1,75 @@
+const QUICK_API = "https://pwlfrhvcvvpfknmhiqde.supabase.co/functions/v1/quick-api";
+const SUPABASE_KEY = "sb_publishable_IeCY6qiVITqGoAIytcXbmw_320UORZD";
+
+// 1. دالة شحن المحفظة (تُستدعى عند ضغط الكابتن على زر الشحن)
+async function chargeDriverWallet(driverId, amount) {
+  try {
+    const response = await fetch(`${QUICK_API}/createZainCashTopup`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "apikey": SUPABASE_KEY,
+        "Authorization": `Bearer ${SUPABASE_KEY}`
+      },
+      body: JSON.stringify({
+        userId: driverId, // معرف الكابتن (UUID) من Supabase
+        amount: amount,   // المبلغ بالدينار (مثلاً 5000)
+        redirectBaseUrl: window.location.origin + window.location.pathname
+      })
+    });
+
+    const data = await response.json();
+    if (data.redirectUrl) {
+      // سيوجهك لصفحة النجاح التجريبية فوراً ما دام MOCK_MODE مفعلاً
+      window.location.href = data.redirectUrl;
+    } else {
+      alert(data.error || "فشل إنشاء عملية الشحن");
+    }
+  } catch (err) {
+    alert("حدث خطأ في الاتصال بالسيرفر");
+  }
+}
+
+// 2. دالة تأكيد الدفع وإضافة الرصيد تلقائياً عند العودة للصفحة
+async function verifyDriverTopup() {
+  const params = new URLSearchParams(window.location.search);
+  const status = params.get("status");
+  const orderId = params.get("orderId");
+
+  if (status === "success" && orderId) {
+    const response = await fetch(`${QUICK_API}/verifyZainCashTopup`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "apikey": SUPABASE_KEY,
+        "Authorization": `Bearer ${SUPABASE_KEY}`
+      },
+      body: JSON.stringify({ orderId: orderId })
+    });
+
+    const result = await response.json();
+    if (result.success) {
+      alert(`تم شحن محفظتك بنجاح بمبلغ ${result.amount} دينار عراقي!`);
+      // تنظيف الرابط بعد التأكيد لمنع تكرار الرسالة
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  }
+}
+
+// 3. دالة تسوية الرحلة وخصم/إضافة عمولة 15% (تُستدعى عند إنهاء الكابتن للرحلة)
+async function settleCompletedRide(rideId) {
+  const response = await fetch(`${QUICK_API}/settleRide`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "apikey": SUPABASE_KEY,
+      "Authorization": `Bearer ${SUPABASE_KEY}`
+    },
+    body: JSON.stringify({ rideId: rideId })
+  });
+
+  return await response.json();
+}
+
+// تشغيل التحقق من الدفع تلقائياً عند فتح الصفحة
+verifyDriverTopup();
