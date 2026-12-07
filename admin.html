@@ -455,7 +455,7 @@
         await auth.signInWithEmailAndPassword(email, pass);
         document.getElementById("adminPassInput").value = "";
       } catch (e) {
-        showAdminToast("بيانات الدخول غير صحيحة");
+        showAdminToast("تعذر الدخول: " + (e.code || e.message));
       }
     }
     document.getElementById("adminLoginBtn").addEventListener("click", doAdminLogin);
