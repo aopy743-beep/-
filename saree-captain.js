@@ -3,7 +3,7 @@
    - عمولة الشركة: تُخصم من المحفظة عند إنهاء الرحلة النقدية (رصيد سالب)
    - حد الرصيد السالب 5,000 د.ع: بعده يتوقف استقبال الرحلات مؤقتاً
    - سقف الشحن: يمكن الشحن حتى يصل الرصيد إلى 15,000 د.ع
-   - الشحن: الكابتن يرسل طلباً للأدمن، يدفع المبلغ لحساب الأدمن، والأدمن يشحن الرصيد يدوياً (admin.html)
+   - الشحن عبر زين كاش (الدفع الفعلي يتم من الخادم: functions/index.js)
    ===================================================================== */
 (function () {
   "use strict";
@@ -14,8 +14,6 @@
     MAX_NEGATIVE: 5000,        // أقصى رصيد سالب مسموح
     MAX_BALANCE: 15000,        // أقصى رصيد بعد الشحن
     MIN_TOPUP: 1000,           // أقل مبلغ شحن
-    ADMIN_PAY_NUMBER: "07700000000", // ← ضع رقم حساب الأدمن (زين كاش) الذي يدفع له الكابتن
-    ADMIN_PAY_LABEL: "زين كاش",
     FUNCTIONS_BASE: "https://us-central1-taxi-saree-d1227.cloudfunctions.net"
   };
 
@@ -134,20 +132,11 @@
         • يمكنك الشحن حتى يصل رصيدك إلى <b>15,000</b> دينار.
       </div>
 
-      <div class="fin-sub">طلب شحن الرصيد</div>
-      <div class="fin-rules" style="background:#FFF7ED;color:#9A3412">
-        ١) اختر المبلغ وأرسل الطلب.<br>
-        ٢) حوّل المبلغ إلى حساب الأدمن (<span id="finPayLabel"></span>): <b dir="ltr" id="finPayNum"></b><br>
-        ٣) بعد التأكد من الدفع يشحن الأدمن رصيدك يدوياً.
-      </div>
+      <div class="fin-sub">شحن الرصيد عبر زين كاش</div>
       <div class="fin-chips" id="finChips"></div>
       <input class="fin-input" id="finAmount" type="number" inputmode="numeric" placeholder="أو اكتب المبلغ" min="0">
-      <input class="fin-input" id="finRef" type="text" inputmode="numeric" placeholder="رقم عملية التحويل (اختياري)" style="margin-top:8px;font-size:14px">
       <div class="fin-hint" id="finHint"></div>
-      <button type="button" class="fin-pay" id="finPayBtn" disabled>إرسال الطلب إلى الأدمن</button>
-
-      <div class="fin-sub">طلباتي</div>
-      <div id="finReqs"><p style="text-align:center;color:#9CA3AF;font-size:13px">...</p></div>
+      <button type="button" class="fin-pay" id="finPayBtn" disabled>ادفع عبر زين كاش</button>
 
       <div class="fin-sub">آخر العمليات</div>
       <div id="finLedger"><p style="text-align:center;color:#9CA3AF;font-size:13px">...</p></div>
@@ -241,7 +230,6 @@
 
   const KIND = {
     topup: { t: "شحن عبر زين كاش", c: "in" },
-    admin_topup: { t: "شحن من الأدمن", c: "in" },
     commission: { t: "عمولة الشركة", c: "out" },
     trip_wallet: { t: "أجرة رحلة (دفع بالمحفظة)", c: "in" }
   };
@@ -296,70 +284,35 @@
     return { commission: res ? res.commission : null, message };
   }
 
-  const REQ_ST = {
-    pending: ["بانتظار الدفع والتأكيد", "#92400E", "#FEF3C7"],
-    done: ["تم الشحن", "#065F46", "#D1FAE5"],
-    rejected: ["مرفوض", "#991B1B", "#FEE2E2"]
-  };
-  async function loadMyRequests() {
-    const d = db(), el = $("finReqs");
-    if (!d || !el) return [];
-    try {
-      const snap = await d.collection("recharge_requests").where("capId", "==", capId()).get();
-      const rows = [];
-      snap.forEach((x) => rows.push(Object.assign({ id: x.id }, x.data())));
-      rows.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      el.innerHTML = rows.length ? rows.slice(0, 10).map((r) => {
-        const k = REQ_ST[r.status] || REQ_ST.pending;
-        return '<div class="fin-row"><span class="fin-chip" style="background:' + k[2] + ';color:' + k[1] + '">' + k[0] + '</span>' +
-          '<div style="text-align:right"><div style="font-weight:800;font-size:13px">' + fmt(r.amount) + '</div><small>' +
-          esc(new Date(r.createdAt || 0).toLocaleString("ar-IQ")) + (r.ref ? " • عملية " + esc(r.ref) : "") + "</small></div></div>";
-      }).join("") : '<p style="text-align:center;color:#9CA3AF;font-size:13px;padding:10px">لا توجد طلبات بعد</p>';
-      return rows;
-    } catch (e) {
-      el.innerHTML = '<p style="text-align:center;color:#F87171;font-size:13px;padding:10px">تعذر تحميل الطلبات</p>';
-      return [];
-    }
-  }
-
-  async function sendRechargeRequest() {
+  async function startZainCash() {
     if (busy) return;
     const amount = Math.floor(Number($("finAmount").value) || 0);
     if (amount < CFG.MIN_TOPUP || amount > maxTopup()) return validateAmount();
     const p = profile();
     if (!p) return toast("سجّل بيانات الكابتن أولاً");
-    const d = db();
-    if (!d) return toast("تعذر الاتصال بالخادم");
-    busy = true; $("finPayBtn").disabled = true; $("finPayBtn").textContent = "جاري إرسال الطلب...";
+    busy = true; $("finPayBtn").disabled = true; $("finPayBtn").textContent = "جاري تحويلك إلى زين كاش...";
     try {
-      const mine = await loadMyRequests();
-      if (mine.some((r) => r.status === "pending")) {
-        toast("لديك طلب شحن قيد المراجعة، انتظر تأكيد الأدمن");
-      } else {
-        await d.collection("recharge_requests").add({
-          capId: capId(), name: p.name || "", phone: p.phone || "",
-          amount: amount, ref: String($("finRef").value || "").trim().slice(0, 40),
-          status: "pending", createdAt: Date.now()
-        });
-        $("finAmount").value = ""; $("finRef").value = ""; selectedAmount = 0;
-        toast("وصل طلبك إلى الأدمن ✓ حوّل المبلغ وسيُشحن رصيدك بعد التأكيد");
-        await loadMyRequests();
-      }
+      const res = await fetch(CFG.FUNCTIONS_BASE + "/createZainCashTopup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ capId: capId(), phone: p.phone, amount: amount, returnUrl: location.origin + location.pathname })
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.redirectUrl) throw new Error(j.error || "init-failed");
+      location.href = j.redirectUrl;
     } catch (e) {
-      toast("تعذر إرسال الطلب، حاول لاحقاً");
+      busy = false; $("finPayBtn").textContent = "ادفع عبر زين كاش";
+      toast("تعذر بدء الدفع عبر زين كاش، حاول لاحقاً");
+      validateAmount();
     }
-    busy = false; $("finPayBtn").textContent = "إرسال الطلب إلى الأدمن";
-    validateAmount(); renderChips();
   }
-  $("finPayBtn").onclick = sendRechargeRequest;
+  $("finPayBtn").onclick = startZainCash;
 
   function openTopup() {
     selectedAmount = 0; $("finAmount").value = "";
-    $("finPayNum").textContent = CFG.ADMIN_PAY_NUMBER; $("finPayLabel").textContent = CFG.ADMIN_PAY_LABEL;
     bg.classList.add("open");
     onBalance(balance);
     renderLedger();
-    loadMyRequests();
   }
   function closeTopup() { bg.classList.remove("open"); }
   $("finClose").onclick = closeTopup;
