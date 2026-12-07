@@ -3,7 +3,7 @@
    - عمولة الشركة: تُخصم من المحفظة عند إنهاء الرحلة النقدية (رصيد سالب)
    - حد الرصيد السالب 5,000 د.ع: بعده يتوقف استقبال الرحلات مؤقتاً
    - سقف الشحن: يمكن الشحن حتى يصل الرصيد إلى 15,000 د.ع
-   - الشحن عبر زين كاش (الدفع الفعلي يتم من الخادم: functions/index.js)
+   - الشحن: الكابتن يرسل طلباً للأدمن، يدفع المبلغ لحساب الأدمن، والأدمن يشحن الرصيد يدوياً (admin.html)
    ===================================================================== */
 (function () {
   "use strict";
@@ -14,6 +14,8 @@
     MAX_NEGATIVE: 5000,        // أقصى رصيد سالب مسموح
     MAX_BALANCE: 15000,        // أقصى رصيد بعد الشحن
     MIN_TOPUP: 1000,           // أقل مبلغ شحن
+    ADMIN_PAY_NUMBER: "07700000000", // ← ضع رقم حساب الأدمن (زين كاش) الذي يدفع له الكابتن
+    ADMIN_PAY_LABEL: "زين كاش",
     FUNCTIONS_BASE: "https://us-central1-taxi-saree-d1227.cloudfunctions.net"
   };
 
@@ -132,11 +134,20 @@
         • يمكنك الشحن حتى يصل رصيدك إلى <b>15,000</b> دينار.
       </div>
 
-      <div class="fin-sub">شحن الرصيد عبر زين كاش</div>
+      <div class="fin-sub">طلب شحن الرصيد</div>
+      <div class="fin-rules" style="background:#FFF7ED;color:#9A3412">
+        ١) اختر المبلغ وأرسل الطلب.<br>
+        ٢) حوّل المبلغ إلى حساب الأدمن (<span id="finPayLabel"></span>): <b dir="ltr" id="finPayNum"></b><br>
+        ٣) بعد التأكد من الدفع يشحن الأدمن رصيدك يدوياً.
+      </div>
       <div class="fin-chips" id="finChips"></div>
       <input class="fin-input" id="finAmount" type="number" inputmode="numeric" placeholder="أو اكتب المبلغ" min="0">
+      <input class="fin-input" id="finRef" type="text" inputmode="numeric" placeholder="رقم عملية التحويل (اختياري)" style="margin-top:8px;font-size:14px">
       <div class="fin-hint" id="finHint"></div>
-      <button type="button" class="fin-pay" id="finPayBtn" disabled>ادفع عبر زين كاش</button>
+      <button type="button" class="fin-pay" id="finPayBtn" disabled>إرسال الطلب إلى الأدمن</button>
+
+      <div class="fin-sub">طلباتي</div>
+      <div id="finReqs"><p style="text-align:center;color:#9CA3AF;font-size:13px">...</p></div>
 
       <div class="fin-sub">آخر العمليات</div>
       <div id="finLedger"><p style="text-align:center;color:#9CA3AF;font-size:13px">...</p></div>
@@ -230,6 +241,7 @@
 
   const KIND = {
     topup: { t: "شحن عبر زين كاش", c: "in" },
+    admin_topup: { t: "شحن من الأدمن", c: "in" },
     commission: { t: "عمولة الشركة", c: "out" },
     trip_wallet: { t: "أجرة رحلة (دفع بالمحفظة)", c: "in" }
   };
@@ -284,35 +296,70 @@
     return { commission: res ? res.commission : null, message };
   }
 
-  async function startZainCash() {
+  const REQ_ST = {
+    pending: ["بانتظار الدفع والتأكيد", "#92400E", "#FEF3C7"],
+    done: ["تم الشحن", "#065F46", "#D1FAE5"],
+    rejected: ["مرفوض", "#991B1B", "#FEE2E2"]
+  };
+  async function loadMyRequests() {
+    const d = db(), el = $("finReqs");
+    if (!d || !el) return [];
+    try {
+      const snap = await d.collection("recharge_requests").where("capId", "==", capId()).get();
+      const rows = [];
+      snap.forEach((x) => rows.push(Object.assign({ id: x.id }, x.data())));
+      rows.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      el.innerHTML = rows.length ? rows.slice(0, 10).map((r) => {
+        const k = REQ_ST[r.status] || REQ_ST.pending;
+        return '<div class="fin-row"><span class="fin-chip" style="background:' + k[2] + ';color:' + k[1] + '">' + k[0] + '</span>' +
+          '<div style="text-align:right"><div style="font-weight:800;font-size:13px">' + fmt(r.amount) + '</div><small>' +
+          esc(new Date(r.createdAt || 0).toLocaleString("ar-IQ")) + (r.ref ? " • عملية " + esc(r.ref) : "") + "</small></div></div>";
+      }).join("") : '<p style="text-align:center;color:#9CA3AF;font-size:13px;padding:10px">لا توجد طلبات بعد</p>';
+      return rows;
+    } catch (e) {
+      el.innerHTML = '<p style="text-align:center;color:#F87171;font-size:13px;padding:10px">تعذر تحميل الطلبات</p>';
+      return [];
+    }
+  }
+
+  async function sendRechargeRequest() {
     if (busy) return;
     const amount = Math.floor(Number($("finAmount").value) || 0);
     if (amount < CFG.MIN_TOPUP || amount > maxTopup()) return validateAmount();
     const p = profile();
     if (!p) return toast("سجّل بيانات الكابتن أولاً");
-    busy = true; $("finPayBtn").disabled = true; $("finPayBtn").textContent = "جاري تحويلك إلى زين كاش...";
+    const d = db();
+    if (!d) return toast("تعذر الاتصال بالخادم");
+    busy = true; $("finPayBtn").disabled = true; $("finPayBtn").textContent = "جاري إرسال الطلب...";
     try {
-      const res = await fetch(CFG.FUNCTIONS_BASE + "/createZainCashTopup", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ capId: capId(), phone: p.phone, amount: amount, returnUrl: location.origin + location.pathname })
-      });
-      const j = await res.json().catch(() => ({}));
-      if (!res.ok || !j.redirectUrl) throw new Error(j.error || "init-failed");
-      location.href = j.redirectUrl;
+      const mine = await loadMyRequests();
+      if (mine.some((r) => r.status === "pending")) {
+        toast("لديك طلب شحن قيد المراجعة، انتظر تأكيد الأدمن");
+      } else {
+        await d.collection("recharge_requests").add({
+          capId: capId(), name: p.name || "", phone: p.phone || "",
+          amount: amount, ref: String($("finRef").value || "").trim().slice(0, 40),
+          status: "pending", createdAt: Date.now()
+        });
+        $("finAmount").value = ""; $("finRef").value = ""; selectedAmount = 0;
+        toast("وصل طلبك إلى الأدمن ✓ حوّل المبلغ وسيُشحن رصيدك بعد التأكيد");
+        await loadMyRequests();
+      }
     } catch (e) {
-      busy = false; $("finPayBtn").textContent = "ادفع عبر زين كاش";
-      toast("تعذر بدء الدفع عبر زين كاش، حاول لاحقاً");
-      validateAmount();
+      toast("تعذر إرسال الطلب، حاول لاحقاً");
     }
+    busy = false; $("finPayBtn").textContent = "إرسال الطلب إلى الأدمن";
+    validateAmount(); renderChips();
   }
-  $("finPayBtn").onclick = startZainCash;
+  $("finPayBtn").onclick = sendRechargeRequest;
 
   function openTopup() {
     selectedAmount = 0; $("finAmount").value = "";
+    $("finPayNum").textContent = CFG.ADMIN_PAY_NUMBER; $("finPayLabel").textContent = CFG.ADMIN_PAY_LABEL;
     bg.classList.add("open");
     onBalance(balance);
     renderLedger();
+    loadMyRequests();
   }
   function closeTopup() { bg.classList.remove("open"); }
   $("finClose").onclick = closeTopup;
@@ -372,7 +419,7 @@ window.addEventListener("load", function () {
   const SUPPORT_PHONE = "07700000000";      // ← ضع رقم الدعم الحقيقي هنا
   const SUPPORT_WHATSAPP = "9647700000000"; // ← رقم واتساب الدعم بصيغة دولية بدون +
   const FIREBASE_CONFIG = {
-    apiKey: "AIzaSyBeuinPd0RCMtsnUTMLhnulbh0NGMlKC4I",
+    apiKey: "AIzaSyBeuinPd0RcMtsnUfMLhmu1bhbNGMlkC4I",
     authDomain: "taxi-saree-d1227.firebaseapp.com",
     projectId: "taxi-saree-d1227",
     storageBucket: "taxi-saree-d1227.firebasestorage.app",
@@ -1684,4 +1731,178 @@ window.addEventListener("load", function () {
     if (homeBtn) homeBtn.click();
     else if (typeof goHomeView === "function") goHomeView();
   };
-}); 
+});
+
+
+/* =====================================================================
+   تكسي سريع - تسجيل الكابتن (طلب قيد التدقيق ثم تفعيل من الأدمن)
+   ضعه بعد saree-captain.js:  <script src="captain-register.js"></script>
+   ===================================================================== */
+(function () {
+  "use strict";
+
+  var PROVINCES = ["بغداد", "نينوى", "البصرة", "ذي قار", "أربيل", "السليمانية", "دهوك", "كركوك", "الأنبار", "ديالى", "صلاح الدين", "بابل", "كربلاء", "النجف", "واسط", "ميسان", "المثنى", "القادسية"];
+  var FILES = [
+    ["selfie", "الصورة الشخصية"],
+    ["idFront", "الهوية – الوجه الأمامي"],
+    ["idBack", "الهوية – الوجه الخلفي"],
+    ["residence", "بطاقة السكن"]
+  ];
+  var REQ_KEY = "saree_cap_req";
+  var shots = {}, draft = {}, unsub = null, busy = false, root = null;
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function db() { try { return firebase.apps.length ? firebase.firestore() : null; } catch (e) { return null; } }
+  function isActive() { return !!localStorage.getItem("saree_cap_data"); }
+  function toast(m) { if (window.SareeApp && SareeApp.toast) SareeApp.toast(m); else alert(m); }
+
+  /* رقم عراقي: يقبل 07xxxxxxxxx أو 7xxxxxxxxx أو +9647xxxxxxxxx ويعيد 10 أرقام تبدأ بـ 7 */
+  function normPhone(v) {
+    var d = String(v || "").replace(/[٠-٩]/g, function (c) { return c.charCodeAt(0) - 1632; }).replace(/\D/g, "");
+    if (d.indexOf("964") === 0) d = d.slice(3);
+    if (d.charAt(0) === "0") d = d.slice(1);
+    return /^7\d{9}$/.test(d) ? d : null;
+  }
+
+  function shrink(file) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onerror = rej;
+      fr.onload = function () {
+        var im = new Image();
+        im.onerror = rej;
+        im.onload = function () {
+          var k = Math.min(1, 900 / Math.max(im.width, im.height));
+          var c = document.createElement("canvas");
+          c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+          c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+          var q = 0.6, out = c.toDataURL("image/jpeg", q);
+          while (out.length > 380000 && q > 0.3) { q -= 0.1; out = c.toDataURL("image/jpeg", q); }
+          res(out);
+        };
+        im.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function css() {
+    if ($("capRegCss")) return;
+    var s = document.createElement("style");
+    s.id = "capRegCss";
+    s.textContent =
+      "#capReg{position:fixed;inset:0;z-index:99999;background:#F4F6FA;overflow:auto;direction:rtl;font-family:inherit;color:#1B2030}" +
+      "#capReg .w{max-width:480px;margin:0 auto;padding:16px 16px 40px}" +
+      "#capReg h2{font-size:20px;margin:10px 0 4px}#capReg p.s{color:#6B7388;font-size:13px;margin:0 0 14px;line-height:1.7}" +
+      "#capReg .c{background:#fff;border:1px solid #E6E9F0;border-radius:18px;padding:16px;margin-top:12px}" +
+      "#capReg label{display:block;font-size:13px;font-weight:700;margin:12px 0 6px}" +
+      "#capReg input[type=text],#capReg input[type=tel],#capReg select{width:100%;font:inherit;font-size:16px;background:#F1F3F8;border:1px solid #E6E9F0;border-radius:12px;padding:13px;color:#1B2030}" +
+      "#capReg .ph{display:flex;direction:ltr;gap:8px}#capReg .ph b{background:#E6E9F0;border-radius:12px;padding:13px;font-size:16px}#capReg .ph input{text-align:left}" +
+      "#capReg .pic{display:flex;align-items:center;gap:12px;background:#F1F3F8;border:2px dashed #C9CEDB;border-radius:14px;padding:10px;cursor:pointer}" +
+      "#capReg .pic img{width:64px;height:64px;object-fit:cover;border-radius:10px;background:#E6E9F0}#capReg .pic input{display:none}#capReg .pic span{font-size:13px;color:#6B7388}" +
+      "#capReg .pic.ok{border-color:#16A34A;border-style:solid}" +
+      "#capReg button{width:100%;font:inherit;font-weight:800;font-size:16px;border:0;border-radius:14px;padding:14px;margin-top:14px;background:#E8650A;color:#fff;cursor:pointer}" +
+      "#capReg button.g{background:#E6E9F0;color:#1B2030}#capReg button:disabled{opacity:.55}" +
+      "#capReg .err{color:#B3261E;font-size:13px;font-weight:700;margin-top:10px;min-height:18px}" +
+      "#capReg .big{text-align:center;padding:26px 10px}#capReg .big .i{font-size:54px}" +
+      "#capReg .code{font-size:32px;font-weight:900;letter-spacing:3px;background:#FFF1E6;color:#E8650A;border-radius:14px;padding:14px;margin:14px 0;direction:ltr}" +
+      "#capReg .tag{display:inline-block;font-size:13px;font-weight:800;padding:5px 14px;border-radius:99px}";
+    document.head.appendChild(s);
+  }
+
+  function shell(inner, showClose) {
+    css();
+    if (!root) { root = document.createElement("div"); root.id = "capReg"; document.body.appendChild(root); }
+    root.innerHTML = '<div class="w">' + (showClose === false ? "" : '<button type="button" class="g" id="crClose" style="margin:0 0 6px;padding:10px;width:auto">✕ إغلاق</button>') + inner + "</div>";
+    var cl = $("crClose"); if (cl) cl.onclick = close;
+  }
+  function close() { if (unsub) { unsub(); unsub = null; } if (root) { root.remove(); root = null; } }
+
+  /* ---------- نموذج التسجيل ---------- */
+  function renderForm(pre) {
+    pre = pre || {};
+    var h = '<h2>تسجيل كابتن جديد</h2><p class="s">املأ البيانات وأرفق الصور المطلوبة. سيُراجع الأدمن طلبك ويفعّل حسابك ثم يزوّدك بكود الحساب.</p><div class="c">' +
+      '<label for="crName">الاسم الرباعي</label><input type="text" id="crName" autocomplete="name" placeholder="الاسم واسم الأب والجد واللقب" value="' + esc(pre.name || draft.name || "") + '">' +
+      '<label for="crPhone">رقم الهاتف (واتساب)</label><div class="ph"><input type="tel" id="crPhone" inputmode="tel" placeholder="7XX XXX XXXX" value="' + esc(pre.phone ? pre.phone.replace(/^0/, "") : draft.phone || "") + '"><b>+964</b></div>' +
+      '<label for="crProv">المحافظة</label><select id="crProv"><option value="">اختر المحافظة</option>' +
+      PROVINCES.map(function (p) { return '<option' + ((pre.province || draft.province) === p ? " selected" : "") + ">" + p + "</option>"; }).join("") + "</select>";
+    FILES.forEach(function (f) {
+      h += '<label>' + f[1] + '</label><label class="pic' + (shots[f[0]] ? " ok" : "") + '" id="pic_' + f[0] + '" style="font-weight:400;margin:0">' +
+        '<input type="file" accept="image/*" data-k="' + f[0] + '"><img alt="" ' + (shots[f[0]] ? 'src="' + shots[f[0]] + '"' : 'src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="') + '"><span>' + (shots[f[0]] ? "تم اختيار الصورة ✓ (اضغط للتغيير)" : "اضغط لالتقاط صورة أو اختيارها") + "</span></label>";
+    });
+    h += '<div class="err" id="crErr"></div><button type="button" id="crSend">إرسال الطلب للتدقيق</button>' +
+      '<button type="button" class="g" id="crPrev">لدي طلب سابق، أريد معرفة حالته</button></div>';
+    shell(h);
+
+    root.querySelectorAll("input[type=file]").forEach(function (inp) {
+      inp.onchange = function () {
+        var k = inp.getAttribute("data-k"), f = inp.files && inp.files[0];
+        if (!f) return;
+        saveDraft();
+        shrink(f).then(function (d) { shots[k] = d; renderForm(pre); }).catch(function () { $("crErr").textContent = "تعذر قراءة الصورة، جرّب صورة أخرى"; });
+      };
+    });
+    $("crSend").onclick = submit;
+    $("crPrev").onclick = function () {
+      var p = normPhone(prompt("اكتب رقم هاتفك المسجل في الطلب"));
+      if (!p) return toast("رقم غير صحيح");
+      localStorage.setItem(REQ_KEY, "req_0" + p); watch("req_0" + p);
+    };
+  }
+  function saveDraft() { draft = { name: ($("crName") || {}).value, phone: ($("crPhone") || {}).value, province: ($("crProv") || {}).value }; }
+
+  async function submit() {
+    if (busy) return;
+    saveDraft();
+    var err = $("crErr"), name = String(draft.name || "").trim().replace(/\s+/g, " "), p = normPhone(draft.phone);
+    if (name.split(" ").length < 4) return (err.textContent = "اكتب الاسم الرباعي كاملاً (أربعة أسماء)");
+    if (!p) return (err.textContent = "اكتب رقماً عراقياً صحيحاً: 7XX XXX XXXX بعد +964");
+    if (!draft.province) return (err.textContent = "اختر المحافظة");
+    for (var i = 0; i < FILES.length; i++) if (!shots[FILES[i][0]]) return (err.textContent = "أرفق: " + FILES[i][1]);
+    var d = db();
+    if (!d) return (err.textContent = "تعذر الاتصال بالخادم");
+
+    busy = true; $("crSend").disabled = true; $("crSend").textContent = "جاري الإرسال...";
+    var id = "req_0" + p, ref = d.collection("captain_requests").doc(id), b = d.batch();
+    b.set(ref, { name: name, phone: "0" + p, phoneIntl: "+964" + p, province: draft.province, status: "pending", createdAt: Date.now() });
+    FILES.forEach(function (f) { b.set(ref.collection("files").doc(f[0]), { data: shots[f[0]] }); });
+    try {
+      await b.commit();
+      localStorage.setItem(REQ_KEY, id);
+      shots = {}; draft = {};
+      watch(id);
+    } catch (e) {
+      busy = false;
+      var m = e && e.code === "permission-denied" ? "يوجد طلب سابق لهذا الرقم. اضغط «لدي طلب سابق» لمعرفة حالته." : "تعذر إرسال الطلب، تحقق من الاتصال وحاول مجدداً";
+      renderForm(); $("crErr").textContent = m;
+    }
+    busy = false;
+  }
+
+  /* ---------- متابعة حالة الطلب ---------- */
+  function watch(id) {
+    if (unsub) unsub();
+    shell('<div class="big"><div class="i">⏳</div><p class="s">جاري تحميل حالة الطلب...</p></div>');
+    var d = db();
+    if (!d) return;
+    unsub = d.collection("captain_requests").doc(id).onSnapshot(function (s) {
+      if (!s.exists) { localStorage.removeItem(REQ_KEY); renderForm(); return; }
+      renderStatus(s.data());
+    }, function () { shell('<div class="big"><div class="i">⚠️</div><p class="s">تعذر تحميل حالة الطلب، حاول لاحقاً</p></div>'); });
+  }
+
+  function renderStatus(r) {
+    var info = '<p class="s"><b>' + esc(r.name) + "</b><br>" + esc(r.phoneIntl) + " • " + esc(r.province) + "</p>";
+    if (r.status === "approved") {
+      shell('<div class="big"><div class="i">✅</div><h2>تم تفعيل حسابك</h2>' + info +
+        '<div class="p s">كود حسابك</div><div class="code" id="crCode">' + esc(r.captainCode) + '</div>' +
+        '<p class="s">احتفظ بهذا الكود. يمكنك الآن الدخول إلى حساب الكابتن.</p><button type="button" id="crGo">الدخول إلى حسابي</button></div>', false);
+      $("crGo").onclick = function () { activate(r); };
+    } else if (r.status === "rejected") {
+      shell('<div class="big"><div class="i">❌</div><h2>تم رفض الطلب</h2>' + info +
+        '<p class="s">' + (r.reason ? "السبب: " + esc(r.reason) : "يرجى مراجعة بياناتك وصورك وإعادة الإرسال.") + '</p><button type="button" id="crAgain">تعديل البيانات وإعادة الإرسال</button></div>');
+      $("crAgain").onclick = function () { if (unsub) { unsub(); unsub = null; } renderForm(r); };
+    } else {
+      shell('<div class="big"><div class="i">⏳</div><h2>طلبك قيد التدقيق</h2>' + info +
+    
