@@ -562,14 +562,6 @@
     document.getElementById("aSectionLater").style.display = sec === "later" ? "block" : "none";
     document.getElementById("aSectionCustReg").style.display = sec === "custreg" ? "block" : "none";
     document.getElementById("aSectionCapReg").style.display = sec === "capreg" ? "block" : "none";
-
-    var titles = {
-      main: "الحساب",
-      cards: "المحفظة وكرتات الرحلات",
-      later: "ادفع بعدين",
-      custreg: editData ? "تعديل حساب الزبون" : "إنشاء حساب زبون",
-      capreg: editData ? "تعديل حساب الكابتن" : "إنشاء حساب كابتن"
-    };
     document.getElementById("aTitleText").textContent = titles[sec] || "الحساب";
 
     if (sec === "main") {
