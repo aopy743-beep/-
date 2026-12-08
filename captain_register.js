@@ -1,6 +1,6 @@
 /* =====================================================================
    تكسي سريع - تسجيل الكابتن (طلب قيد التدقيق ثم تفعيل من الأدمن)
-   ضعه بعد saree-captain.js:  <script src="captain-register.js"></script>
+   ضعه بعد saree-captain.js:  <script src="captain-register.js?v=1"></script>
    ===================================================================== */
 (function () {
   "use strict";
@@ -90,7 +90,9 @@
       '<label for="crName">الاسم الرباعي</label><input type="text" id="crName" autocomplete="name" placeholder="الاسم واسم الأب والجد واللقب" value="' + esc(pre.name || draft.name || "") + '">' +
       '<label for="crPhone">رقم الهاتف (واتساب)</label><div class="ph"><input type="tel" id="crPhone" inputmode="tel" placeholder="7XX XXX XXXX" value="' + esc(pre.phone ? pre.phone.replace(/^0/, "") : draft.phone || "") + '"><b>+964</b></div>' +
       '<label for="crProv">المحافظة</label><select id="crProv"><option value="">اختر المحافظة</option>' +
-      PROVINCES.map(function (p) { return '<option' + ((pre.province || draft.province) === p ? " selected" : "") + ">" + p + "</option>"; }).join("") + "</select>";
+      PROVINCES.map(function (p) { return '<option' + ((pre.province || draft.province) === p ? " selected" : "") + ">" + p + "</option>"; }).join("") + "</select>" +
+      '<label for="crCar">نوع السيارة</label><input type="text" id="crCar" placeholder="مثال: النترا 2021" value="' + esc(pre.car || draft.car || "") + '">' +
+      '<label for="crPlate">رقم اللوحة</label><input type="text" id="crPlate" placeholder="مثال: 45210 بغداد" value="' + esc(pre.plate || draft.plate || "") + '">';
     FILES.forEach(function (f) {
       h += '<label>' + f[1] + '</label><label class="pic' + (shots[f[0]] ? " ok" : "") + '" id="pic_' + f[0] + '" style="font-weight:400;margin:0">' +
         '<input type="file" accept="image/*" data-k="' + f[0] + '"><img alt="" ' + (shots[f[0]] ? 'src="' + shots[f[0]] + '"' : 'src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="') + '"><span>' + (shots[f[0]] ? "تم اختيار الصورة ✓ (اضغط للتغيير)" : "اضغط لالتقاط صورة أو اختيارها") + "</span></label>";
@@ -114,7 +116,7 @@
       localStorage.setItem(REQ_KEY, "req_0" + p); watch("req_0" + p);
     };
   }
-  function saveDraft() { draft = { name: ($("crName") || {}).value, phone: ($("crPhone") || {}).value, province: ($("crProv") || {}).value }; }
+  function saveDraft() { draft = { name: ($("crName") || {}).value, phone: ($("crPhone") || {}).value, province: ($("crProv") || {}).value, car: ($("crCar") || {}).value, plate: ($("crPlate") || {}).value }; }
 
   async function submit() {
     if (busy) return;
@@ -123,13 +125,15 @@
     if (name.split(" ").length < 4) return (err.textContent = "اكتب الاسم الرباعي كاملاً (أربعة أسماء)");
     if (!p) return (err.textContent = "اكتب رقماً عراقياً صحيحاً: 7XX XXX XXXX بعد +964");
     if (!draft.province) return (err.textContent = "اختر المحافظة");
+    var car = String(draft.car || "").trim(), plate = String(draft.plate || "").trim();
+    if (car.length < 2) return (err.textContent = "اكتب نوع السيارة");
     for (var i = 0; i < FILES.length; i++) if (!shots[FILES[i][0]]) return (err.textContent = "أرفق: " + FILES[i][1]);
     var d = db();
     if (!d) return (err.textContent = "تعذر الاتصال بالخادم");
 
     busy = true; $("crSend").disabled = true; $("crSend").textContent = "جاري الإرسال...";
     var id = "req_0" + p, ref = d.collection("captain_requests").doc(id), b = d.batch();
-    b.set(ref, { name: name, phone: "0" + p, phoneIntl: "+964" + p, province: draft.province, status: "pending", createdAt: Date.now() });
+    b.set(ref, { name: name, phone: "0" + p, phoneIntl: "+964" + p, province: draft.province, car: car.slice(0, 40), plate: plate.slice(0, 30), status: "pending", createdAt: Date.now() });
     FILES.forEach(function (f) { b.set(ref.collection("files").doc(f[0]), { data: shots[f[0]] }); });
     try {
       await b.commit();
@@ -157,7 +161,7 @@
   }
 
   function renderStatus(r) {
-    var info = '<p class="s"><b>' + esc(r.name) + "</b><br>" + esc(r.phoneIntl) + " • " + esc(r.province) + "</p>";
+    var info = '<p class="s"><b>' + esc(r.name) + "</b><br>" + esc(r.phoneIntl) + " • " + esc(r.province) + (r.car ? "<br>" + esc(r.car) + (r.plate ? " • " + esc(r.plate) : "") : "") + "</p>";
     if (r.status === "approved") {
       shell('<div class="big"><div class="i">✅</div><h2>تم تفعيل حسابك</h2>' + info +
         '<div class="p s">كود حسابك</div><div class="code" id="crCode">' + esc(r.captainCode) + '</div>' +
@@ -175,9 +179,10 @@
   }
 
   function activate(r) {
-    localStorage.setItem("saree_cap_data", JSON.stringify({ name: r.name, phone: r.phone, car: "", province: r.province, code: r.captainCode, status: "active" }));
+    var cap = { name: r.name, phone: r.phone, car: r.car || "", plate: r.plate || "", province: r.province || "", code: r.captainCode, status: "active" };
+    localStorage.setItem("saree_cap_data", JSON.stringify(cap));
     close();
-    if (window.SareeApp && SareeApp.openCaptainScreen) SareeApp.openCaptainScreen(); else location.reload();
+    if (typeof window.enterCaptainDashboard === "function") window.enterCaptainDashboard(cap); else location.reload();
   }
 
   function open() {
@@ -188,13 +193,18 @@
   }
   window.SareeRegister = { open: open };
 
-  /* اعتراض أزرار «سجّل ككابتن» القديمة وتحويلها لهذا النموذج */
-  document.addEventListener("click", function (e) {
-    if (isActive()) return;
-    if (e.target.closest("#patchCaptainBtn, #bannerCaptainRegBtn, #accGoCaptainRow, #roleDriverBtn, #saveCapBtn")) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      open();
-    }
-  }, true);
+  /* ربط آمن: نلفّ دالتين موجودتين في التطبيق دون المساس بباقي الأزرار.
+     إن كان الكابتن مفعّلاً (saree_cap_data موجود) يعمل التطبيق كما كان تماماً. */
+  var origOpen = window.openCaptainSection;
+  window.openCaptainSection = function () {
+    if (isActive() && typeof origOpen === "function") return origOpen.apply(this, arguments);
+    return open();
+  };
+  var origNav = window.navigateToView;
+  if (typeof origNav === "function") {
+    window.navigateToView = function (viewId) {
+      if (viewId === "captainRegisterView" && !isActive()) return open();
+      return origNav.apply(this, arguments);
+    };
+  }
 })();
