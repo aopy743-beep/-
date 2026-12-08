@@ -8,7 +8,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;800;900&display=swap" rel="stylesheet" />
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <style>
     :root {
@@ -143,9 +142,8 @@
     <div class="login-box">
       <div class="login-logo">🚖</div>
       <h2>لوحة إدارة تكسي سريع</h2>
-      <p>سجّل الدخول بحساب الإدارة للوصول إلى البيانات وإدارة الرحلات</p>
-      <input type="email" id="adminEmailInput" class="input-ctrl" placeholder="البريد الإلكتروني" dir="ltr" autocomplete="username" />
-      <input type="password" id="adminPassInput" class="input-ctrl" placeholder="كلمة المرور" dir="ltr" autocomplete="current-password" />
+      <p>أدخل رمز الدخول للوصول إلى البيانات السحابية وإدارة الرحلات</p>
+      <input type="password" id="adminPassInput" class="input-ctrl" placeholder="رمز الإدارة (الافتراضي: admin2026)" />
       <button type="button" class="btn btn-orange" style="width:100%;" id="adminLoginBtn">دخول للوحة التحكم</button>
     </div>
   </div>
@@ -179,11 +177,6 @@
         <div class="stat-sub" id="statRidesVolume">إجمالي الأجور: 0 د.ع</div>
       </div>
       <div class="stat-card">
-        <div class="stat-title">طلبات شحن بانتظار التأكيد</div>
-        <div class="stat-val" id="statRecharge" style="color:var(--red);">0</div>
-        <div class="stat-sub" id="statRechargeSum">المبلغ: 0 د.ع</div>
-      </div>
-      <div class="stat-card">
         <div class="stat-title">الكباتن المسجلون</div>
         <div class="stat-val" id="statCaptains" style="color:var(--blue);">0</div>
         <div class="stat-sub">في مجموعة captains</div>
@@ -208,7 +201,6 @@
     <!-- أزرار التبويبات -->
     <nav class="tabs">
       <button type="button" class="tab-btn active" data-tab="ridesPanel">🚖 طلبات الركوب</button>
-      <button type="button" class="tab-btn" data-tab="rechargePanel">💳 طلبات الشحن <span id="rechargeBadge" style="display:none;background:var(--red);color:#fff;border-radius:99px;padding:1px 8px;font-size:11px;margin-right:4px;">0</span></button>
       <button type="button" class="tab-btn" data-tab="captainsPanel">🛞 الكباتن</button>
       <button type="button" class="tab-btn" data-tab="vouchersPanel">🎟️ الكرتات والمحافظ</button>
       <button type="button" class="tab-btn" data-tab="usersPanel">👥 المستخدمون</button>
@@ -241,41 +233,6 @@
           </thead>
           <tbody id="ridesTableBody">
             <tr><td colspan="8" style="text-align:center;color:var(--muted);">جاري تحميل الطلبات...</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- 0. قسم طلبات شحن رصيد الكباتن -->
-    <section class="panel" id="rechargePanel">
-      <div class="panel-head">
-        <h2>طلبات شحن رصيد الرحلات (recharge_requests)</h2>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <input type="text" id="rechargeSearch" class="input-ctrl" style="width:200px;margin:0;padding:8px 12px;" placeholder="بحث بالهاتف أو المعرّف" />
-          <select id="rechargeFilter" class="input-ctrl" style="width:auto;margin:0;padding:8px 12px;">
-            <option value="pending">بانتظار التأكيد</option>
-            <option value="done">تم الشحن</option>
-            <option value="rejected">مرفوض</option>
-            <option value="all">الكل</option>
-          </select>
-        </div>
-      </div>
-      <p style="font-size:12px;color:var(--muted);font-weight:700;margin-bottom:12px;">تأكد من وصول المبلغ إلى حسابك (وطابق رقم العملية) ثم اضغط «تأكيد وشحن». يُضاف المبلغ لمحفظة الكابتن ويُسجَّل في سجله المالي ويُغلق الطلب في عملية واحدة.</p>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>الكابتن</th>
-              <th>الهاتف / المعرّف</th>
-              <th>المبلغ</th>
-              <th>رقم العملية</th>
-              <th>الحالة</th>
-              <th>الوقت</th>
-              <th>إجراءات</th>
-            </tr>
-          </thead>
-          <tbody id="rechargeTableBody">
-            <tr><td colspan="7" style="text-align:center;color:var(--muted);">جاري تحميل الطلبات...</td></tr>
           </tbody>
         </table>
       </div>
@@ -411,13 +368,12 @@
       measurementId: "G-N9DG0PRING"
     };
 
+    const ADMIN_PASSCODE = "admin2026";
     const RIDES_COLLECTION = "طلبات_الركوب";
     const OWNER_ACCOUNT_ID = "owner_main_account";
-    const CAPTAIN_WALLET_COLLECTION = "wallets"; // التي يقرأها تطبيق الكابتن (saree-captain.js)
 
     firebase.initializeApp(FIREBASE_CONFIG);
     const db = firebase.firestore();
-    const auth = firebase.auth();
 
     let allRidesCache = [];
 
@@ -439,30 +395,25 @@
       return `SR-${seg()}-${seg()}-${seg()}`;
     }
 
-    // تسجيل دخول الإدارة عبر Firebase Authentication (بريد + كلمة مرور)
+    // إدارة تسجيل الدخول
     const loginOverlay = document.getElementById("adminLoginOverlay");
+    if (sessionStorage.getItem("saree_admin_auth") === "true") {
+      loginOverlay.style.display = "none";
+    }
 
-    auth.onAuthStateChanged((user) => {
-      loginOverlay.style.display = user ? "none" : "flex";
-      if (user) showAdminToast("مرحباً بك: " + user.email);
+    document.getElementById("adminLoginBtn").addEventListener("click", () => {
+      const val = document.getElementById("adminPassInput").value.trim();
+      if (val === ADMIN_PASSCODE) {
+        sessionStorage.setItem("saree_admin_auth", "true");
+        loginOverlay.style.display = "none";
+        showAdminToast("مرحباً بك في لوحة إدارة تكسي سريع");
+      } else {
+        showAdminToast("رمز الإدارة غير صحيح");
+      }
     });
 
-    async function doAdminLogin() {
-      const email = document.getElementById("adminEmailInput").value.trim();
-      const pass = document.getElementById("adminPassInput").value;
-      if (!email || !pass) return showAdminToast("أدخل البريد وكلمة المرور");
-      try {
-        await auth.signInWithEmailAndPassword(email, pass);
-        document.getElementById("adminPassInput").value = "";
-      } catch (e) {
-        showAdminToast("تعذر الدخول: " + (e.code || e.message));
-      }
-    }
-    document.getElementById("adminLoginBtn").addEventListener("click", doAdminLogin);
-    document.getElementById("adminPassInput").addEventListener("keydown", (e) => { if (e.key === "Enter") doAdminLogin(); });
-
-    document.getElementById("adminLogoutBtn").addEventListener("click", async () => {
-      await auth.signOut();
+    document.getElementById("adminLogoutBtn").addEventListener("click", () => {
+      sessionStorage.removeItem("saree_admin_auth");
       location.reload();
     });
 
@@ -668,93 +619,6 @@
       }).join("");
     });
 
-    // 5. طلبات شحن رصيد الكباتن
-    let rechargeCache = [];
-    const escH = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
-    function renderRechargeTable() {
-      const f = document.getElementById("rechargeFilter").value;
-      const q = document.getElementById("rechargeSearch").value.trim();
-      const rows = rechargeCache.filter(r =>
-        (f === "all" || r.status === f) &&
-        (!q || String(r.phone || "").includes(q) || String(r.capId || "").includes(q))
-      );
-      const tbody = document.getElementById("rechargeTableBody");
-      if (!rows.length) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);">لا توجد طلبات مطابقة.</td></tr>`;
-        return;
-      }
-      tbody.innerHTML = rows.map(r => {
-        const badge = r.status === "done" ? `<span class="badge b-completed">تم الشحن</span>`
-          : r.status === "rejected" ? `<span class="badge b-cancelled">مرفوض</span>`
-          : `<span class="badge b-pending">بانتظار التأكيد</span>`;
-        const acts = r.status === "pending"
-          ? `<button class="btn btn-green" style="padding:5px 9px;font-size:11px;" onclick="approveRecharge('${escH(r.id)}')">تأكيد وشحن</button>
-             <button class="btn btn-red" style="padding:5px 9px;font-size:11px;" onclick="rejectRecharge('${escH(r.id)}')">رفض</button>`
-          : "—";
-        return `
-          <tr>
-            <td>${escH(r.name) || "—"}</td>
-            <td style="font-size:12px;">${escH(r.phone)}<br><span style="font-family:monospace;color:var(--muted);">${escH(r.capId)}</span></td>
-            <td style="color:var(--blue);font-weight:900;">${formatIQD(r.amount)}</td>
-            <td>${escH(r.ref) || "—"}</td>
-            <td>${badge}</td>
-            <td style="font-size:11px;color:var(--muted);">${new Date(r.createdAt || 0).toLocaleString("ar-IQ")}</td>
-            <td style="display:flex;gap:5px;flex-wrap:wrap;">${acts}</td>
-          </tr>`;
-      }).join("");
-    }
-    document.getElementById("rechargeFilter").addEventListener("change", renderRechargeTable);
-    document.getElementById("rechargeSearch").addEventListener("input", renderRechargeTable);
-
-    db.collection("recharge_requests").onSnapshot((snap) => {
-      rechargeCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      rechargeCache.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      const pend = rechargeCache.filter(r => r.status === "pending");
-      document.getElementById("statRecharge").textContent = pend.length;
-      document.getElementById("statRechargeSum").textContent = "المبلغ: " + formatIQD(pend.reduce((t, r) => t + Number(r.amount || 0), 0));
-      const b = document.getElementById("rechargeBadge");
-      b.textContent = pend.length; b.style.display = pend.length ? "inline-block" : "none";
-      renderRechargeTable();
-    }, () => showAdminToast("تعذر قراءة طلبات الشحن"));
-
-    // شحن محفظة كابتن: يُضاف الرصيد في wallets (التي يقرأها تطبيق الكابتن) ويُسجَّل في captain_transactions
-    async function creditCaptain(capId, amount, note, reqRef) {
-      const walletRef = db.collection(CAPTAIN_WALLET_COLLECTION).doc(capId);
-      const txRef = db.collection("captain_transactions").doc();
-      const dateStr = new Date().toLocaleString("ar-IQ");
-      return db.runTransaction(async (tx) => {
-        const wDoc = await tx.get(walletRef);
-        const rDoc = reqRef ? await tx.get(reqRef) : null;
-        if (reqRef && (!rDoc.exists || rDoc.data().status !== "pending")) throw new Error("already-processed");
-        const after = (wDoc.exists ? Number(wDoc.data().balance || 0) : 0) + amount;
-        tx.set(walletRef, { balance: after, updatedAt: dateStr }, { merge: true });
-        tx.set(txRef, { capId, type: "in", kind: "admin_topup", amount, note, date: dateStr, ts: Date.now(), balanceAfter: after });
-        if (reqRef) tx.update(reqRef, { status: "done", doneAt: Date.now() });
-        return after;
-      });
-    }
-
-    window.approveRecharge = async function (id) {
-      const r = rechargeCache.find(x => x.id === id);
-      if (!r) return;
-      if (!confirm(`تأكيد استلام ${formatIQD(r.amount)} من ${r.name || r.phone} وشحن رصيده؟`)) return;
-      try {
-        const after = await creditCaptain(r.capId, Number(r.amount), "شحن بطلب من الكابتن", db.collection("recharge_requests").doc(id));
-        showAdminToast(`تم الشحن. الرصيد الجديد: ${formatIQD(after)}`);
-      } catch (e) {
-        showAdminToast(e.message === "already-processed" ? "هذا الطلب معالج مسبقاً" : "تعذر شحن الرصيد، حاول مجدداً");
-      }
-    };
-
-    window.rejectRecharge = async function (id) {
-      if (!confirm("رفض طلب الشحن هذا؟")) return;
-      try {
-        await db.collection("recharge_requests").doc(id).update({ status: "rejected", doneAt: Date.now() });
-        showAdminToast("تم رفض الطلب");
-      } catch (e) { showAdminToast("تعذر رفض الطلب"); }
-    };
-
     // إجراءات الإدارة
     window.updateRideStatus = async function (id, statusEn, statusAr) {
       await db.collection(RIDES_COLLECTION).doc(id).update({
@@ -824,29 +688,26 @@
         return;
       }
 
+      const collectionName = targetType === "captain" ? "captain_wallets" : "wallets";
       const docId = targetType === "captain" && !rawId.startsWith("cap_")
         ? "cap_" + rawId.replace(/[^\d]/g, "")
         : rawId;
 
-      try {
-        if (targetType === "captain") {
-          await creditCaptain(docId, amount, "شحن رصيد من الإدارة", null);
-        } else {
-          const walletRef = db.collection("wallets").doc(docId);
-          const dateStr = new Date().toLocaleString("ar-IQ");
-          await db.runTransaction(async (tx) => {
-            const doc = await tx.get(walletRef);
-            const curBal = doc.exists ? Number(doc.data().balance || 0) : 0;
-            tx.set(walletRef, { balance: curBal + amount, updatedAt: dateStr }, { merge: true });
-            tx.set(walletRef.collection("transactions").doc(), {
-              title: "شحن رصيد من الإدارة", amount, type: "in", dateStr, timestamp: Date.now()
-            });
-          });
-        }
-      } catch (e) {
-        showAdminToast("تعذر شحن الرصيد، حاول مجدداً");
-        return;
-      }
+      const walletRef = db.collection(collectionName).doc(docId);
+      const dateStr = new Date().toLocaleString("ar-IQ");
+
+      await db.runTransaction(async (tx) => {
+        const doc = await tx.get(walletRef);
+        const curBal = doc.exists ? Number(doc.data().balance || 0) : 0;
+        tx.set(walletRef, { balance: curBal + amount, updatedAt: dateStr }, { merge: true });
+        tx.set(walletRef.collection("transactions").doc(), {
+          title: "شحن رصيد من الإدارة",
+          amount,
+          type: "in",
+          dateStr,
+          timestamp: Date.now()
+        });
+      });
 
       document.getElementById("topupAmountInput").value = "";
       showAdminToast(`تم شحن ${formatIQD(amount)} إلى ${docId}`);
