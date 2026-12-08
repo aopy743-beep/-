@@ -1651,7 +1651,6 @@ window.addEventListener("load", function () {
   $("cSetModal").addEventListener("click", function (e) { if (e.target === $("cSetModal")) $("cSetModal").classList.remove("open"); });
   $("cIntercityBtn").onclick = function () {
     prefs.intercity = !prefs.intercity; savePrefs(); refreshPillStates();
-    App.toast(prefs.intercity ? "تم تفعيل استقبال طلبات بين المحافظات ✓" : "تم إيقاف طلبات بين المحافظات");
   };
   refreshPillStates();
 
