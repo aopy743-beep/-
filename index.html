@@ -191,7 +191,7 @@
 
     .sub-services-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(2, 1fr);
       gap: 12px;
     }
 
@@ -577,10 +577,6 @@
         <div class="option-card-sm" onclick="navigateToView('payLaterView')">
           <div class="small-icon-box bg-later">🕒</div>
           <span>ادفع بعدين</span>
-        </div>
-        <div class="option-card-sm" onclick="openCaptainSection()">
-          <div class="small-icon-box bg-captain">🛞</div>
-          <span>سجل كابتن</span>
         </div>
         <div class="option-card-sm" onclick="navigateToView('cardsView')">
           <div class="small-icon-box bg-cards">💳</div>
@@ -1225,17 +1221,15 @@
     showToast("تم قبول الرحلة! جاري التوجه إلى الزبون");
   }
 </script>
-    <script src="https://jsdelivr.net"></script>
-    <script src="saree-finance.js?v=4"></script>
   <script src="./firebase-app-compat.js"></script>
   <script src="./firebase-firestore-compat.js"></script>
   <script src="./features.js?v=73"></script>
   <script src="live-patch.js"></script>
   <script src="saree-customer.js?v=6"></script>
-  <script src="saree-captain.js?v=12"></script>
+  <script src="saree-captain.js?v=9"></script>
+  <script src="captain-register.js?v=1"></script>
   <script src="saree-discounts.js?v=4"></script>
   <script src="saree-account.js?v=9"></script>
   <script src="saree-account-new.js?v=6"></script>
-    <script src="captain-register.js?v=2"></script>
 </body>
 </html>
