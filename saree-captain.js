@@ -934,7 +934,28 @@ window.addEventListener("load", function () {
   }
 
   /* ---------- فتح/إغلاق الشاشة ---------- */
+  /* ---------- تسجيل الكابتن يتم من «الحساب» فقط ---------- */
+  function openAccountCapReg() {
+    if (typeof App.openAccountScreen === "function") App.openAccountScreen("capreg");
+    else App.toast("افتح «الحساب» ثم اختر تسجيل حساب كابتن");
+  }
+  // رقم عراقي بصيغة 07XXXXXXXXX أو null إن كان غير صالح (الهاتف = معرّف محفظة الكابتن)
+  function normPhoneIQ(raw) {
+    let d = String(raw || "").replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[^\d]/g, "");
+    if (d.indexOf("964") === 0) d = "0" + d.slice(3);
+    else if (d.length === 10 && d[0] === "7") d = "0" + d;
+    return /^07\d{9}$/.test(d) ? d : null;
+  }
+
   App.openCaptainScreen = function () {
+    // لا تُفتح واجهة الكابتن بدون حساب كابتن مسجّل من «الحساب»
+    let regCap = null;
+    try { regCap = JSON.parse(localStorage.getItem("saree_cap_data") || "null"); } catch (e) {}
+    if (!regCap || !regCap.phone) {
+      App.toast("سجّل حساب الكابتن من «الحساب» أولاً");
+      openAccountCapReg();
+      return;
+    }
     loadCaptainProfile();
     App.openOverlay("sareeCaptainScreen");
     initCapMap();
@@ -966,13 +987,27 @@ window.addEventListener("load", function () {
   }
 
   document.addEventListener("click", function (e) {
-    if (e.target.closest("#saveCapBtn, #roleDriverBtn")) setTimeout(App.openCaptainScreen, 200);
+    if (!e.target || !e.target.closest) return;
+    if (e.target.closest("#roleDriverBtn")) setTimeout(App.openCaptainScreen, 200);
     if (e.target.closest("#patchCaptainBtn, #bannerCaptainRegBtn, #accGoCaptainRow")) {
-      if (localStorage.getItem("saree_cap_data")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      // مسجّل ← لوحة الكابتن، غير مسجّل ← نموذج التسجيل داخل الحساب
+      if (localStorage.getItem("saree_cap_data")) App.openCaptainScreen(); else openAccountCapReg();
+      return;
+    }
+    // التحقق من الهاتف عند حفظ حساب الكابتن في «الحساب»
+    if (e.target.closest("#aSaveCapBtn")) {
+      const inp = document.getElementById("aCapPhoneInp");
+      if (!inp) return;
+      const p = normPhoneIQ(inp.value);
+      if (!p) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        App.openCaptainScreen();
+        App.toast("أدخل رقم هاتف عراقي صحيح، مثال: 07701234567");
+        return;
       }
+      inp.value = p;
     }
   }, true);
 
@@ -1651,6 +1686,7 @@ window.addEventListener("load", function () {
   $("cSetModal").addEventListener("click", function (e) { if (e.target === $("cSetModal")) $("cSetModal").classList.remove("open"); });
   $("cIntercityBtn").onclick = function () {
     prefs.intercity = !prefs.intercity; savePrefs(); refreshPillStates();
+    App.toast(prefs.intercity ? "تم تفعيل استقبال طلبات بين المحافظات ✓" : "تم إيقاف طلبات بين المحافظات");
   };
   refreshPillStates();
 
@@ -1683,4 +1719,202 @@ window.addEventListener("load", function () {
     if (homeBtn) homeBtn.click();
     else if (typeof goHomeView === "function") goHomeView();
   };
+  /* =====================================================================
+     إضافات: (1) حذف تسجيل الكابتن القديم من واجهة الكابتن
+             (2) طلب كرت رصيد رحلات ← الأدمن يؤكد الدفع ويشحن يدوياً
+     Firestore: topup_requests  (الأدمن يعالجها عبر saree-admin.js)
+     ===================================================================== */
+  (function srTopupAndRegistration() {
+    const REQ = {
+      COL: "topup_requests",
+      TIERS: [5000, 10000, 15000, 25000], // فئات كرت رصيد الرحلات (د.ع)
+      MAX_PENDING: 3,                     // أقصى عدد طلبات معلّقة لكل كابتن
+      PAY_INFO: ""                        // ← ضع حساب الإدارة، مثال: "زين كاش: 07XXXXXXXXX"
+    };
+    const readCap = () => { try { return JSON.parse(localStorage.getItem("saree_cap_data") || "null"); } catch (e) { return null; } };
+    const hasCap = () => { const c = readCap(); return !!(c && c.phone); };
+    const fmt = (n) => App.fmtDinar(n);
+    const nowStr = () => new Date().toLocaleString("ar-IQ");
+
+    /* ---------- (1) حذف شاشتي التسجيل القديمتين ---------- */
+    const css = document.createElement("style");
+    css.textContent = "#captainRegisterView,#sareeCaptainRegPatch{display:none!important}.sr-hide{display:none!important}";
+    document.head.appendChild(css);
+
+    function goHomeBehind() {
+      const h = document.getElementById("pNavHome");
+      if (h) h.click(); else if (typeof goHomeView === "function") goHomeView();
+    }
+    // نحذف الحقول والأزرار ونُبقي هيكلاً فارغاً حتى لا تنكسر دوال التنقل القديمة؛ أي محاولة لفتحه تُعاد إلى الحساب
+    ["captainRegisterView", "sareeCaptainRegPatch"].forEach(function (id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.replaceChildren();
+      new MutationObserver(function () {
+        if (el.classList.contains("active")) {
+          el.classList.remove("active");
+          goHomeBehind();
+          openAccountCapReg();
+        }
+      }).observe(el, { attributes: true, attributeFilter: ["class"] });
+    });
+    // دالة index.html القديمة (زر الحساب القديم + زر الدور)
+    window.openCaptainSection = function () {
+      if (hasCap()) App.openCaptainScreen(); else openAccountCapReg();
+    };
+
+    // تلميح داخل نموذج تسجيل الكابتن في «الحساب»
+    function decorateCapForm() {
+      const sec = document.getElementById("aSectionCapReg");
+      const btn = document.getElementById("aSaveCapBtn");
+      if (!sec || !btn || sec.querySelector(".sr-cap-hint")) return;
+      const hint = document.createElement("div");
+      hint.className = "sr-cap-hint";
+      hint.style.cssText = "font-size:12px;color:#6B7280;line-height:1.7;margin:2px 0 10px;";
+      hint.textContent = "رقم هاتفك هو معرّف محفظتك لدى الإدارة، وبه يتم شحن رصيد رحلاتك.";
+      btn.parentNode.insertBefore(hint, btn);
+    }
+
+    /* ---------- (2) طلب كرت رصيد الرحلات ---------- */
+    const FIELD = "width:100%;box-sizing:border-box;border:1.5px solid #E5E7EB;border-radius:14px;padding:14px;font:inherit;font-size:14px;background:#fff;margin-bottom:10px;direction:rtl;";
+    const STATUS = {
+      pending: ["بانتظار الدفع والتأكيد", "#FFF4EC", "#C2570C"],
+      approved: ["تم شحن الرصيد ✓", "#ECFDF5", "#16A34A"],
+      rejected: ["مرفوض", "#FEF2F2", "#DC2626"]
+    };
+
+    function buildRequestCard() {
+      const card = document.createElement("div");
+      card.className = "sr-req-card";
+      card.style.cssText = "background:#fff;border-radius:20px;padding:18px;margin-top:14px;border:1px solid #E5E7EB;direction:rtl;text-align:right;";
+      const steps =
+        "١) اختر الفئة وأرسل الطلب للإدارة.<br>" +
+        "٢) حوّل المبلغ إلى حساب الإدارة" + (REQ.PAY_INFO ? " (<b>" + esc(REQ.PAY_INFO) + "</b>)" : "") + " واذكر رقم طلبك.<br>" +
+        "٣) بعد تأكيد الإدارة للدفع يُضاف المبلغ إلى رصيد رحلاتك.";
+      card.innerHTML =
+        '<strong style="font-size:15px;display:block;margin-bottom:10px">🎫 طلب كرت رصيد رحلات</strong>' +
+        '<select class="sr-tier" style="' + FIELD + '">' +
+        REQ.TIERS.map(function (v) { return '<option value="' + v + '">كرت ' + v.toLocaleString("en-US") + " دينار</option>"; }).join("") +
+        "</select>" +
+        '<input class="sr-ref" type="text" placeholder="رقم عملية التحويل (اختياري)" style="' + FIELD + 'text-align:center;">' +
+        '<button type="button" class="sr-send" style="width:100%;border:1.5px solid #0D25E8;background:#fff;color:#0D25E8;border-radius:16px;padding:15px;font:inherit;font-size:15px;font-weight:900;cursor:pointer;">إرسال الطلب للإدارة</button>' +
+        '<div style="font-size:12px;color:#6B7280;line-height:1.9;margin-top:12px;background:#F9FAFB;border-radius:12px;padding:10px 12px;">' + steps + "</div>" +
+        '<div class="sr-list" style="margin-top:12px"></div>';
+      card.querySelector(".sr-send").onclick = function () { submitRequest(card); };
+      return card;
+    }
+
+    async function submitRequest(card) {
+      const cap = readCap();
+      if (!cap) { App.toast("سجّل حساب الكابتن أولاً"); openAccountCapReg(); return; }
+      const phone = normPhoneIQ(cap.phone);
+      if (!phone) { App.toast("رقم هاتفك غير صالح، عدّله من «الحساب»"); return; }
+      const db = getDb();
+      if (!db) { App.toast("تعذر الاتصال بالسحابة، حاول لاحقاً"); return; }
+
+      const btn = card.querySelector(".sr-send");
+      const amount = Number(card.querySelector(".sr-tier").value);
+      const payRef = card.querySelector(".sr-ref").value.trim();
+      const capId = capIdOf({ phone: phone });
+      btn.disabled = true; btn.textContent = "جاري الإرسال...";
+      try {
+        const old = await db.collection(REQ.COL).where("capId", "==", capId).get();
+        let pending = 0;
+        old.forEach(function (x) { if ((x.data() || {}).status === "pending") pending++; });
+        if (pending >= REQ.MAX_PENDING) { App.toast("لديك " + pending + " طلبات قيد المعالجة، انتظر تأكيد الإدارة"); return; }
+
+        const ref = db.collection(REQ.COL).doc();
+        const code = "RQ-" + ref.id.slice(0, 6).toUpperCase();
+        await ref.set({
+          code: code, capId: capId, capName: cap.name || "", capPhone: phone,
+          amount: amount, payRef: payRef, status: "pending",
+          createdAt: Date.now(), createdAtStr: nowStr()
+        });
+        card.querySelector(".sr-ref").value = "";
+        App.toast("تم إرسال طلبك " + code + " — حوّل المبلغ للإدارة ثم انتظر التأكيد ✓");
+      } catch (err) {
+        App.toast("تعذر إرسال الطلب: " + ((err && err.message) || ""));
+      } finally {
+        btn.disabled = false; btn.textContent = "إرسال الطلب للإدارة";
+      }
+    }
+
+    // قائمة طلباتي + إشعار عند الشحن
+    let listenCapId = null, unsubReq = null, firstSnap = true;
+    function renderMyRequests(rows) {
+      const html = rows.slice(0, 5).map(function (r) {
+        const s = STATUS[r.status] || STATUS.pending;
+        return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #F3F4F6;">' +
+          '<span style="font-size:11px;font-weight:800;padding:4px 9px;border-radius:999px;background:' + s[1] + ";color:" + s[2] + '">' + s[0] + "</span>" +
+          '<div style="text-align:right"><div style="font-weight:900;font-size:14px">' + fmt(r.amount) + "</div>" +
+          '<div style="font-size:11px;color:#9CA3AF">' + esc(r.code || "") + " • " + esc(r.createdAtStr || "") + "</div>" +
+          (r.status === "rejected" && r.rejectReason ? '<div style="font-size:11px;color:#DC2626">' + esc(r.rejectReason) + "</div>" : "") +
+          "</div></div>";
+      }).join("");
+      document.querySelectorAll(".sr-req-card .sr-list").forEach(function (el) {
+        el.innerHTML = rows.length ? '<div style="font-size:13px;font-weight:900;margin-bottom:2px">طلباتي</div>' + html : "";
+      });
+    }
+    function ensureListener() {
+      const cap = readCap();
+      const phone = cap && normPhoneIQ(cap.phone);
+      const id = phone ? capIdOf({ phone: phone }) : null;
+      if (id === listenCapId) return;
+      if (unsubReq) { unsubReq(); unsubReq = null; }
+      listenCapId = id; firstSnap = true;
+      renderMyRequests([]);
+      const db = getDb();
+      if (!id || !db) { listenCapId = null; return; }
+      unsubReq = db.collection(REQ.COL).where("capId", "==", id).onSnapshot(function (snap) {
+        const rows = [];
+        snap.forEach(function (x) { rows.push(Object.assign({ id: x.id }, x.data())); });
+        rows.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+        renderMyRequests(rows);
+        if (!firstSnap) {
+          snap.docChanges().forEach(function (c) {
+            const r = c.doc.data() || {};
+            if (c.type === "modified" && r.status === "approved") App.toast("تم شحن " + fmt(r.amount) + " في رصيد رحلاتك ✓");
+            if (c.type === "modified" && r.status === "rejected") App.toast("تم رفض طلب الكرت " + (r.code || ""));
+          });
+        }
+        firstSnap = false;
+      }, function () {});
+    }
+
+    // نضيف بجانب بطاقة «شراء وإصدار الكرت» بطاقة الطلب، ونبدّل بينهما حسب وضع الحساب (كابتن/زبون)
+    function isRendered(el) { return !!(el && el.getClientRects().length); }
+    const tracked = new Set();
+    function scanWallet() {
+      decorateCapForm();
+      const btns = new Set(document.querySelectorAll("#aBuyCardBtn, #buyCaptainVoucherBtn"));
+      document.querySelectorAll(".saree-overlay-screen button, #sareeCardsPatch button").forEach(function (b) {
+        if (/شراء وإصدار الكرت/.test(b.textContent || "")) btns.add(b);
+      });
+      btns.forEach(function (btn) {
+        const orig = btn.closest(".a-card, .saree-panel, .content-card") || btn.parentElement;
+        if (!orig || tracked.has(orig) || !orig.parentNode) return;
+        const next = orig.nextElementSibling;
+        orig.__srCard = (next && next.classList.contains("sr-req-card")) ? next : buildRequestCard();
+        if (orig.__srCard !== next) orig.parentNode.insertBefore(orig.__srCard, orig.nextSibling);
+        orig.__srAlwaysCap = btn.id === "buyCaptainVoucherBtn";
+        orig.__srCard.classList.add("sr-hide");
+        tracked.add(orig);
+      });
+      // القرار فقط عندما تكون الشاشة نفسها ظاهرة (البطاقة الأصلية المخفية لا تُعتبر ظاهرة)
+      tracked.forEach(function (orig) {
+        if (!orig.isConnected) { tracked.delete(orig); return; }
+        if (!isRendered(orig.parentElement)) return;
+        const overlay = orig.closest(".saree-overlay-screen") || document.body;
+        const isCaptainWallet = orig.__srAlwaysCap || /الكابتن/.test(overlay.innerText || "");
+        const wantMine = isCaptainWallet && hasCap();
+        orig.classList.toggle("sr-hide", wantMine);
+        orig.__srCard.classList.toggle("sr-hide", !wantMine);
+        if (wantMine) ensureListener();
+      });
+    }
+    let scanTimer = null;
+    new MutationObserver(function () { clearTimeout(scanTimer); scanTimer = setTimeout(scanWallet, 200); })
+      .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
+    scanWallet();
+  })();
 }); 
