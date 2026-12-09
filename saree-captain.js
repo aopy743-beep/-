@@ -934,10 +934,9 @@ window.addEventListener("load", function () {
   }
 
   /* ---------- فتح/إغلاق الشاشة ---------- */
-  /* ---------- تسجيل الكابتن يتم من «الحساب» فقط ---------- */
-  function openAccountCapReg() {
-    if (typeof App.openAccountScreen === "function") App.openAccountScreen("capreg");
-    else App.toast("افتح «الحساب» ثم اختر تسجيل حساب كابتن");
+  /* ---------- لا يوجد تسجيل للكباتن من التطبيق ---------- */
+  function noCaptainRegistration() {
+    App.toast("تسجيل الكابتن غير متاح من التطبيق، تواصل مع الإدارة");
   }
   // رقم عراقي بصيغة 07XXXXXXXXX أو null إن كان غير صالح (الهاتف = معرّف محفظة الكابتن)
   function normPhoneIQ(raw) {
@@ -948,12 +947,11 @@ window.addEventListener("load", function () {
   }
 
   App.openCaptainScreen = function () {
-    // لا تُفتح واجهة الكابتن بدون حساب كابتن مسجّل من «الحساب»
+    // لا تُفتح واجهة الكابتن إلا لمن لديه حساب كابتن
     let regCap = null;
     try { regCap = JSON.parse(localStorage.getItem("saree_cap_data") || "null"); } catch (e) {}
     if (!regCap || !regCap.phone) {
-      App.toast("سجّل حساب الكابتن من «الحساب» أولاً");
-      openAccountCapReg();
+      noCaptainRegistration();
       return;
     }
     loadCaptainProfile();
@@ -992,22 +990,8 @@ window.addEventListener("load", function () {
     if (e.target.closest("#patchCaptainBtn, #bannerCaptainRegBtn, #accGoCaptainRow")) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      // مسجّل ← لوحة الكابتن، غير مسجّل ← نموذج التسجيل داخل الحساب
-      if (localStorage.getItem("saree_cap_data")) App.openCaptainScreen(); else openAccountCapReg();
-      return;
-    }
-    // التحقق من الهاتف عند حفظ حساب الكابتن في «الحساب»
-    if (e.target.closest("#aSaveCapBtn")) {
-      const inp = document.getElementById("aCapPhoneInp");
-      if (!inp) return;
-      const p = normPhoneIQ(inp.value);
-      if (!p) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        App.toast("أدخل رقم هاتف عراقي صحيح، مثال: 07701234567");
-        return;
-      }
-      inp.value = p;
+      // صاحب حساب كابتن ← لوحة الكابتن، غيره ← رسالة (لا تسجيل من التطبيق)
+      if (localStorage.getItem("saree_cap_data")) App.openCaptainScreen(); else noCaptainRegistration();
     }
   }, true);
 
@@ -1720,7 +1704,7 @@ window.addEventListener("load", function () {
     else if (typeof goHomeView === "function") goHomeView();
   };
   /* =====================================================================
-     إضافات: (1) حذف تسجيل الكابتن القديم من واجهة الكابتن
+     إضافات: (1) حذف تسجيل الكابتن نهائياً من التطبيق
              (2) طلب كرت رصيد رحلات ← الأدمن يؤكد الدفع ويشحن يدوياً
      Firestore: topup_requests  (الأدمن يعالجها عبر saree-admin.js)
      ===================================================================== */
@@ -1745,7 +1729,7 @@ window.addEventListener("load", function () {
       const h = document.getElementById("pNavHome");
       if (h) h.click(); else if (typeof goHomeView === "function") goHomeView();
     }
-    // نحذف الحقول والأزرار ونُبقي هيكلاً فارغاً حتى لا تنكسر دوال التنقل القديمة؛ أي محاولة لفتحه تُعاد إلى الحساب
+    // نحذف الحقول والأزرار ونُبقي هيكلاً فارغاً حتى لا تنكسر دوال التنقل القديمة؛ أي محاولة لفتحه تُغلق برسالة
     ["captainRegisterView", "sareeCaptainRegPatch"].forEach(function (id) {
       const el = document.getElementById(id);
       if (!el) return;
@@ -1754,25 +1738,28 @@ window.addEventListener("load", function () {
         if (el.classList.contains("active")) {
           el.classList.remove("active");
           goHomeBehind();
-          openAccountCapReg();
+          noCaptainRegistration();
         }
       }).observe(el, { attributes: true, attributeFilter: ["class"] });
     });
     // دالة index.html القديمة (زر الحساب القديم + زر الدور)
     window.openCaptainSection = function () {
-      if (hasCap()) App.openCaptainScreen(); else openAccountCapReg();
+      if (hasCap()) App.openCaptainScreen(); else noCaptainRegistration();
     };
 
-    // تلميح داخل نموذج تسجيل الكابتن في «الحساب»
-    function decorateCapForm() {
-      const sec = document.getElementById("aSectionCapReg");
-      const btn = document.getElementById("aSaveCapBtn");
-      if (!sec || !btn || sec.querySelector(".sr-cap-hint")) return;
-      const hint = document.createElement("div");
-      hint.className = "sr-cap-hint";
-      hint.style.cssText = "font-size:12px;color:#6B7280;line-height:1.7;margin:2px 0 10px;";
-      hint.textContent = "رقم هاتفك هو معرّف محفظتك لدى الإدارة، وبه يتم شحن رصيد رحلاتك.";
-      btn.parentNode.insertBefore(hint, btn);
+    // أزرار التسجيل في الواجهة الرئيسية (ملف features.js): نخفيها لغير الكباتن
+    // ولمن لديه حساب كابتن نغيّر نصّها من «سجل كابتن» إلى «لوحة الكابتن»
+    function syncCaptainEntryPoints() {
+      const has = hasCap();
+      ["patchCaptainBtn", "bannerCaptainRegBtn", "accGoCaptainRow"].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.style.display = has ? "" : "none";
+        if (has && id === "patchCaptainBtn") {
+          const lbl = el.querySelector("span:last-child");
+          if (lbl && /سجل/.test(lbl.textContent)) lbl.textContent = "لوحة الكابتن";
+        }
+      });
     }
 
     /* ---------- (2) طلب كرت رصيد الرحلات ---------- */
@@ -1806,9 +1793,9 @@ window.addEventListener("load", function () {
 
     async function submitRequest(card) {
       const cap = readCap();
-      if (!cap) { App.toast("سجّل حساب الكابتن أولاً"); openAccountCapReg(); return; }
+      if (!cap) { noCaptainRegistration(); return; }
       const phone = normPhoneIQ(cap.phone);
-      if (!phone) { App.toast("رقم هاتفك غير صالح، عدّله من «الحساب»"); return; }
+      if (!phone) { App.toast("رقم هاتف حسابك غير صالح، تواصل مع الإدارة"); return; }
       const db = getDb();
       if (!db) { App.toast("تعذر الاتصال بالسحابة، حاول لاحقاً"); return; }
 
@@ -1885,7 +1872,7 @@ window.addEventListener("load", function () {
     function isRendered(el) { return !!(el && el.getClientRects().length); }
     const tracked = new Set();
     function scanWallet() {
-      decorateCapForm();
+      syncCaptainEntryPoints();
       const btns = new Set(document.querySelectorAll("#aBuyCardBtn, #buyCaptainVoucherBtn"));
       document.querySelectorAll(".saree-overlay-screen button, #sareeCardsPatch button").forEach(function (b) {
         if (/شراء وإصدار الكرت/.test(b.textContent || "")) btns.add(b);
