@@ -62,27 +62,49 @@
     var n = document.getElementById("patchAccName"); if (n && p) n.textContent = p.name;
   }
 
-  function registerScreen() {
+  function registerScreen(prefill) {
     var ov = el("div", "sg-ov"); ov.id = "sgReg";
     var box = el("div", "sg-box");
     box.appendChild(el("div", "sg-ico", "🚖"));
-    box.appendChild(el("h3", "sg-t", "أهلاً بك في سريع"));
-    box.appendChild(el("p", "sg-p", "سجّل كزبون للمتابعة"));
+    box.appendChild(el("h3", "sg-t", prefill ? "تعديل بياناتي" : "أهلاً بك في سريع"));
+    box.appendChild(el("p", "sg-p", prefill ? "حدّث اسمك ورقم هاتفك" : "سجّل كزبون للمتابعة"));
     var name = el("input", "sg-in"); name.type = "text"; name.placeholder = "الاسم"; name.maxLength = 40; name.autocomplete = "name";
     var phone = el("input", "sg-in"); phone.type = "tel"; phone.placeholder = "رقم الهاتف (07XXXXXXXXX)"; phone.maxLength = 14; phone.inputMode = "numeric"; phone.autocomplete = "tel";
+    if (prefill) { name.value = prefill.name || ""; phone.value = prefill.phone || ""; }
     var err = el("div", "sg-err");
-    var b = el("button", "sg-btn", "تسجيل كزبون"); b.type = "button";
+    var b = el("button", "sg-btn", prefill ? "حفظ" : "تسجيل كزبون"); b.type = "button";
     b.onclick = function () {
       var n = name.value.trim(), p = normPhone(phone.value);
       if (n.length < 2) { err.textContent = "يرجى إدخال الاسم"; return; }
       if (!p) { err.textContent = "رقم الهاتف غير صحيح"; return; }
-      var reg = { name: n, phone: p, at: Date.now() };
+      var reg = { name: n, phone: p, at: (prefill && prefill.at) || Date.now() };
       try { localStorage.setItem(REG_KEY, JSON.stringify(reg)); } catch (_) {}
       saveToCloud(reg); applyName(reg); ov.remove();
     };
     [name, phone, err, b].forEach(function (x) { box.appendChild(x); });
+    if (prefill) { var c = el("button", "sg-btn", "إلغاء"); c.type = "button"; c.style.cssText = "background:#F3F4F6;color:#374151;margin-top:8px"; c.onclick = function () { ov.remove(); }; box.appendChild(c); }
     ov.appendChild(box); document.body.appendChild(ov);
   }
+
+  function accountScreen() {
+    if (document.getElementById("sgAcc")) return;
+    var reg = getReg() || { name: "مستخدم تكسي سريع", phone: "" };
+    var ov = el("div", "sg-ov"); ov.id = "sgAcc";
+    var box = el("div", "sg-box");
+    box.appendChild(el("div", "sg-ico", "👤"));
+    box.appendChild(el("h3", "sg-t", reg.name));
+    box.appendChild(el("p", "sg-p", "حساب زبون • بغداد" + (reg.phone ? "\n" + reg.phone : "")));
+    box.querySelector(".sg-p").style.whiteSpace = "pre-line";
+    function btn(txt, light, fn) { var x = el("button", "sg-btn", txt); x.type = "button"; if (light) x.style.cssText = "background:#FFF4EC;color:#E56509;margin-top:8px"; else x.style.marginTop = "8px"; x.onclick = fn; box.appendChild(x); }
+    btn("🚖 حجز رحلة تكسي", false, function () { ov.remove(); });
+    btn("✏️ تعديل بياناتي", true, function () { ov.remove(); registerScreen(getReg()); });
+    btn("💳 المحفظة والبطاقات", true, function () { notice("🚀", "تحديث قادم", "هذه الخدمة سيتوفر قريباً."); });
+    btn("إغلاق", true, function () { ov.remove(); });
+    ov.addEventListener("click", function (e) { if (e.target === ov) ov.remove(); });
+    ov.appendChild(box); document.body.appendChild(ov);
+  }
+  window.SareeApp = window.SareeApp || {};
+  window.SareeApp.openAccountScreen = accountScreen;
 
   function init() {
     var reg = getReg();
