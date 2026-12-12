@@ -536,7 +536,6 @@
       box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
     }
   </style>
-<style>#aPickCaptainBtn,#aGoCaptain,#anPickCaptainBtn,#anGoCaptain,#anNewCapBtn,#anCreateCapFromCustBtn,#anRecreateCapBtn,#anCapWalletShortcut,#anCapBoardShortcut,#bannerCaptainRegBtn,#accGoCaptainRow{display:none!important}</style>
 </head>
 <body>
 
@@ -834,15 +833,15 @@
     } else if (tabName === "discounts") {
       navigateToView("discountsView");
     } else if (tabName === "account") {
-      if (cap) {
-        document.getElementById("accUserName").textContent = cap.name;
-        document.getElementById("accUserStatus").textContent = `كابتن مسجل (${cap.car})`;
-      }
       navigateToView("accountView");
     }
   }
 
   function goHomeView() {
+    // الواجهة الجديدة: العودة إلى الرئيسية (تغلق شاشات الخريطة المفتوحة)
+    if (window.SareeApp && typeof SareeApp.closeAllOverlays === "function") SareeApp.closeAllOverlays();
+    const homeBtn = document.getElementById("pNavHome");
+    if (homeBtn) { homeBtn.click(); return; }
     switchBottomTab("home");
   }
 
@@ -1107,12 +1106,10 @@
 </script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="./features.js?v=78"></script>
+  <script src="./features.js?v=79"></script>
   <script src="live-patch.js?v=3"></script>
   <script src="saree-customer.js?v=7"></script>
   <script src="saree-discounts.js?v=5"></script>
-  <script src="saree-account.js?v=12"></script>
-  <script src="saree-account-new.js?v=7"></script>
-  <script src="saree-gate.js?v=1"></script>
+  <script src="saree-gate.js?v=2"></script>
 </body>
 </html>
