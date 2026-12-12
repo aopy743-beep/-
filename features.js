@@ -4,7 +4,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // 1. إعدادات Firebase لمشروع ساري تاكسي
   const FIREBASE_CONFIG = {
-    apiKey: "AIzaSyBeuinPd0RCMtsnUTMLhnulbh0NGMlKC4I",
+    apiKey: "AIzaSyBeuinPd0RcMtsnUfMLhmu1bhbNGMlkC4I",
     authDomain: "taxi-saree-d1227.firebaseapp.com",
     databaseURL: "https://firebasedatabase.app",
     projectId: "taxi-saree-d1227",
