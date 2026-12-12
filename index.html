@@ -224,7 +224,6 @@
     }
 
     .bg-later { background: #EEF9F2; }
-    .bg-captain { background: #FDF3EE; }
     .bg-cards { background: #EFF6FF; }
 
     .option-card-sm span {
@@ -537,6 +536,7 @@
       box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
     }
   </style>
+<style>#aPickCaptainBtn,#aGoCaptain,#anPickCaptainBtn,#anGoCaptain,#anNewCapBtn,#anCreateCapFromCustBtn,#anRecreateCapBtn,#anCapWalletShortcut,#anCapBoardShortcut,#bannerCaptainRegBtn,#accGoCaptainRow{display:none!important}</style>
 </head>
 <body>
 
@@ -551,7 +551,7 @@
         <h1>تطبيق تكسي سريع</h1>
       </div>
     </div>
-    <div class="status-pill" id="rolePill" onclick="handleRolePillClick()">
+    <div class="status-pill" id="rolePill">
       <span class="pulse-dot"></span>
       <span id="roleLabel">وضع الزبون</span>
     </div>
@@ -688,69 +688,6 @@
     </div>
   </div>
 
-  <!-- 3. شاشة تسجيل الكابتن -->
-  <div id="captainRegisterView" class="view-section">
-    <div class="subpage-header">
-      <div class="subpage-left">
-        <button type="button" class="back-btn" onclick="goHomeView()">→ رجوع</button>
-        <strong style="font-size:15px;">التسجيل كـ كابتن</strong>
-      </div>
-    </div>
-    <div class="content-card">
-      <div class="form-field">
-        <label>اسم الكابتن</label>
-        <input type="text" id="regCapName" placeholder="أدخل اسمك الكامل" />
-      </div>
-      <div class="form-field">
-        <label>رقم الهاتف</label>
-        <input type="tel" id="regCapPhone" placeholder="07700000000" />
-      </div>
-      <div class="form-field">
-        <label>نوع السيارة</label>
-        <input type="text" id="regCapCar" placeholder="مثال: النترا 2021" />
-      </div>
-      <div class="form-field">
-        <label>رقم اللوحة</label>
-        <input type="text" id="regCapPlate" placeholder="مثال: 45210 بغداد" />
-      </div>
-      <button type="button" class="primary-btn" onclick="submitCaptainReg()">تسجيل والانتقال لوضع الكابتن</button>
-    </div>
-  </div>
-
-  <!-- 4. شاشة السائق / الكابتن -->
-  <div id="driverView" class="view-section">
-    <div class="subpage-header">
-      <div class="subpage-left">
-        <button type="button" class="back-btn" onclick="goHomeView()">→ رجوع</button>
-        <strong style="font-size:15px;">لوحة الكابتن</strong>
-      </div>
-    </div>
-
-    <div class="content-card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <div>
-          <h3 id="captainHeaderTitle" style="font-size:16px;font-weight:900;">لوحة الكابتن</h3>
-          <span style="font-size:12px;color:var(--text-muted);">
-            الحالة: <strong id="driverStatusText" style="color:var(--green-ok);">متصل وجاهز</strong>
-          </span>
-        </div>
-        <button type="button" class="primary-btn blue" style="width:auto;padding:8px 14px;font-size:12px;" onclick="toggleDriverOnline()">تغيير الحالة</button>
-      </div>
-
-      <div id="incomingRequests">
-        <div class="ride-req">
-          <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
-            <span style="font-size:12px;font-weight:800;color:var(--orange-primary);">طلب رحلة جديد</span>
-            <strong style="font-size:14px;color:var(--blue-primary);">5,000 د.ع</strong>
-          </div>
-          <p style="font-size:13px;font-weight:700;margin-bottom:4px;">من: التاجي - الشارع العام</p>
-          <p style="font-size:13px;font-weight:700;margin-bottom:10px;">إلى: باب المعظم</p>
-          <button type="button" class="primary-btn" style="padding:10px;font-size:13px;" onclick="acceptRide()">قبول الرحلة</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- 5. شاشة الطعام -->
   <div id="foodView" class="view-section">
     <div class="subpage-header">
@@ -839,7 +776,6 @@
           <span id="accUserStatus" style="font-size:12px;color:var(--text-muted);font-weight:700;">حساب زبون نشط</span>
         </div>
       </div>
-      <button type="button" class="primary-btn" style="margin-bottom:8px;" onclick="openCaptainSection()">الانتقال / التسجيل كـ كابتن</button>
       <button type="button" class="secondary-btn" onclick="openTaxiFlow()">الانتقال إلى حجز التكسي</button>
     </div>
   </div>
@@ -863,7 +799,6 @@
   let bookingStep = 1;
   let selectedTier = { name: "توفير", price: "4,000 د.ع" };
   let tierPrices = { tawfeer: "4,000 د.ع", plus: "5,500 د.ع", super: "7,500 د.ع" };
-  let driverOnline = true;
 
   function showToast(msg) {
     const toastEl = document.getElementById("toast");
@@ -899,7 +834,6 @@
     } else if (tabName === "discounts") {
       navigateToView("discountsView");
     } else if (tabName === "account") {
-      const cap = JSON.parse(localStorage.getItem("saree_cap_data") || "null");
       if (cap) {
         document.getElementById("accUserName").textContent = cap.name;
         document.getElementById("accUserStatus").textContent = `كابتن مسجل (${cap.car})`;
@@ -912,18 +846,6 @@
     switchBottomTab("home");
   }
 
-  function handleRolePillClick() {
-    const driverSec = document.getElementById("driverView");
-    const cap = JSON.parse(localStorage.getItem("saree_cap_data") || "null");
-    if (driverSec && driverSec.classList.contains("active")) {
-      goHomeView();
-    } else if (!cap) {
-      showToast("يرجى التسجيل كـ كابتن أولاً");
-      openCaptainSection();
-    } else {
-      enterCaptainDashboard(cap);
-    }
-  }
 
   function openTaxiFlow() {
     switchBottomTab("home");
@@ -1175,61 +1097,22 @@
     goHomeView();
   }
 
-  function openCaptainSection() {
-    const cap = JSON.parse(localStorage.getItem("saree_cap_data") || "null");
-    if (cap) {
-      enterCaptainDashboard(cap);
-    } else {
-      navigateToView("captainRegisterView");
-    }
-  }
 
-  function submitCaptainReg() {
-    const name = document.getElementById("regCapName").value.trim();
-    const phone = document.getElementById("regCapPhone").value.trim();
-    const car = document.getElementById("regCapCar").value.trim();
-    const plate = document.getElementById("regCapPlate").value.trim();
 
-    if (!name || !phone || !car) {
-      showToast("يرجى إكمال بيانات التسجيل");
-      return;
-    }
 
-    const cap = { name, phone, car, plate };
-    localStorage.setItem("saree_cap_data", JSON.stringify(cap));
-    showToast("تم تسجيلك كـ كابتن بنجاح!");
-    enterCaptainDashboard(cap);
-  }
-
-  function enterCaptainDashboard(cap) {
-    document.getElementById("roleLabel").textContent = "وضع الكابتن";
-    const titleEl = document.getElementById("captainHeaderTitle");
-    if (titleEl) {
-      titleEl.textContent = `الكابتن: ${cap.name} (${cap.car})`;
-    }
-    navigateToView("driverView");
-  }
-
-  function toggleDriverOnline() {
-    driverOnline = !driverOnline;
-    const statusText = document.getElementById("driverStatusText");
-    statusText.textContent = driverOnline ? "متصل وجاهز" : "غير متصل";
-    statusText.style.color = driverOnline ? "#16A34A" : "#DC2626";
-  }
 
   function acceptRide() {
     showToast("تم قبول الرحلة! جاري التوجه إلى الزبون");
   }
 </script>
-  <script src="./firebase-app-compat.js"></script>
-  <script src="./firebase-firestore-compat.js"></script>
-  <script src="./features.js?v=75"></script>
-  <script src="live-patch.js"></script>
-  <script src="saree-customer.js?v=6"></script>
-  <script src="saree-captain.js?v=16"></script>
-  <script src="captain-register.js?v=11"></script>
-  <script src="saree-discounts.js?v=4"></script>
-  <script src="saree-account.js?v=11"></script>
-  <script src="saree-account-new.js?v=6"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="./features.js?v=78"></script>
+  <script src="live-patch.js?v=3"></script>
+  <script src="saree-customer.js?v=7"></script>
+  <script src="saree-discounts.js?v=5"></script>
+  <script src="saree-account.js?v=12"></script>
+  <script src="saree-account-new.js?v=7"></script>
+  <script src="saree-gate.js?v=1"></script>
 </body>
 </html>
