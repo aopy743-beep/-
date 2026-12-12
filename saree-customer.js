@@ -24,7 +24,7 @@ window.addEventListener("load", function () {
   const RUSH_EXTRA = 500;
   const ACTIVE_KEY = "saree_active_ride";
   const FIREBASE_CONFIG = {
-    apiKey: "AIzaSyBeuinPd0RCMtsnUTMLhnulbh0NGMlKC4I",
+    apiKey: "AIzaSyBeuinPd0RcMtsnUfMLhmu1bhbNGMlkC4I",
     authDomain: "taxi-saree-d1227.firebaseapp.com",
     projectId: "taxi-saree-d1227",
     storageBucket: "taxi-saree-d1227.firebasestorage.app",
