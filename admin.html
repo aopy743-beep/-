@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;800;900&display=swap" rel="stylesheet" />
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <style>
     :root {
       --orange: #FF7A1A;
@@ -142,8 +143,9 @@
     <div class="login-box">
       <div class="login-logo">🚖</div>
       <h2>لوحة إدارة تكسي سريع</h2>
-      <p>أدخل رمز الدخول للوصول إلى البيانات السحابية وإدارة الرحلات</p>
-      <input type="password" id="adminPassInput" class="input-ctrl" placeholder="رمز الإدارة (الافتراضي: admin2026)" />
+      <p>سجّل الدخول بحساب المدير للوصول إلى البيانات السحابية وإدارة الرحلات</p>
+      <input type="email" id="adminEmailInput" class="input-ctrl" placeholder="البريد الإلكتروني" autocomplete="username" style="margin-bottom:8px;" />
+      <input type="password" id="adminPassInput" class="input-ctrl" placeholder="كلمة المرور" autocomplete="current-password" style="margin-bottom:10px;" />
       <button type="button" class="btn btn-orange" style="width:100%;" id="adminLoginBtn">دخول للوحة التحكم</button>
     </div>
   </div>
@@ -177,11 +179,6 @@
         <div class="stat-sub" id="statRidesVolume">إجمالي الأجور: 0 د.ع</div>
       </div>
       <div class="stat-card">
-        <div class="stat-title">الكباتن المسجلون</div>
-        <div class="stat-val" id="statCaptains" style="color:var(--blue);">0</div>
-        <div class="stat-sub">في مجموعة captains</div>
-      </div>
-      <div class="stat-card">
         <div class="stat-title">المستخدمون المسجلون</div>
         <div class="stat-val" id="statUsers">0</div>
         <div class="stat-sub" id="statPayLaterUsers">ادفع بعدين: 0</div>
@@ -201,7 +198,6 @@
     <!-- أزرار التبويبات -->
     <nav class="tabs">
       <button type="button" class="tab-btn active" data-tab="ridesPanel">🚖 طلبات الركوب</button>
-      <button type="button" class="tab-btn" data-tab="captainsPanel">🛞 الكباتن</button>
       <button type="button" class="tab-btn" data-tab="vouchersPanel">🎟️ الكرتات والمحافظ</button>
       <button type="button" class="tab-btn" data-tab="usersPanel">👥 المستخدمون</button>
     </nav>
@@ -225,38 +221,13 @@
               <th>إلى أين</th>
               <th>الأجرة</th>
               <th>الدفع</th>
-              <th>الكابتن</th>
               <th>الحالة</th>
               <th>الوقت</th>
               <th>إجراءات</th>
             </tr>
           </thead>
           <tbody id="ridesTableBody">
-            <tr><td colspan="8" style="text-align:center;color:var(--muted);">جاري تحميل الطلبات...</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- 2. قسم الكباتن -->
-    <section class="panel" id="captainsPanel">
-      <div class="panel-head">
-        <h2>الكباتن المسجلون في النظام</h2>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>اسم الكابتن</th>
-              <th>رقم الهاتف</th>
-              <th>المركبة</th>
-              <th>الحالة</th>
-              <th>تاريخ التسجيل</th>
-              <th>إجراءات</th>
-            </tr>
-          </thead>
-          <tbody id="captainsTableBody">
-            <tr><td colspan="6" style="text-align:center;color:var(--muted);">جاري تحميل الكباتن...</td></tr>
+            <tr><td colspan="7" style="text-align:center;color:var(--muted);">جاري تحميل الطلبات...</td></tr>
           </tbody>
         </table>
       </div>
@@ -293,7 +264,6 @@
         <div>
           <label style="font-size:12px;font-weight:800;display:block;margin-bottom:4px;">نوع المحفظة</label>
           <select id="topupTargetType" class="input-ctrl" style="margin:0;">
-            <option value="captain">محفظة كابتن (cap_رقم_الهاتف)</option>
             <option value="user">محفظة زبون (usr_...)</option>
           </select>
         </div>
@@ -368,12 +338,14 @@
       measurementId: "G-N9DG0PRING"
     };
 
-    const ADMIN_PASSCODE = "admin2026";
+    // واجهة فقط: الحماية الفعلية في قواعد Firestore (isAdmin)
+    const ADMIN_EMAILS = ["aopy743@gmail.com", "aih33624@gmail.com"];
     const RIDES_COLLECTION = "طلبات_الركوب";
     const OWNER_ACCOUNT_ID = "owner_main_account";
 
     firebase.initializeApp(FIREBASE_CONFIG);
     const db = firebase.firestore();
+    const auth = firebase.auth();
 
     let allRidesCache = [];
 
@@ -395,25 +367,44 @@
       return `SR-${seg()}-${seg()}-${seg()}`;
     }
 
-    // إدارة تسجيل الدخول
+    // إدارة تسجيل الدخول (Firebase Authentication)
     const loginOverlay = document.getElementById("adminLoginOverlay");
-    if (sessionStorage.getItem("saree_admin_auth") === "true") {
-      loginOverlay.style.display = "none";
+    const loginBtn = document.getElementById("adminLoginBtn");
+    function isAdminUser(u) {
+      return !!(u && u.email && ADMIN_EMAILS.indexOf(u.email.toLowerCase()) !== -1);
     }
-
-    document.getElementById("adminLoginBtn").addEventListener("click", () => {
-      const val = document.getElementById("adminPassInput").value.trim();
-      if (val === ADMIN_PASSCODE) {
-        sessionStorage.setItem("saree_admin_auth", "true");
+    auth.onAuthStateChanged((u) => {
+      if (isAdminUser(u)) {
         loginOverlay.style.display = "none";
-        showAdminToast("مرحباً بك في لوحة إدارة تكسي سريع");
       } else {
-        showAdminToast("رمز الإدارة غير صحيح");
+        loginOverlay.style.display = "";
+        if (u) auth.signOut();
       }
     });
 
-    document.getElementById("adminLogoutBtn").addEventListener("click", () => {
-      sessionStorage.removeItem("saree_admin_auth");
+    loginBtn.addEventListener("click", async () => {
+      const email = document.getElementById("adminEmailInput").value.trim();
+      const pass = document.getElementById("adminPassInput").value;
+      if (!email || !pass) { showAdminToast("أدخل البريد وكلمة المرور"); return; }
+      loginBtn.disabled = true;
+      try {
+        const cred = await auth.signInWithEmailAndPassword(email, pass);
+        if (!isAdminUser(cred.user)) {
+          await auth.signOut();
+          showAdminToast("هذا الحساب ليس مديراً");
+        } else {
+          document.getElementById("adminPassInput").value = "";
+          showAdminToast("مرحباً بك في لوحة إدارة تكسي سريع");
+        }
+      } catch (err) {
+        showAdminToast("البريد أو كلمة المرور غير صحيحة");
+      } finally {
+        loginBtn.disabled = false;
+      }
+    });
+
+    document.getElementById("adminLogoutBtn").addEventListener("click", async () => {
+      await auth.signOut();
       location.reload();
     });
 
@@ -442,7 +433,7 @@
       const filtered = allRidesCache.filter(r => filter === "all" || r.statusKey === filter);
 
       if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);">لا توجد طلبات مطابقة حالياً.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);">لا توجد طلبات مطابقة حالياً.</td></tr>`;
         return;
       }
 
@@ -459,7 +450,6 @@
             <td>${r.to}</td>
             <td style="color:var(--blue);font-weight:900;">${formatIQD(r.fareNum)}</td>
             <td>${r.paymentMethod}</td>
-            <td>${r.captainName || "—"}</td>
             <td>${badgeMap[r.statusKey]}</td>
             <td style="font-size:11px;color:var(--muted);">${r.createdAt}</td>
             <td style="display:flex;gap:5px;flex-wrap:wrap;">
@@ -517,36 +507,6 @@
       st.style.color = "#DC2626";
     });
 
-    // 2. الاستماع للكباتن
-    db.collection("captains").onSnapshot((snap) => {
-      document.getElementById("statCaptains").textContent = snap.size;
-      const tbody = document.getElementById("captainsTableBody");
-      if (snap.empty) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);">لا يوجد كباتن مسجلون بعد.</td></tr>`;
-        return;
-      }
-      tbody.innerHTML = snap.docs.map(doc => {
-        const c = doc.data() || {};
-        const isSuspended = c.status === "suspended";
-        return `
-          <tr>
-            <td>${c.name || "—"}</td>
-            <td>${c.phone || "—"}</td>
-            <td>${c.car || "—"}</td>
-            <td><span class="badge ${isSuspended ? "b-cancelled" : "b-completed"}">${isSuspended ? "موقوف" : "نشط"}</span></td>
-            <td style="font-size:11px;color:var(--muted);">${c.registeredAt || "—"}</td>
-            <td style="display:flex;gap:6px;">
-              <button class="btn ${isSuspended ? "btn-green" : "btn-orange"}" style="padding:5px 10px;font-size:11px;"
-                onclick="toggleCaptainStatus('${doc.id}','${isSuspended ? "active" : "suspended"}')">
-                ${isSuspended ? "تفعيل" : "إيقاف"}
-              </button>
-              <button class="btn btn-light" style="padding:5px 10px;font-size:11px;" onclick="deleteDocItem('captains','${doc.id}')">حذف</button>
-            </td>
-          </tr>
-        `;
-      }).join("");
-    });
-
     // 3. الاستماع للكرتات ورصيد المالك
     db.collection("vouchers").onSnapshot((snap) => {
       let unused = 0;
@@ -588,24 +548,25 @@
 
     // 4. الاستماع للمستخدمين
     db.collection("users").onSnapshot((snap) => {
+      const docs = snap.docs.filter(d => ((d.data() || {}).role) !== "captain");
       let payLaterCount = 0;
-      snap.docs.forEach(d => { if (d.data()?.payLaterEnabled) payLaterCount++; });
-      document.getElementById("statUsers").textContent = snap.size;
+      docs.forEach(d => { if (d.data()?.payLaterEnabled) payLaterCount++; });
+      document.getElementById("statUsers").textContent = docs.length;
       document.getElementById("statPayLaterUsers").textContent = `ادفع بعدين: ${payLaterCount}`;
 
       const tbody = document.getElementById("usersTableBody");
-      if (snap.empty) {
+      if (docs.length === 0) {
         tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);">لا توجد حسابات مستخدمين مسجلة بعد.</td></tr>`;
         return;
       }
 
-      tbody.innerHTML = snap.docs.map(doc => {
+      tbody.innerHTML = docs.map(doc => {
         const u = doc.data() || {};
         const enabled = Boolean(u.payLaterEnabled);
         return `
           <tr>
             <td style="font-family:monospace;font-size:12px;">${u.userId || doc.id}</td>
-            <td>${u.role === "captain" ? "كابتن" : "زبون"}</td>
+            <td>زبون</td>
             <td><span class="badge ${enabled ? "b-completed" : "b-pending"}">${enabled ? "مفعّل" : "غير مفعّل"}</span></td>
             <td style="font-size:11px;color:var(--muted);">${u.updatedAt || "—"}</td>
             <td>
@@ -627,11 +588,6 @@
         updatedAt: new Date().toLocaleString("ar-IQ")
       });
       showAdminToast("تم تحديث حالة الرحلة إلى: " + statusAr);
-    };
-
-    window.toggleCaptainStatus = async function (id, newStatus) {
-      await db.collection("captains").doc(id).update({ status: newStatus });
-      showAdminToast(newStatus === "active" ? "تم تفعيل الكابتن" : "تم إيقاف الكابتن");
     };
 
     window.toggleUserPayLater = async function (id, enableVal) {
@@ -677,9 +633,8 @@
       showAdminToast(`تم إصدار الكرت ${code} بقيمة ${formatIQD(amount)}`);
     });
 
-    // شحن محفظة كابتن أو زبون من لوحة الإدارة
+    // شحن محفظة زبون من لوحة الإدارة
     document.getElementById("adminTopupWalletBtn").addEventListener("click", async () => {
-      const targetType = document.getElementById("topupTargetType").value;
       const rawId = document.getElementById("topupTargetId").value.trim();
       const amount = Number(document.getElementById("topupAmountInput").value || 0);
 
@@ -688,10 +643,8 @@
         return;
       }
 
-      const collectionName = targetType === "captain" ? "captain_wallets" : "wallets";
-      const docId = targetType === "captain" && !rawId.startsWith("cap_")
-        ? "cap_" + rawId.replace(/[^\d]/g, "")
-        : rawId;
+      const collectionName = "wallets";
+      const docId = rawId;
 
       const walletRef = db.collection(collectionName).doc(docId);
       const dateStr = new Date().toLocaleString("ar-IQ");
