@@ -668,17 +668,6 @@ document.addEventListener("DOMContentLoaded", function () {
     box.style.display = "flex";
   }
 
-  document.getElementById("capVoucherTier").addEventListener("change", syncWalletWarningState);
-
-  document.getElementById("copySingleVoucherBtn").addEventListener("click", function () {
-    const codeText = document.getElementById("singleVoucherCodeText");
-    const val = codeText ? codeText.textContent.trim() : "";
-    if (!val) return;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(val).catch(() => {});
-    }
-    notify("تم نسخ رمز الكرت: " + val);
-  });
 
 
   document.getElementById("redeemVoucherBtn").addEventListener("click", async () => {
