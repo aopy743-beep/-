@@ -397,7 +397,20 @@
           showAdminToast("مرحباً بك في لوحة إدارة تكسي سريع");
         }
       } catch (err) {
-        showAdminToast("البريد أو كلمة المرور غير صحيحة");
+        const code = (err && err.code) || "";
+        const msgs = {
+          "auth/invalid-email": "صيغة البريد غير صحيحة",
+          "auth/user-not-found": "هذا البريد غير موجود في Firebase Authentication",
+          "auth/wrong-password": "كلمة المرور غير صحيحة",
+          "auth/invalid-credential": "البريد أو كلمة المرور غير صحيحة، أو الحساب غير موجود في Firebase",
+          "auth/operation-not-allowed": "فعّل Email/Password من Firebase: Authentication ثم Sign-in method",
+          "auth/too-many-requests": "محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة",
+          "auth/network-request-failed": "تحقق من اتصال الإنترنت",
+          "auth/user-disabled": "هذا الحساب معطّل في Firebase",
+          "auth/invalid-api-key": "مفتاح Firebase غير صحيح في الصفحة",
+          "auth/configuration-not-found": "فعّل Authentication في Firebase أولاً"
+        };
+        showAdminToast((msgs[code] || "تعذر تسجيل الدخول") + (code ? " (" + code + ")" : ""));
       } finally {
         loginBtn.disabled = false;
       }
