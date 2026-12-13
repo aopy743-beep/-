@@ -80,6 +80,9 @@
       var reg = { name: n, phone: p, at: (prefill && prefill.at) || Date.now() };
       try { localStorage.setItem(REG_KEY, JSON.stringify(reg)); } catch (_) {}
       saveToCloud(reg); applyName(reg); ov.remove();
+      var A = window.SareeApp || {};
+      if (!prefill) { if (A.notify) A.notify("🎉 أهلاً بك في سريع", "خصم 30% على أول رحلة لك يُطبَّق تلقائياً", "welcome"); if (A.requestNotifyPermission) A.requestNotifyPermission(); }
+      if (A.refreshFirstRide) A.refreshFirstRide();
     };
     [name, phone, err, b].forEach(function (x) { box.appendChild(x); });
     if (prefill) { var c = el("button", "sg-btn", "إلغاء"); c.type = "button"; c.style.cssText = "background:#F3F4F6;color:#374151;margin-top:8px"; c.onclick = function () { ov.remove(); }; box.appendChild(c); }
