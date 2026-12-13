@@ -1216,6 +1216,28 @@ window.addEventListener("load", function () {
     if (step === "searching") setStep("pickup");
   }
 
+  const capInfoCache = {};
+  function withCaptainInfo(d, cb) {
+    if (d.captainName || !d.captainId) { cb(d); return; }
+    const id = String(d.captainId);
+    const merge = function (c) {
+      c = c || {};
+      cb(Object.assign({}, d, {
+        captainName: c.name || c.fullName || "الكابتن",
+        captainPhone: c.phone || "",
+        captainCar: [c.carType || c.car || c.carModel || c.model, c.carColor || c.color].filter(Boolean).join(" "),
+        plateNumber: c.plate || c.plateNumber || "",
+        captainPhoto: c.photo || c.avatarUrl || ""
+      }));
+    };
+    if (capInfoCache[id]) { merge(capInfoCache[id]); return; }
+    const db = getDb();
+    if (!db) { cb(d); return; }
+    db.collection("captains").doc(id).get().then(function (s) {
+      capInfoCache[id] = s.exists ? s.data() : {};
+      merge(capInfoCache[id]);
+    }).catch(function () { cb(d); });
+  }
   function applyRideStatus(d) {
     const s = d.status || "pending";
     if (s === "completed") { App.toast("اكتملت رحلتك، شكراً لاستخدامك سريع ✓"); finishRide(); return; }
@@ -1227,8 +1249,9 @@ window.addEventListener("load", function () {
     rideWasAccepted = accepted;
     rideStatus = s;
 
-    if (d["رقم الأجرة"] && Number(d["رقم الأجرة"]) !== prices[tier]) {
-      prices[tier] = Number(d["رقم الأجرة"]);
+    const fareNow = Number(d.fare || d["رقم الأجرة"]);
+    if (fareNow && fareNow !== prices[tier]) {
+      prices[tier] = fareNow;
       document.getElementById("sSumFare").textContent = App.fmtDinar(prices[tier]);
       saveRide();
     }
@@ -1240,7 +1263,7 @@ window.addEventListener("load", function () {
       ? "الكابتن في الطريق إليك"
       : "البحث عن أقرب سائق " + RIDE_NAMES[tier];
     if (accepted) {
-      renderCaptainCard(d);
+      withCaptainInfo(d, renderCaptainCard);
       if (d.captainId) startCaptainTracking(String(d.captainId));
       if (!chatUnsub) attachChat(activeRideId);
     }
@@ -1251,7 +1274,7 @@ window.addEventListener("load", function () {
     detachRideListener();
     const db = getDb();
     if (!db || !id) return;
-    rideUnsub = db.collection("طلبات_الركوب").doc(id).onSnapshot(function (doc) {
+    rideUnsub = db.collection("rides").doc(id).onSnapshot(function (doc) {
       if (id !== activeRideId) return;
       if (!doc.exists) {
         // لا نحذف الطلب المحلي إذا كانت النتيجة من الكاش فقط (انقطاع إنترنت)
@@ -1280,6 +1303,20 @@ window.addEventListener("load", function () {
         "تم إنشاؤه في": new Date().toLocaleString("ar-IQ"), "الطابع الزمني": Date.now()
       });
       activeRideId = ref.id;
+      // نسخة الطلب بصيغة تطبيق الكابتن (مجموعة rides) — هي التي يقرأها الكابتن ويحدّثها
+      try {
+        let reg = {}; try { reg = JSON.parse(localStorage.getItem("saree_customer_reg") || "{}") || {}; } catch (_) {}
+        let km = 0; try { km = kmBetween([pickupLat, pickupLng], [dropoffLat, dropoffLng]); } catch (_) {}
+        await db.collection("rides").doc(ref.id).set({
+          status: "pending", createdAt: Date.now(),
+          pickupAddress: pickupAddr, dropoffAddress: dropoffAddr,
+          pickupLat: pickupLat, pickupLng: pickupLng, dropoffLat: dropoffLat, dropoffLng: dropoffLng,
+          fare: fare, distanceKm: km ? Math.round(km * 10) / 10 : null, etaMin: km ? Math.max(3, Math.round(km * 2.5)) : null,
+          payment: payMethod === "wallet" ? "wallet" : "cash", rideClass: RIDE_NAMES[tier],
+          customerId: localStorage.getItem("saree_user_uid") || "usr_saree",
+          customerName: reg.name || "زبون", customerPhone: reg.phone || ""
+        });
+      } catch (e2) { App.toast("تم إرسال الطلب، لكن تعذر إشعار الكباتن. حاول مجدداً"); }
     } catch (e) {
       ordering = false;
       App.toast("تعذر إرسال الطلب، تحقق من الإنترنت وحاول مجدداً");
@@ -1304,6 +1341,7 @@ window.addEventListener("load", function () {
         await db.collection("طلبات_الركوب").doc(activeRideId).update({
           "رقم الأجرة": newFare, fareText: newFare.toLocaleString("en-US") + " د.ع", "مستعجل": true
         });
+        db.collection("rides").doc(activeRideId).set({ fare: newFare, rush: true }, { merge: true }).catch(function () {});
       }
     } catch (e) { App.toast("تعذرت إضافة الاستعجال، حاول مجدداً"); return; }
     isRush = true;
