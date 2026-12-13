@@ -1225,8 +1225,8 @@ window.addEventListener("load", function () {
       cb(Object.assign({}, d, {
         captainName: c.name || c.fullName || "الكابتن",
         captainPhone: c.phone || "",
-        captainCar: [c.carType || c.car || c.carModel || c.model, c.carColor || c.color].filter(Boolean).join(" "),
-        plateNumber: c.plate || c.plateNumber || "",
+        captainCar: [c.make, c.year].filter(Boolean).join(" "),
+        plateNumber: c.plate || "",
         captainPhoto: c.photo || c.avatarUrl || ""
       }));
     };
@@ -1316,7 +1316,7 @@ window.addEventListener("load", function () {
           customerId: localStorage.getItem("saree_user_uid") || "usr_saree",
           customerName: reg.name || "زبون", customerPhone: reg.phone || ""
         });
-      } catch (e2) { App.toast("تم إرسال الطلب، لكن تعذر إشعار الكباتن. حاول مجدداً"); }
+      } catch (e2) { App.toast("تعذر إشعار الكباتن: " + ((e2 && (e2.code || e2.message)) || "خطأ")); }
     } catch (e) {
       ordering = false;
       App.toast("تعذر إرسال الطلب، تحقق من الإنترنت وحاول مجدداً");
