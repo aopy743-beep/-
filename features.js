@@ -858,7 +858,7 @@ document.addEventListener("DOMContentLoaded", function () {
   bottomBar.id = "sareeBottomNav";
   bottomBar.innerHTML = `
     <button type="button" class="saree-nav-btn active" id="pNavHome"><span>🏠</span><span>الرئيسية</span></button>
-    <button type="button" class="saree-nav-btn" id="pNavDiscounts"><span>🏷️</span><span>الخصومات</span></button>
+    <button type="button" class="saree-nav-btn" id="pNavNotify"><span>🔔</span><span>الإشعارات</span></button>
   `;
   shell.appendChild(bottomBar);
 
@@ -909,7 +909,6 @@ document.addEventListener("DOMContentLoaded", function () {
   document.getElementById("patchCardsBtn").addEventListener("click", () => openPatchView("sareeCardsPatch", "pNavHome"));
 
   document.getElementById("pNavHome").addEventListener("click", () => openPatchView("sareeHomePatch", "pNavHome"));
-  document.getElementById("pNavDiscounts").addEventListener("click", () => openPatchView("sareeDiscountsPatch", "pNavDiscounts"));
 
   document.getElementById("accGoTaxiRow").addEventListener("click", () => openPatchView("customerView", "pNavHome"));
   document.getElementById("accGoCardsRow").addEventListener("click", () => openPatchView("sareeCardsPatch", "pNavAccount"));
