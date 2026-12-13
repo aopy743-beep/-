@@ -47,6 +47,7 @@ window.addEventListener("load", function () {
   let tier = "super";
   let prices = { super: 2500, saver: 2000, plus: 3000 };
   let isRush = false, payMethod = "cash";
+  let fullPrices = {}, firstRidePct = 0;
   let rideOpts = { ac: true, luggage: false };
   let activeRideId = null;
 
@@ -361,12 +362,22 @@ window.addEventListener("load", function () {
     const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(pickupLat)) * Math.cos(rad(dropoffLat)) * Math.sin(dLon / 2) ** 2;
     const km = Math.max(1, 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
     const base = Math.max(2000, Math.round((1500 + km * 450) / 250) * 250);
-    const disc = App.activePromoDiscount || 0;
-    prices = {
-      saver: Math.max(1500, base - disc),
-      super: Math.max(2000, base + 500 - disc),
-      plus: Math.max(2500, base + 1000 - disc)
-    };
+    // خصم أول رحلة: 30% (يُقرَّب لأقرب 250 دينار). كودات الخصم اليدوية متوقفة.
+    const pct = App.firstRideEligible ? 0.30 : 0;
+    fullPrices = { saver: Math.max(1500, base), super: Math.max(2000, base + 500), plus: Math.max(2500, base + 1000) };
+    prices = {};
+    Object.keys(fullPrices).forEach(function (k) {
+      prices[k] = pct ? Math.max(1000, Math.round(fullPrices[k] * (1 - pct) / 250) * 250) : fullPrices[k];
+    });
+    firstRidePct = pct;
+    try {
+      let bd = document.getElementById("sFirstBadge");
+      const host = document.querySelector(".s-tier") && document.querySelector(".s-tier").parentNode;
+      if (pct && host) {
+        if (!bd) { bd = document.createElement("div"); bd.id = "sFirstBadge"; bd.style.cssText = "background:#ECFDF5;border:1.5px solid #6EE7B7;color:#047857;border-radius:12px;padding:8px 12px;margin:0 0 8px;font-size:12px;font-weight:900;text-align:center"; host.parentNode.insertBefore(bd, host); }
+        bd.textContent = "🎉 خصم 30% على أول رحلة لك — الأسعار أدناه بعد الخصم";
+      } else if (bd) bd.remove();
+    } catch (_) {}
     document.getElementById("spSuper").textContent = App.fmtDinar(prices.super);
     document.getElementById("spSaver").textContent = App.fmtDinar(prices.saver);
     document.getElementById("spPlus").textContent = App.fmtDinar(prices.plus);
@@ -810,10 +821,8 @@ window.addEventListener("load", function () {
   document.getElementById("sClosePromo").onclick = () => document.getElementById("sPromoMod").classList.remove("open");
   document.getElementById("sApplyPromo").onclick = () => {
     const c = document.getElementById("sPromoInp").value.trim().toUpperCase();
-    if (c === "SAREE20" || c === "BAGHDAD20") {
-      App.activePromoDiscount = 500; calcFares();
-      document.getElementById("sPromoMod").classList.remove("open"); App.toast("تم تطبيق خصم 500 دينار ✓");
-    } else App.toast("رمز غير صالح (جرب SAREE20)");
+    document.getElementById("sPromoMod").classList.remove("open");
+    App.toast("كودات الخصم متوقفة — لأول رحلة خصم 30% تلقائي");
   };
 
   /* =====================================================================
@@ -1043,7 +1052,7 @@ window.addEventListener("load", function () {
         if (id !== activeRideId) return;
         const box = gid("sChatMsgs");
         box.innerHTML = "";
-        let capCount = 0;
+        let capCount = 0, lastCap = "";
         if (snap.empty) {
           const e = document.createElement("div");
           e.style.cssText = "color:#64748B;text-align:center;font-weight:700;font-size:12px;margin:auto";
@@ -1053,13 +1062,13 @@ window.addEventListener("load", function () {
         snap.forEach(function (doc) {
           const m = doc.data() || {};
           const mine = m.sender === "customer";
-          if (!mine) capCount++;
+          if (!mine) { capCount++; lastCap = m.text || ""; }
           const b = document.createElement("div");
           b.className = "s-bub " + (mine ? "me" : "cap");
           b.textContent = m.text || "";
           box.appendChild(b);
         });
-        if (chatInit && capCount > chatCapCount && !chatIsOpen) App.toast("رسالة جديدة من الكابتن 💬");
+        if (chatInit && capCount > chatCapCount && !chatIsOpen) { App.toast("رسالة جديدة من الكابتن 💬"); if (App.notify) App.notify("💬 رسالة من الكابتن", lastCap.slice(0, 80), id + ":chat:" + capCount); }
         chatInit = true;
         chatCapCount = capCount;
         if (chatIsOpen) { chatSeenCap = capCount; box.scrollTop = box.scrollHeight; }
@@ -1216,6 +1225,75 @@ window.addEventListener("load", function () {
     if (step === "searching") setStep("pickup");
   }
 
+  /* ===== نهاية الرحلة: تقييم الكابتن ===== */
+  function onTripCompleted(d) {
+    const id = activeRideId;
+    if (!id || document.getElementById("sRateMod")) return;
+    try {
+      if (!localStorage.getItem("saree_done_" + id)) {
+        localStorage.setItem("saree_done_" + id, "1");
+        localStorage.setItem("saree_rides_done", String(Number(localStorage.getItem("saree_rides_done") || 0) + 1));
+      }
+    } catch (_) {}
+    App.firstRideEligible = false; try { calcFares(); } catch (_) {}
+    if (App.notify) App.notify("✅ اكتملت رحلتك", "شكراً لاستخدامك سريع — قيّم الكابتن", id + ":completed");
+    withCaptainInfo(d, function (x) { showRating(x, id); });
+  }
+  function showRating(x, id) {
+    if (document.getElementById("sRateMod")) return;
+    let stars = 0;
+    const ov = document.createElement("div"); ov.id = "sRateMod";
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,.6);z-index:99995;display:flex;align-items:center;justify-content:center;padding:18px;direction:rtl";
+    const box = document.createElement("div");
+    box.style.cssText = "background:#fff;border-radius:22px;padding:20px 16px;width:100%;max-width:360px;text-align:center;font-family:inherit";
+    const mk = function (tag, css, txt) { const e = document.createElement(tag); if (css) e.style.cssText = css; if (txt != null) e.textContent = txt; return e; };
+    box.appendChild(mk("div", "font-size:38px", "🚖"));
+    box.appendChild(mk("div", "font-size:18px;font-weight:900;color:#1F2937;margin:4px 0", "كيف كانت رحلتك؟"));
+    box.appendChild(mk("div", "font-size:14px;font-weight:800;color:#374151", x.captainName || "الكابتن"));
+    box.appendChild(mk("div", "font-size:12px;font-weight:700;color:#6B7280;margin-bottom:10px", [x.captainCar, x.plateNumber].filter(Boolean).join(" • ")));
+    const row = mk("div", "display:flex;justify-content:center;gap:6px;margin:6px 0 10px;direction:ltr");
+    const btns = [];
+    const paint = function () { btns.forEach(function (b, i) { b.style.color = i < stars ? "#F59E0B" : "#D1D5DB"; }); };
+    for (let i = 1; i <= 5; i++) {
+      const b = mk("button", "border:0;background:none;font-size:38px;cursor:pointer;padding:0 2px;line-height:1", "★"); b.type = "button";
+      b.onclick = function () { stars = i; paint(); send.disabled = false; send.style.opacity = "1"; };
+      btns.push(b); row.appendChild(b);
+    }
+    paint(); box.appendChild(row);
+    const note = mk("textarea", "width:100%;box-sizing:border-box;border:1.5px solid #E5E7EB;border-radius:14px;padding:10px;font:inherit;font-size:14px;min-height:78px;resize:none;margin-bottom:10px;text-align:right");
+    note.maxLength = 300; note.placeholder = "ملاحظاتك عن الرحلة (اختياري)"; box.appendChild(note);
+    const send = mk("button", "width:100%;padding:13px;border:0;border-radius:14px;background:#FF6B00;color:#fff;font:inherit;font-weight:900;font-size:15px;opacity:.5;cursor:pointer", "إرسال التقييم");
+    send.type = "button"; send.disabled = true;
+    const skip = mk("button", "width:100%;padding:11px;border:0;border-radius:14px;background:#F3F4F6;color:#374151;font:inherit;font-weight:800;margin-top:8px;cursor:pointer", "تخطي");
+    skip.type = "button";
+    const done = function () { ov.remove(); if (activeRideId === id) finishRide(); };
+    send.onclick = function () {
+      send.disabled = true; send.textContent = "جاري الإرسال...";
+      const db = getDb(); let reg = {}; try { reg = JSON.parse(localStorage.getItem("saree_customer_reg") || "{}") || {}; } catch (_) {}
+      const nt = note.value.trim().slice(0, 300);
+      if (db) {
+        db.collection("ratings").add({ rideId: id, captainId: x.captainId || null, captainName: x.captainName || "", stars: stars, note: nt, customerId: localStorage.getItem("saree_user_uid") || "usr_saree", customerPhone: reg.phone || "", createdAt: Date.now() }).catch(function () {});
+        db.collection("rides").doc(id).set({ rating: stars, ratingNote: nt, ratedAt: Date.now() }, { merge: true }).catch(function () {});
+      }
+      App.toast("شكراً لتقييمك ⭐"); done();
+    };
+    skip.onclick = done;
+    box.appendChild(send); box.appendChild(skip); ov.appendChild(box); document.body.appendChild(ov);
+  }
+
+  /* ===== أهلية خصم أول رحلة (30%) ===== */
+  App.firstRideEligible = false;
+  App.refreshFirstRide = function () {
+    let reg = {}; try { reg = JSON.parse(localStorage.getItem("saree_customer_reg") || "{}") || {}; } catch (_) {}
+    if (!reg.phone || Number(localStorage.getItem("saree_rides_done") || 0) > 0) { App.firstRideEligible = false; try { calcFares(); } catch (_) {} return; }
+    const db = getDb(); if (!db) return;
+    db.collection("rides").where("customerPhone", "==", reg.phone).where("status", "==", "completed").limit(1).get().then(function (s) {
+      App.firstRideEligible = s.empty;
+      try { calcFares(); } catch (_) {}
+    }).catch(function () {});
+  };
+  App.refreshFirstRide();
+
   const capInfoCache = {};
   function withCaptainInfo(d, cb) {
     if (d.captainName || !d.captainId) { cb(d); return; }
@@ -1240,11 +1318,21 @@ window.addEventListener("load", function () {
   }
   function applyRideStatus(d) {
     const s = d.status || "pending";
-    if (s === "completed") { App.toast("اكتملت رحلتك، شكراً لاستخدامك سريع ✓"); finishRide(); return; }
+    if (s === "completed") { onTripCompleted(d); return; }
     if (s === "cancelled") { App.toast("تم إلغاء الطلب"); finishRide(); return; }
 
     const accepted = s !== "pending";
-    if (accepted && !rideWasAccepted) App.toast("قبل الكابتن " + (d.captainName || "") + " طلبك 🚖");
+    if (accepted && !rideWasAccepted) {
+      const rid = activeRideId;
+      withCaptainInfo(d, function (x) {
+        const nm = x.captainName || "الكابتن";
+        App.toast("قبل الكابتن " + nm + " طلبك 🚖");
+        if (App.notify) App.notify("🚖 قبل الكابتن طلبك", nm + (x.captainCar ? " • " + x.captainCar : "") + (x.plateNumber ? " • " + x.plateNumber : ""), rid + ":accepted");
+      });
+    }
+    if (!accepted && rideWasAccepted && App.notify) App.notify("⚠️ الكابتن ألغى الرحلة", "نبحث لك عن كابتن آخر", activeRideId + ":re:" + Date.now());
+    if (accepted && d.arrivedAt && App.notify) App.notify("📍 وصل الكابتن", "الكابتن بانتظارك في نقطة الانطلاق", activeRideId + ":arrived");
+    if (accepted && d.startedAt && App.notify) App.notify("🛣️ بدأت رحلتك", "نتمنى لك رحلة سعيدة", activeRideId + ":started");
     const changed = accepted !== rideWasAccepted;
     rideWasAccepted = accepted;
     rideStatus = s;
@@ -1298,6 +1386,7 @@ window.addEventListener("load", function () {
         "من": pickupAddr, "إلى": dropoffAddr, "فئة الرحلة": RIDE_NAMES[tier],
         "رقم الأجرة": fare, fareText: fare.toLocaleString("en-US") + " د.ع",
         "مستعجل": false, "طريقة الدفع": payMethod === "wallet" ? "المحفظة" : "نقداً",
+        "خصم أول رحلة": firstRidePct ? Math.max(0, (fullPrices[tier] || fare) - fare) : 0,
         "خيارات الرحلة": rideOpts, "الحالة": "معلق", status: "pending", "المرحلة": "pending",
         "إحداثيات العميل": new Array(pickupLat, pickupLng), "إحداثيات نقطة الإسقاط": new Array(dropoffLat, dropoffLng),
         "تم إنشاؤه في": new Date().toLocaleString("ar-IQ"), "الطابع الزمني": Date.now()
@@ -1313,6 +1402,7 @@ window.addEventListener("load", function () {
           pickupLat: pickupLat, pickupLng: pickupLng, dropoffLat: dropoffLat, dropoffLng: dropoffLng,
           fare: fare, distanceKm: km ? Math.round(km * 10) / 10 : null, etaMin: km ? Math.max(3, Math.round(km * 2.5)) : null,
           payment: payMethod === "wallet" ? "wallet" : "cash", rideClass: RIDE_NAMES[tier],
+          originalFare: fullPrices[tier] || fare, discountAmount: firstRidePct ? Math.max(0, (fullPrices[tier] || fare) - fare) : 0, discountType: firstRidePct ? "first_ride_30" : "",
           customerId: localStorage.getItem("saree_user_uid") || "usr_saree",
           customerName: reg.name || "زبون", customerPhone: reg.phone || ""
         });
