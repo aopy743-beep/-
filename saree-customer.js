@@ -224,6 +224,7 @@ window.addEventListener("load", function () {
             <div class="s-cap-info">
               <strong id="sCapName" style="display:block;font-size:15px;color:#111827"></strong>
               <span id="sCapCar" style="font-size:12px;color:#374151;font-weight:700"></span>
+              <span id="sCapPhone" dir="ltr" style="display:block;font-size:12px;color:#374151;font-weight:700;text-align:right"></span>
             </div>
             <div class="s-cap-act">
               <button type="button" class="s-cap-ibtn chat" id="sCapChat" title="مراسلة الكابتن">💬<i class="s-cap-dot" id="sChatDot">0</i></button>
@@ -920,7 +921,7 @@ window.addEventListener("load", function () {
 
   function renderCaptainCard(d) {
     gid("sCapName").textContent = d.captainName || "كابتن سريع";
-    gid("sCapCar").textContent = realVal(d.carType || d.captainCar) || "مركبة سريع";
+    gid("sCapCar").textContent = "🚗 " + (realVal(d.carType || d.captainCar) || "مركبة سريع");
     // صورة الكابتن
     const av = gid("sCapAvatar");
     const photo = d.avatarUrl || d.captainPhoto || "";
@@ -946,6 +947,7 @@ window.addEventListener("load", function () {
     const ph = String(d.captainPhone || "").replace(/[^\d+]/g, "");
     call.href = ph ? "tel:" + ph : "#";
     call.style.display = ph ? "flex" : "none";
+    gid("sCapPhone").textContent = ph ? "📞 " + ph : "";
     gid("sChatTitle").textContent = "مراسلة " + (d.captainName || "الكابتن");
   }
 
