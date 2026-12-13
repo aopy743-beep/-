@@ -763,7 +763,14 @@ window.addEventListener("load", function () {
     dropoffAddr = item.name;
     dropoffLat = Number(item.lat);
     dropoffLng = Number(item.lng);
-    setStep("tiers");
+    // تأكيد نقطة الوصول: نعرض المكان على الخريطة ليراجعه الزبون قبل عرض الأسعار والطلب
+    setStep("pin");
+    const pt = document.getElementById("sPinText"); if (pt) pt.value = item.name;
+    if (sMap) {
+      progMove = true;
+      sMap.setView(new Array(dropoffLat, dropoffLng), 16, { animate: false });
+      setTimeout(() => { progMove = false; sMap.invalidateSize(); }, 700);
+    }
   };
 
   /* ----- البحث في «من أين؟» (لم يكن له بحث من قبل) ----- */
@@ -1373,15 +1380,18 @@ window.addEventListener("load", function () {
     }, function () { /* أخطاء الشبكة: نُبقي الطلب كما هو */ });
   }
 
-  document.getElementById("sOrderBtn").onclick = async () => {
+  document.getElementById("sOrderBtn").onclick = () => {
     if (ordering || activeRideId) return;
+    const db = getDb();
+    if (!db) { App.toast("تعذر الاتصال بالخدمة، تحقق من الإنترنت وحاول مجدداً"); return; }
     ordering = true;
     const fare = prices[tier];
     isRush = false;
-    const db = getDb();
-    try {
-      if (!db) throw new Error("no-db");
-      const ref = await db.collection("طلبات_الركوب").add({
+    // معرّف الطلب يُنشأ محلياً: نغيّر الشاشة فوراً دون انتظار الشبكة، والكتابة في المجموعتين تتم بالتوازي
+    const rid = db.collection("طلبات_الركوب").doc().id;
+    let reg = {}; try { reg = JSON.parse(localStorage.getItem("saree_customer_reg") || "{}") || {}; } catch (_) {}
+    let km = 0; try { km = kmBetween([pickupLat, pickupLng], [dropoffLat, dropoffLng]); } catch (_) {}
+    const mainData = {
         "معرف العميل": localStorage.getItem("saree_user_uid") || "usr_saree",
         "من": pickupAddr, "إلى": dropoffAddr, "فئة الرحلة": RIDE_NAMES[tier],
         "رقم الأجرة": fare, fareText: fare.toLocaleString("en-US") + " د.ع",
@@ -1390,13 +1400,8 @@ window.addEventListener("load", function () {
         "خيارات الرحلة": rideOpts, "الحالة": "معلق", status: "pending", "المرحلة": "pending",
         "إحداثيات العميل": new Array(pickupLat, pickupLng), "إحداثيات نقطة الإسقاط": new Array(dropoffLat, dropoffLng),
         "تم إنشاؤه في": new Date().toLocaleString("ar-IQ"), "الطابع الزمني": Date.now()
-      });
-      activeRideId = ref.id;
-      // نسخة الطلب بصيغة تطبيق الكابتن (مجموعة rides) — هي التي يقرأها الكابتن ويحدّثها
-      try {
-        let reg = {}; try { reg = JSON.parse(localStorage.getItem("saree_customer_reg") || "{}") || {}; } catch (_) {}
-        let km = 0; try { km = kmBetween([pickupLat, pickupLng], [dropoffLat, dropoffLng]); } catch (_) {}
-        await db.collection("rides").doc(ref.id).set({
+    };
+    const rideData = {
           status: "pending", createdAt: Date.now(),
           pickupAddress: pickupAddr, dropoffAddress: dropoffAddr,
           pickupLat: pickupLat, pickupLng: pickupLng, dropoffLat: dropoffLat, dropoffLng: dropoffLng,
@@ -1405,21 +1410,27 @@ window.addEventListener("load", function () {
           originalFare: fullPrices[tier] || fare, discountAmount: firstRidePct ? Math.max(0, (fullPrices[tier] || fare) - fare) : 0, discountType: firstRidePct ? "first_ride_30" : "",
           customerId: localStorage.getItem("saree_user_uid") || "usr_saree",
           customerName: reg.name || "زبون", customerPhone: reg.phone || ""
-        });
-      } catch (e2) { App.toast("تعذر إشعار الكباتن: " + ((e2 && (e2.code || e2.message)) || "خطأ")); }
-    } catch (e) {
-      ordering = false;
-      App.toast("تعذر إرسال الطلب، تحقق من الإنترنت وحاول مجدداً");
-      return;
-    }
+    };
+    activeRideId = rid;
     rideWasAccepted = false;
     rideStatus = "pending";
     saveRide();
     fillSearchSummary();
     setStep("searching");
-    attachRideListener(activeRideId);
-    ordering = false;
     App.toast("جاري البحث عن أقرب سائق سريع...");
+    const pMain = db.collection("طلبات_الركوب").doc(rid).set(mainData);
+    const pRides = db.collection("rides").doc(rid).set(rideData).catch(function (e2) {
+      App.toast("تعذر إشعار الكباتن: " + ((e2 && (e2.code || e2.message)) || "خطأ"));
+    });
+    Promise.all([pMain, pRides]).then(function () {
+      if (activeRideId === rid) attachRideListener(rid);
+      ordering = false;
+    }).catch(function () {
+      // فشل الإرسال: نعيد الزبون إلى شاشة الأسعار ليحاول من جديد
+      if (activeRideId === rid) { clearRideStore(); activeRideId = null; rideStatus = "pending"; setStep("tiers"); }
+      ordering = false;
+      App.toast("تعذر إرسال الطلب، تحقق من الإنترنت وحاول مجدداً");
+    });
   };
 
   document.getElementById("sRushBtn").onclick = async function () {
