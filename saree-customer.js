@@ -1254,12 +1254,43 @@ window.addEventListener("load", function () {
     const ov = document.createElement("div"); ov.id = "sRateMod";
     ov.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,.6);z-index:99995;display:flex;align-items:center;justify-content:center;padding:18px;direction:rtl";
     const box = document.createElement("div");
-    box.style.cssText = "background:#fff;border-radius:22px;padding:20px 16px;width:100%;max-width:360px;text-align:center;font-family:inherit";
+    box.style.cssText = "background:#fff;border-radius:22px;padding:20px 16px;width:100%;max-width:360px;max-height:92vh;overflow:auto;text-align:center;font-family:inherit";
     const mk = function (tag, css, txt) { const e = document.createElement(tag); if (css) e.style.cssText = css; if (txt != null) e.textContent = txt; return e; };
     box.appendChild(mk("div", "font-size:38px", "🚖"));
     box.appendChild(mk("div", "font-size:18px;font-weight:900;color:#1F2937;margin:4px 0", "كيف كانت رحلتك؟"));
     box.appendChild(mk("div", "font-size:14px;font-weight:800;color:#374151", x.captainName || "الكابتن"));
     box.appendChild(mk("div", "font-size:12px;font-weight:700;color:#6B7280;margin-bottom:10px", [x.captainCar, x.plateNumber].filter(Boolean).join(" • ")));
+    // ملخص الرحلة
+    (function () {
+      const pad = function (n) { return String(n).padStart(2, "0"); };
+      const when = new Date(Number(x.completedAt) || Number(x.createdAt) || Date.now());
+      const hr = when.getHours(), h12 = hr % 12 || 12;
+      const dateTxt = pad(when.getDate()) + "/" + pad(when.getMonth() + 1) + "/" + when.getFullYear();
+      const timeTxt = h12 + ":" + pad(when.getMinutes()) + " " + (hr < 12 ? "ص" : "م");
+      const fare = Number(x.fare || x["رقم الأجرة"] || 0);
+      const disc = Number(x.discountAmount || x["خصم أول رحلة"] || 0);
+      const money = function (n) { return Number(n).toLocaleString("en-US") + " د.ع"; };
+      const pay = (x.payment === "wallet" || x["طريقة الدفع"] === "المحفظة") ? "المحفظة" : "نقداً";
+      const svc = x.rideClass || x["فئة الرحلة"] || "";
+      const rows = [
+        ["رمز الرحلة", "SR-" + String(id).slice(-6).toUpperCase()],
+        ["التاريخ", dateTxt],
+        ["الوقت", timeTxt],
+        ["مكان الانطلاق", x.pickupAddress || x["من"] || "—"],
+        ["مكان الوصول", x.dropoffAddress || x["إلى"] || "—"],
+        ["نوع الخدمة", svc || "—"],
+        ["المبلغ المدفوع", (fare ? money(fare) : "—") + " (" + pay + ")"]
+      ];
+      if (disc > 0) rows.splice(6, 0, ["خصم أول رحلة", "-" + money(disc)]);
+      const card = mk("div", "background:#F9FAFB;border-radius:14px;padding:8px 12px;margin:0 0 12px;text-align:right");
+      rows.forEach(function (r, i) {
+        const line = mk("div", "display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:12px" + (i ? ";border-top:1px solid #ECEEF2" : ""));
+        line.appendChild(mk("span", "color:#6B7280;font-weight:700;flex-shrink:0", r[0]));
+        line.appendChild(mk("span", "color:#1F2937;font-weight:800;text-align:left;word-break:break-word", r[1]));
+        card.appendChild(line);
+      });
+      box.appendChild(card);
+    })();
     const row = mk("div", "display:flex;justify-content:center;gap:6px;margin:6px 0 10px;direction:ltr");
     const btns = [];
     const paint = function () { btns.forEach(function (b, i) { b.style.color = i < stars ? "#F59E0B" : "#D1D5DB"; }); };
