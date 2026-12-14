@@ -27,7 +27,7 @@
     document.body.appendChild(ov);
   }
 
-  var CAPTAIN_SEL = "#patchCaptainBtn";
+  var CAPTAIN_SEL = "#patchCaptainBtn,[data-captain-ad]";
   var SOON_SEL = "#patchLaterBtn,#patchCardsBtn,#accGoCardsRow,#anGoCards,#aGoCards";
   document.addEventListener("click", function (e) {
     var t = e.target; if (!t || !t.closest) return;
