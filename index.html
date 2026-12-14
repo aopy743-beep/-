@@ -543,17 +543,11 @@
 
 <div class="app-shell">
   <!-- الشريط العلوي -->
-  <header class="top-header">
+  <header class="top-header" style="justify-content:center">
     <div class="brand-box" onclick="goHomeView()">
-      <div class="brand-logo">سريع</div>
-      <div class="brand-title">
-        <h1>تطبيق تكسي سريع</h1>
-      </div>
+      <img src="taxi-fast-icon-192.png" alt="سريع" style="width:58px;height:58px;border-radius:14px;object-fit:contain;display:block">
     </div>
-    <div class="status-pill" id="rolePill">
-      <span class="pulse-dot"></span>
-      <span id="roleLabel">وضع الزبون</span>
-    </div>
+    <div class="status-pill" id="rolePill" style="display:none"><span class="pulse-dot"></span><span id="roleLabel">وضع الزبون</span></div>
   </header>
 
   <!-- 1. الشاشة الرئيسية (مطابقة للصورة) -->
@@ -1112,6 +1106,7 @@
   <script src="live-patch.js?v=3"></script>
   <script src="saree-customer.js?v=12"></script>
   <script src="saree-notify.js?v=1"></script>
+  <script src="saree-home.js?v=1"></script>
   <script src="saree-gate.js?v=3"></script>
 </body>
 </html>
