@@ -1302,6 +1302,13 @@ window.addEventListener("load", function () {
     paint(); box.appendChild(row);
     const note = mk("textarea", "width:100%;box-sizing:border-box;border:1.5px solid #E5E7EB;border-radius:14px;padding:10px;font:inherit;font-size:14px;min-height:78px;resize:none;margin-bottom:10px;text-align:right");
     note.maxLength = 300; note.placeholder = "ملاحظاتك عن الرحلة (اختياري)"; box.appendChild(note);
+    const cl = mk("label", "display:flex;align-items:center;gap:8px;justify-content:center;font-size:13px;font-weight:800;color:#B91C1C;margin:0 0 8px;cursor:pointer");
+    const cb = document.createElement("input"); cb.type = "checkbox"; cl.appendChild(cb); cl.appendChild(document.createTextNode("⚠️ تقديم شكوى على الكابتن"));
+    const cs = document.createElement("select");
+    cs.style.cssText = "display:none;width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #FCA5A5;border-radius:12px;font:inherit;margin-bottom:10px";
+    ["سلوك غير لائق", "تأخر الكابتن", "قيادة متهورة", "السيارة غير نظيفة", "طلب مبلغاً إضافياً", "أخرى"].forEach(function (o) { const op = document.createElement("option"); op.textContent = o; cs.appendChild(op); });
+    cb.onchange = function () { cs.style.display = cb.checked ? "block" : "none"; };
+    box.appendChild(cl); box.appendChild(cs);
     const send = mk("button", "width:100%;padding:13px;border:0;border-radius:14px;background:#FF6B00;color:#fff;font:inherit;font-weight:900;font-size:15px;opacity:.5;cursor:pointer", "إرسال التقييم");
     send.type = "button"; send.disabled = true;
     const skip = mk("button", "width:100%;padding:11px;border:0;border-radius:14px;background:#F3F4F6;color:#374151;font:inherit;font-weight:800;margin-top:8px;cursor:pointer", "تخطي");
@@ -1312,8 +1319,8 @@ window.addEventListener("load", function () {
       const db = getDb(); let reg = {}; try { reg = JSON.parse(localStorage.getItem("saree_customer_reg") || "{}") || {}; } catch (_) {}
       const nt = note.value.trim().slice(0, 300);
       if (db) {
-        db.collection("ratings").add({ rideId: id, captainId: x.captainId || null, captainName: x.captainName || "", stars: stars, note: nt, customerId: localStorage.getItem("saree_user_uid") || "usr_saree", customerPhone: reg.phone || "", createdAt: Date.now() }).catch(function () {});
-        db.collection("rides").doc(id).set({ rating: stars, ratingNote: nt, ratedAt: Date.now() }, { merge: true }).catch(function () {});
+        db.collection("ratings").add({ rideId: id, captainId: x.captainId || null, captainName: x.captainName || "", stars: stars, note: nt, customerId: localStorage.getItem("saree_user_uid") || "usr_saree", customerPhone: reg.phone || "", createdAt: Date.now(), complaint: cb.checked, complaintType: cb.checked ? cs.value : "" }).catch(function () {});
+        db.collection("rides").doc(id).set({ rating: stars, ratingNote: nt, ratedAt: Date.now(), complaint: cb.checked }, { merge: true }).catch(function () {});
       }
       App.toast("شكراً لتقييمك ⭐"); done();
     };
