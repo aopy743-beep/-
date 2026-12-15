@@ -1340,6 +1340,14 @@ window.addEventListener("load", function () {
     }).catch(function () {});
   };
   App.refreshFirstRide();
+  // نبضة حياة: تثبت للكباتن أن الطلب ما زال نشطاً (الطلبات المتروكة تختفي من عندهم تلقائياً)
+  function pingAlive() {
+    if (!activeRideId || rideWasAccepted) return;
+    const db = getDb(); if (!db) return;
+    db.collection("rides").doc(activeRideId).update({ alive: Date.now() }).catch(function () {});
+  }
+  setInterval(pingAlive, 20000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) pingAlive(); });
 
   const capInfoCache = {};
   function withCaptainInfo(d, cb) {
@@ -1442,7 +1450,7 @@ window.addEventListener("load", function () {
         "تم إنشاؤه في": new Date().toLocaleString("ar-IQ"), "الطابع الزمني": Date.now()
     };
     const rideData = {
-          status: "pending", createdAt: Date.now(),
+          status: "pending", alive: Date.now(), createdAt: Date.now(),
           pickupAddress: pickupAddr, dropoffAddress: dropoffAddr,
           pickupLat: pickupLat, pickupLng: pickupLng, dropoffLat: dropoffLat, dropoffLng: dropoffLng,
           fare: fare, distanceKm: km ? Math.round(km * 10) / 10 : null, etaMin: km ? Math.max(3, Math.round(km * 2.5)) : null,
