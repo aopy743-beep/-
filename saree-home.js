@@ -38,6 +38,19 @@
     '.sad2 .b{font-size:21px;color:#FFE066}.sad2 .lg{width:84px;height:84px;border-radius:50%;background:#fff;padding:4px;flex-shrink:0;object-fit:contain}' +
     '#patchTaxiBtn>span:first-child,#patchFoodBtn>span:first-child{display:flex;align-items:center;justify-content:center;font-size:0!important;min-height:50px}';
 
+
+  var MAPCSS = '#sareeCustomerScreen .leaflet-tile-pane{filter:saturate(1.15) brightness(1.03) contrast(1.02)}' +
+    '#sareeCustomerScreen .leaflet-control-attribution{background:rgba(255,255,255,.65)!important;border-radius:8px 0 0 0;font-size:9px;padding:1px 6px}' +
+    '#sareeCustomerScreen::before{content:"";position:absolute;left:0;right:0;top:0;height:96px;background:linear-gradient(180deg,rgba(255,255,255,.75),rgba(255,255,255,0));z-index:500;pointer-events:none}' +
+    '.s-top-btns>*{box-shadow:0 8px 22px rgba(15,23,42,.22)!important;border:0!important}' +
+    '.s-sheet{border-radius:30px 30px 0 0!important;box-shadow:0 -14px 40px rgba(15,23,42,.20)!important}' +
+    '.s-handle{width:44px!important;height:5px!important;border-radius:3px!important;background:#D8DCE3!important}' +
+    '.s-sheet .s-item{background:#fff;border:1px solid #F0F1F4!important;border-radius:16px;margin:0 0 9px;padding:13px 14px!important;box-shadow:0 3px 10px rgba(15,23,42,.06);transition:transform .12s,background .12s}' +
+    '.s-sheet .s-item:active{transform:scale(.985);background:#FFF7F0}' +
+    '.s-chip{border-radius:999px!important;border-color:#E5E7EB!important;box-shadow:0 3px 8px rgba(15,23,42,.07);padding:8px 14px!important}' +
+    '.s-sheet input{border-radius:16px!important;box-shadow:inset 0 1px 3px rgba(15,23,42,.06)}' +
+    '.s-sheet .s-btn{border-radius:18px!important;box-shadow:0 10px 22px rgba(30,58,138,.28)}' +
+    '#sareeCustomerScreen .s-pin,#sareeCustomerScreen .s-car-pin{filter:drop-shadow(0 6px 6px rgba(0,0,0,.28))}';
   function apply() {
     var tx = document.querySelector("#patchTaxiBtn > span"); if (tx && !tx.dataset.sv) { tx.innerHTML = TAXI; tx.dataset.sv = "1"; }
     var fd = document.querySelector("#patchFoodBtn > span"); if (fd && !fd.dataset.sv) { fd.innerHTML = FOOD; fd.dataset.sv = "1"; }
@@ -50,7 +63,7 @@
       home.appendChild(ads);
     }
   }
-  var st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
+  var st = document.createElement("style"); st.textContent = CSS + MAPCSS; document.head.appendChild(st);
   document.addEventListener("click", function (e) {
     var t = e.target; if (t && t.closest && t.closest("[data-taxi-ad]")) { var b = document.getElementById("patchTaxiBtn"); if (b) b.click(); }
   });
