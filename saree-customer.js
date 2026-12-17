@@ -307,18 +307,18 @@ window.addEventListener("load", function () {
     if (typeof L === "undefined") return;
     if (!sMap) {
       sMap = L.map("sareeMapDiv", { zoomControl: false }).setView(new Array(pickupLat, pickupLng), 15);
-      const osmLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "© OpenStreetMap",
-        maxZoom: 19
+      // خريطة أنظف وأجمل (CARTO Voyager) مع رجوع تلقائي إلى OpenStreetMap عند تعذّر التحميل
+      const osmLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+        subdomains: "abcd",
+        attribution: "© OpenStreetMap · © CARTO",
+        maxZoom: 20
       });
-      let tileFallbackUsed = false;
+      let tileFallbackUsed = false, tileErrs = 0;
       osmLayer.on("tileerror", function () {
-        if (tileFallbackUsed) return;
+        if (tileFallbackUsed || ++tileErrs < 6) return;
         tileFallbackUsed = true;
-        L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-          subdomains: "abcd",
-          maxZoom: 19
-        }).addTo(sMap);
+        sMap.removeLayer(osmLayer);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(sMap);
       });
       osmLayer.addTo(sMap);
 
@@ -1334,8 +1334,11 @@ window.addEventListener("load", function () {
     let reg = {}; try { reg = JSON.parse(localStorage.getItem("saree_customer_reg") || "{}") || {}; } catch (_) {}
     if (!reg.phone || Number(localStorage.getItem("saree_rides_done") || 0) > 0) { App.firstRideEligible = false; try { calcFares(); } catch (_) {} return; }
     const db = getDb(); if (!db) return;
-    db.collection("rides").where("customerPhone", "==", reg.phone).where("status", "==", "completed").limit(1).get().then(function (s) {
-      App.firstRideEligible = s.empty;
+    const cid = reg.cid || localStorage.getItem("saree_cid") || "";
+    const q1 = db.collection("rides").where("customerPhone", "==", reg.phone).where("status", "==", "completed").limit(1).get();
+    const q2 = cid ? db.collection("rides").where("customerCid", "==", cid).where("status", "==", "completed").limit(1).get() : Promise.resolve({ empty: true });
+    Promise.all([q1, q2]).then(function (res) {
+      App.firstRideEligible = res[0].empty && res[1].empty;
       try { calcFares(); } catch (_) {}
     }).catch(function () {});
   };
@@ -1450,7 +1453,7 @@ window.addEventListener("load", function () {
         "تم إنشاؤه في": new Date().toLocaleString("ar-IQ"), "الطابع الزمني": Date.now()
     };
     const rideData = {
-          status: "pending", alive: Date.now(), createdAt: Date.now(),
+          status: "pending", alive: Date.now(), customerCid: reg.cid || localStorage.getItem("saree_cid") || "", createdAt: Date.now(),
           pickupAddress: pickupAddr, dropoffAddress: dropoffAddr,
           pickupLat: pickupLat, pickupLng: pickupLng, dropoffLat: dropoffLat, dropoffLng: dropoffLng,
           fare: fare, distanceKm: km ? Math.round(km * 10) / 10 : null, etaMin: km ? Math.max(3, Math.round(km * 2.5)) : null,
