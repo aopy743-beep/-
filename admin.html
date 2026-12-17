@@ -200,6 +200,7 @@
       <button type="button" class="tab-btn active" data-tab="ridesPanel">🚖 طلبات الركوب</button>
       <button type="button" class="tab-btn" data-tab="vouchersPanel">🎟️ الكرتات والمحافظ</button>
       <button type="button" class="tab-btn" data-tab="usersPanel">👥 المستخدمون</button>
+      <button type="button" class="tab-btn" data-tab="customersPanel">🪪 الزبائن وسجل التعديل</button>
     </nav>
 
     <!-- 1. قسم طلبات الركوب -->
@@ -318,6 +319,22 @@
           <tbody id="usersTableBody">
             <tr><td colspan="5" style="text-align:center;color:var(--muted);">جاري تحميل المستخدمين...</td></tr>
           </tbody>
+        </table>
+      </div>
+    </section>
+    <section class="panel" id="customersPanel">
+      <div class="panel-head"><h2>سجل تعديل حسابات الزبائن</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>الوقت</th><th>الحدث</th><th>الزبون</th><th>التفاصيل</th><th>الجهاز</th></tr></thead>
+          <tbody id="editsBody"><tr><td colspan="5" style="text-align:center;color:var(--muted);">جاري التحميل...</td></tr></tbody>
+        </table>
+      </div>
+      <div class="panel-head" style="margin-top:18px"><h2>الزبائن المسجّلون (محفوظون بالرقم)</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>الاسم الحالي</th><th>الهاتف</th><th>أرقام سابقة</th><th>تاريخ التسجيل</th><th>آخر تعديل</th></tr></thead>
+          <tbody id="custBody"><tr><td colspan="5" style="text-align:center;color:var(--muted);">جاري التحميل...</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -571,6 +588,44 @@
       const bal = doc.exists ? Number(doc.data().balance || 0) : 0;
       document.getElementById("statOwnerBalance").textContent = formatIQD(bal);
     });
+
+    // 3.5 الزبائن المحفوظون وسجل التعديلات
+    const escA = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const fmtT = (ts) => ts ? new Date(ts).toLocaleString("ar-IQ", { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+    let CUSTS = {};
+    const EDIT_LBL = {
+      register: "تسجيل جديد", restore: "استرجاع حساب بنفس الرقم",
+      name_mismatch: "⚠️ تسجيل باسم مختلف على رقم مسجّل",
+      edit_name: "✏️ تعديل الاسم", edit_phone: "📞 تعديل الرقم"
+    };
+    db.collection("customers").onSnapshot((snap) => {
+      CUSTS = {};
+      const rows = [];
+      snap.forEach((d) => { const c = d.data() || {}; CUSTS[d.id] = c; if (!c.aliasOf) rows.push(c); });
+      rows.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      document.getElementById("custBody").innerHTML = rows.length ? rows.map((c) => `<tr>
+        <td><b>${escA(c.name)}</b></td><td dir="ltr">${escA(c.phone)}</td>
+        <td dir="ltr" style="font-size:11px">${escA((c.phones || []).filter((x) => x !== c.phone).join(" · ")) || "—"}</td>
+        <td style="font-size:11px">${fmtT(c.createdAt)}</td><td style="font-size:11px">${fmtT(c.updatedAt)}</td></tr>`).join("")
+        : `<tr><td colspan="5" style="text-align:center;color:var(--muted);">لا يوجد زبائن مسجّلون بعد</td></tr>`;
+    }, () => { document.getElementById("custBody").innerHTML = `<tr><td colspan="5" style="text-align:center;color:#DC2626">تعذر القراءة — تحقق من قواعد Firestore</td></tr>`; });
+    db.collection("customer_edits").orderBy("ts", "desc").limit(300).onSnapshot((snap) => {
+      const body = document.getElementById("editsBody");
+      if (snap.empty) { body.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);">لا توجد تعديلات مسجّلة</td></tr>`; return; }
+      body.innerHTML = snap.docs.map((d) => {
+        const e = d.data() || {}, main = CUSTS[e.cid] || {};
+        let det = "";
+        if (e.type === "edit_name") det = `${escA(e.oldName)} ← <b>${escA(e.newName)}</b>`;
+        else if (e.type === "edit_phone") det = `<span dir="ltr">${escA(e.oldPhone)}</span> ← <b dir="ltr">${escA(e.newPhone)}</b>`;
+        else if (e.type === "name_mismatch") det = `كتب: <b>${escA(e.typedName)}</b> · المسجّل: <b>${escA(e.oldName)}</b>`;
+        else if (e.type === "register") det = `الاسم: ${escA(e.newName)}`;
+        else det = `الاسم المسجّل: ${escA(e.oldName)}`;
+        const bad = e.type === "name_mismatch";
+        return `<tr style="${bad ? "background:#FEF2F2" : ""}"><td style="font-size:11px">${fmtT(e.ts)}</td><td>${EDIT_LBL[e.type] || escA(e.type)}</td>
+          <td><b>${escA(main.name || e.oldName || e.newName || e.typedName || "—")}</b><br><span dir="ltr" style="font-size:11px">${escA(e.newPhone || e.phone || main.phone || "")}</span></td>
+          <td>${det}</td><td style="font-family:monospace;font-size:10px">${escA(e.uid || "")}</td></tr>`;
+      }).join("");
+    }, () => { document.getElementById("editsBody").innerHTML = `<tr><td colspan="5" style="text-align:center;color:#DC2626">تعذر القراءة — تحقق من قواعد Firestore</td></tr>`; });
 
     // 4. الاستماع للمستخدمين
     db.collection("users").onSnapshot((snap) => {
