@@ -307,18 +307,17 @@ window.addEventListener("load", function () {
     if (typeof L === "undefined") return;
     if (!sMap) {
       sMap = L.map("sareeMapDiv", { zoomControl: false }).setView(new Array(pickupLat, pickupLng), 15);
-      // خريطة أنظف وأجمل (CARTO Voyager) مع رجوع تلقائي إلى OpenStreetMap عند تعذّر التحميل
-      const osmLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-        subdomains: "abcd",
-        attribution: "© OpenStreetMap · © CARTO",
-        maxZoom: 20
+      // خريطة OpenStreetMap (مجانية دون مفتاح). التجميل يتم بالتنسيق (CSS) فقط
+      const osmLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "© OpenStreetMap",
+        maxZoom: 19
       });
       let tileFallbackUsed = false, tileErrs = 0;
       osmLayer.on("tileerror", function () {
-        if (tileFallbackUsed || ++tileErrs < 6) return;
+        if (tileFallbackUsed || ++tileErrs < 8) return;
         tileFallbackUsed = true;
         sMap.removeLayer(osmLayer);
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(sMap);
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(sMap);
       });
       osmLayer.addTo(sMap);
 
