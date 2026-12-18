@@ -18,7 +18,7 @@ document.addEventListener("DOMContentLoaded", function () {
   const OWNER_ACCOUNT_ID = "owner_main_account";
   const BAGHDAD_CENTER = [33.3152, 44.3661];
 
-  const PRIMARY_TILE_URL = "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+  const PRIMARY_TILE_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
   const FALLBACK_TILE_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 
   const RIDE_STAGES = {
