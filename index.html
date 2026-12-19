@@ -15,6 +15,10 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css" />
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
+  <script>
+    // دعم الكتابة العربية (ربط الحروف واتجاهها) في تسميات الخريطة
+    try { maplibregl.setRTLTextPlugin("https://unpkg.com/@mapbox/mapbox-gl-rtl-text@0.3.0/dist/mapbox-gl-rtl-text.js", true); } catch (e) {}
+  </script>
   <script src="https://unpkg.com/lucide@latest"></script>
 
   <style>
@@ -1111,7 +1115,7 @@
     // ضع مفتاح Geoapify هنا (من myprojects.geoapify.com). اتركه فارغاً لاستخدام الخوادم العامة
     window.SAREE_MAPS = { geoapifyKey: "df1ba562c4f94cef8b1a515a07e5e6a2" };
   </script>
-  <script src="saree-customer.js?v=18"></script>
+  <script src="saree-customer.js?v=19"></script>
   <script src="saree-notify.js?v=1"></script>
   <script src="saree-home.js?v=2"></script>
   <script src="saree-gate.js?v=4"></script>
