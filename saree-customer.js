@@ -346,6 +346,23 @@ window.addEventListener("load", function () {
         });
       }
       osmLayer.addTo(sMap);
+      // تسميات عربية أولاً (بدل عربي + إنجليزي معاً) على خريطة OpenFreeMap
+      try {
+        const gl = osmLayer.getMaplibreMap && osmLayer.getMaplibreMap();
+        if (gl) {
+          const arLabels = function () {
+            try {
+              gl.getStyle().layers.forEach(function (l) {
+                if (l.type !== "symbol" || !l.layout || !l.layout["text-field"]) return;
+                const s = JSON.stringify(l.layout["text-field"]);
+                if (s.indexOf("name") < 0 || s.indexOf('"ref"') >= 0) return;
+                gl.setLayoutProperty(l.id, "text-field", ["coalesce", ["get", "name:ar"], ["get", "name"]]);
+              });
+            } catch (_) {}
+          };
+          if (gl.isStyleLoaded()) arLabels(); else gl.once("load", arLabels);
+        }
+      } catch (_) {}
 
       sMap.on("moveend", () => {
         if (progMove) return;
@@ -1613,4 +1630,3 @@ window.addEventListener("load", function () {
     else { App.closeAllOverlays(); document.getElementById("pNavAccount")?.click(); }
   };
 });
-
