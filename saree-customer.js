@@ -308,17 +308,43 @@ window.addEventListener("load", function () {
     if (!sMap) {
       sMap = L.map("sareeMapDiv", { zoomControl: false }).setView(new Array(pickupLat, pickupLng), 15);
       // خريطة OpenStreetMap (مجانية دون مفتاح). التجميل يتم بالتنسيق (CSS) فقط
-      const osmLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "© OpenStreetMap",
-        maxZoom: 19
-      });
-      let tileFallbackUsed = false, tileErrs = 0;
-      osmLayer.on("tileerror", function () {
-        if (tileFallbackUsed || ++tileErrs < 8) return;
-        tileFallbackUsed = true;
-        sMap.removeLayer(osmLayer);
-        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(sMap);
-      });
+      // الأولوية: OpenFreeMap (متجهات مجانية بلا مفتاح وبلا حدود، تسمح بالاستخدام التجاري).
+      // البدائل: Geoapify (إن وُجد مفتاح) ثم OpenStreetMap العامة
+      const gKey = geoKey();
+      const rasterLayer = function () {
+        const useG = gKey && !geoDown;
+        return useG
+          ? L.tileLayer("https://maps.geoapify.com/v1/tile/osm-bright/{z}/{x}/{y}.png?apiKey=" + gKey, {
+              attribution: 'Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> | © OpenStreetMap contributors', maxZoom: 19 })
+          : L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 });
+      };
+      const hasWebGL = (function () { try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (_) { return false; } })();
+      let osmLayer = null;
+      if (hasWebGL && window.maplibregl && L.maplibreGL) {
+        try {
+          osmLayer = L.maplibreGL({
+            style: "https://tiles.openfreemap.org/styles/liberty",
+            attribution: '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+          });
+          // إن لم يُحمَّل التنسيق خلال 10 ثوانٍ نرجع للخريطة النقطية
+          setTimeout(function () {
+            try {
+              const gl = osmLayer && osmLayer.getMaplibreMap && osmLayer.getMaplibreMap();
+              if (gl && !gl.isStyleLoaded()) { sMap.removeLayer(osmLayer); osmLayer = rasterLayer(); osmLayer.addTo(sMap); }
+            } catch (_) {}
+          }, 10000);
+        } catch (_) { osmLayer = null; }
+      }
+      if (!osmLayer) {
+        osmLayer = rasterLayer();
+        let tileFallbackUsed = false, tileErrs = 0;
+        osmLayer.on("tileerror", function () {
+          if (tileFallbackUsed || ++tileErrs < 8) return;
+          tileFallbackUsed = true; if (gKey) geoDown = true;
+          sMap.removeLayer(osmLayer);
+          L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(sMap);
+        });
+      }
       osmLayer.addTo(sMap);
 
       sMap.on("moveend", () => {
@@ -339,10 +365,46 @@ window.addEventListener("load", function () {
     setTimeout(() => sMap.invalidateSize(), 400);
   }
 
+  /* ===== مزوّد الخرائط: Geoapify (باقة مجانية تسمح بالاستخدام التجاري مع ذكر المصدر) ===== */
+  /* المفتاح يوضع في index.html (window.SAREE_MAPS). بدون مفتاح أو عند نفاد الحصة يرجع التطبيق للخوادم العامة تلقائياً */
+  var geoDown = false;
+  var revCache = new Map();
+  function geoKey() { return (window.SAREE_MAPS && window.SAREE_MAPS.geoapifyKey) || ""; }
+  async function gFetch(url, signal) {
+    const r = await fetch(url, { signal: signal });
+    if (r.status === 401 || r.status === 402 || r.status === 403 || r.status === 429) { geoDown = true; throw new Error("geoapify " + r.status); }
+    if (!r.ok) throw new Error("geoapify " + r.status);
+    return r.json();
+  }
+  async function geoapifySearch(q, ref, signal, key) {
+    const url = "https://api.geoapify.com/v1/geocode/autocomplete?text=" + encodeURIComponent(q) + "&lang=ar&limit=8&filter=countrycode:iq&bias=proximity:" + ref[1] + "," + ref[0] + "&format=json&apiKey=" + key;
+    const d = await gFetch(url, signal);
+    return (d.results || []).map(function (r) {
+      const name = r.name || r.address_line1;
+      if (!name || r.lat == null || r.lon == null) return null;
+      return { name: name, sub: r.address_line2 || [r.suburb, r.city].filter(Boolean).join("، ") || "العراق", lat: Number(r.lat), lng: Number(r.lon), icon: iconFor(r.category || "", r.result_type || "") };
+    }).filter(Boolean);
+  }
+
   function revGeo(lat, lng, cb) {
     clearTimeout(geoTimer);
     geoTimer = setTimeout(async () => {
       try {
+        const gk = geoKey();
+        if (gk && !geoDown) {
+          const ck = Number(lat).toFixed(4) + "," + Number(lng).toFixed(4);
+          if (revCache.has(ck)) { cb(revCache.get(ck)); return; }
+          try {
+            const gd = await gFetch("https://api.geoapify.com/v1/geocode/reverse?lat=" + lat + "&lon=" + lng + "&lang=ar&format=json&apiKey=" + gk);
+            const x = gd.results && gd.results[0];
+            if (x) {
+              const road = x.street || x.name || x.address_line1 || "طريق بغداد";
+              const area = x.suburb || x.district || x.city_district || "";
+              const txt = "بغداد، " + (area && area !== road ? area + " - " + road : road);
+              revCache.set(ck, txt); cb(txt); return;
+            }
+          } catch (_) {}
+        }
         const url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=ar&lat=" + lat + "&lon=" + lng;
         const r = await fetch(url);
         const d = await r.json();
@@ -654,6 +716,13 @@ window.addEventListener("load", function () {
 
   async function searchPlaces(q, ref, signal, onPartial) {
     const det = detectCategory(normAr(q));
+    const gk = geoKey();
+    if (gk && !geoDown && !(det && !det.rest)) {
+      try {
+        const g = await geoapifySearch(q, ref, signal, gk);
+        if (g.length) { onPartial(g); return g; }
+      } catch (e) { if (signal.aborted) throw new DOMException("aborted", "AbortError"); }
+    }
     let acc = [];
     const push = function (arr) { acc = acc.concat(arr); onPartial(acc); return arr; };
     const jobs = [];
@@ -980,7 +1049,23 @@ window.addEventListener("load", function () {
     const my = ++capRouteSeq;
     const from = capLatLng.slice(), to = [pickupLat, pickupLng];
     let pts = [from, to], mins = null, km = null, approx = true;
-    try {
+    const gk = geoKey();
+    if (gk && !geoDown) {
+      try {
+        const gc = new AbortController();
+        const gt = setTimeout(() => gc.abort(), 7000);
+        const gd = await gFetch("https://api.geoapify.com/v1/routing?waypoints=" + from[0] + "," + from[1] + "|" + to[0] + "," + to[1] + "&mode=drive&apiKey=" + gk, gc.signal);
+        clearTimeout(gt);
+        const ft = gd && gd.features && gd.features[0];
+        let cs = ft && ft.geometry && ft.geometry.coordinates;
+        if (cs && Array.isArray(cs[0]) && Array.isArray(cs[0][0])) cs = [].concat.apply([], cs);
+        if (cs && cs.length > 1) {
+          pts = cs.map(c => [c[1], c[0]]); pts.push(to);
+          mins = (ft.properties.time || 0) / 60; km = (ft.properties.distance || 0) / 1000; approx = false;
+        }
+      } catch (_) {}
+    }
+    if (approx) try {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 7000);
       const url = "https://router.project-osrm.org/route/v1/driving/" + from[1] + "," + from[0] + ";" + to[1] + "," + to[0] + "?overview=full&geometries=geojson";
@@ -1528,3 +1613,4 @@ window.addEventListener("load", function () {
     else { App.closeAllOverlays(); document.getElementById("pNavAccount")?.click(); }
   };
 });
+
