@@ -387,12 +387,16 @@ window.addEventListener("load", function () {
   var geoDown = false;
   var revCache = new Map();
   function geoKey() { return (window.SAREE_MAPS && window.SAREE_MAPS.geoapifyKey) || ""; }
+  var geoStat = { ok: 0, fail: 0, last: "" };
   async function gFetch(url, signal) {
-    const r = await fetch(url, { signal: signal });
-    if (r.status === 401 || r.status === 402 || r.status === 403 || r.status === 429) { geoDown = true; throw new Error("geoapify " + r.status); }
-    if (!r.ok) throw new Error("geoapify " + r.status);
+    let r;
+    try { r = await fetch(url, { signal: signal }); } catch (e) { geoStat.fail++; geoStat.last = "شبكة: " + (e && e.message); throw e; }
+    if (r.status === 401 || r.status === 402 || r.status === 403 || r.status === 429) { geoDown = true; geoStat.fail++; geoStat.last = "HTTP " + r.status; throw new Error("geoapify " + r.status); }
+    if (!r.ok) { geoStat.fail++; geoStat.last = "HTTP " + r.status; throw new Error("geoapify " + r.status); }
+    geoStat.ok++; geoStat.last = "HTTP 200";
     return r.json();
   }
+  App.geoStatus = function () { return { key: !!geoKey(), down: geoDown, ok: geoStat.ok, fail: geoStat.fail, last: geoStat.last }; };
   async function geoapifySearch(q, ref, signal, key) {
     const url = "https://api.geoapify.com/v1/geocode/autocomplete?text=" + encodeURIComponent(q) + "&lang=ar&limit=8&filter=countrycode:iq&bias=proximity:" + ref[1] + "," + ref[0] + "&format=json&apiKey=" + key;
     const d = await gFetch(url, signal);
