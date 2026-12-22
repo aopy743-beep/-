@@ -56,10 +56,6 @@ window.addEventListener("load", function () {
 
   // قاعدة معالم سريعة في بغداد لضمان ظهور اقتراحات فورية دائماً
   const BAGHDAD_PRESETS = [
-    { name: "جامعة التراث", sub: "بغداد، المنصور", lat: 33.3095, lng: 44.3489 },
-    { name: "جامعة بغداد - الجادرية", sub: "بغداد، الجادرية", lat: 33.2725, lng: 44.3782 },
-    { name: "الجامعة المستنصرية", sub: "بغداد، شارع فلسطين", lat: 33.3642, lng: 44.4021 },
-    { name: "مول المنصور", sub: "بغداد، المنصور - شارع 14 رمضان", lat: 33.3145, lng: 44.3418 },
     { name: "مول بغداد", sub: "بغداد، الحارثية", lat: 33.3112, lng: 44.3610 },
     { name: "شارع الاعظمية، ابي فراس الحمداني", sub: "بغداد، الاعظمية", lat: 33.3718, lng: 44.3615 },
     { name: "بغداد، صليخ", sub: "بغداد، صليخ", lat: 33.3852, lng: 44.3741 },
@@ -69,6 +65,15 @@ window.addEventListener("load", function () {
     { name: "مطار بغداد الدولي", sub: "بغداد، طريق المطار", lat: 33.2625, lng: 44.2346 },
     { name: "زيونة - شارع الربيعي", sub: "بغداد، زيونة", lat: 33.3256, lng: 44.4485 }
   ];
+
+  /* ===== الأماكن المفضلة (المنزل، الدائرة…): تُحفظ في الجهاز وتُستعمل كانطلاق أو وصول ===== */
+  const FAV_KEY = "saree_favs";
+  function loadFavs() { try { const a = JSON.parse(localStorage.getItem(FAV_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch (_) { return []; } }
+  function saveFavs(a) { try { localStorage.setItem(FAV_KEY, JSON.stringify(a.slice(0, 12))); } catch (_) {} }
+  function favItems() {
+    return loadFavs().map(function (f) { return { name: f.name, sub: f.addr || "مكان مفضل", lat: f.lat, lng: f.lng, icon: f.icon || "⭐", fav: true }; });
+  }
+  function idleItems() { return favItems(); }
 
   // 1. حقن تنسيقات شاشة الزبون
   const st = document.createElement("style");
@@ -192,6 +197,7 @@ window.addEventListener("load", function () {
         <div id="sSugStatus" style="font-size:11px;color:#0D25E8;font-weight:800;margin-bottom:6px;display:none"></div>
         <div id="sSugList"></div>
         <div class="s-item" id="sPickByPin" style="border:none;margin-top:4px"><strong style="font-size:13px;color:#0D25E8">📍 تحديد الوجهة على الخريطة بالدبوس</strong><span style="color:#0D25E8;font-weight:900">+</span></div>
+        <div class="s-item" id="sAddFav" style="border:none"><strong style="font-size:13px;color:#B45309">⭐ إضافة مكان مفضل (المنزل، الدائرة…)</strong><span style="color:#B45309;font-weight:900">+</span></div>
       </div>
 
       <div id="sStepPin" style="display:none">
@@ -269,6 +275,16 @@ window.addEventListener("load", function () {
       <textarea id="sReasonNote" rows="2" maxlength="200" placeholder="اكتب السبب (اختياري)..." style="display:none;width:100%;box-sizing:border-box;border:1.5px solid #E5E7EB;border-radius:12px;padding:10px;font-size:13px;font-weight:700;font-family:inherit;outline:none;margin-bottom:8px;resize:none"></textarea>
       <button type="button" class="s-danger" id="sConfirmCancel" disabled>تأكيد إلغاء الطلب</button>
       <button type="button" class="s-gbtn" id="sKeepRide" style="margin-top:8px">تراجع، أكمل الطلب</button>
+    </div></div>
+
+    <div class="s-mod" id="sFavMod"><div class="s-mcard">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong style="font-size:16px">⭐ أماكني المفضلة</strong><button type="button" id="sCloseFav" style="border:none;background:#F3F4F6;border-radius:10px;padding:6px 12px;font-weight:800;cursor:pointer">إغلاق</button></div>
+      <p style="font-size:12px;color:#6B7280;margin:0 0 10px;font-weight:700">كن في المكان الذي تريد حفظه واضغط «حفظ موقعي الحالي»، أو حرّك الخريطة إليه واحفظه.</p>
+      <div class="s-qr" id="sFavIcons"><button type="button" data-n="المنزل" data-i="🏠">🏠 المنزل</button><button type="button" data-n="الدائرة" data-i="🏢">🏢 الدائرة</button><button type="button" data-n="الجامعة" data-i="🎓">🎓 الجامعة</button><button type="button" data-n="العمل" data-i="💼">💼 العمل</button></div>
+      <input id="sFavName" maxlength="30" placeholder="اسم المكان (مثال: بيت أهلي)" autocomplete="off" style="width:100%;box-sizing:border-box;border:1.5px solid #D1D5DB;border-radius:12px;padding:11px 12px;font-size:14px;font-weight:700;outline:none;margin:6px 0 10px">
+      <button type="button" class="s-btn" id="sFavHere">📍 حفظ موقعي الحالي</button>
+      <button type="button" class="s-gbtn" id="sFavMap" style="margin-top:8px">🗺️ حفظ مركز الخريطة</button>
+      <div id="sFavList" style="margin-top:12px"></div>
     </div></div>
 
     <div class="s-mod" id="sChatMod"><div class="s-mcard">
@@ -505,6 +521,7 @@ window.addEventListener("load", function () {
     if (s === "pickup") {
       new Array(pMarker, dMarker, rLine, pulseMarker).forEach(l => l && sMap && sMap.removeLayer(l));
       document.getElementById("sStepPickup").style.display = "block"; pin.style.display = "flex"; head.className = "s-pin-o"; gps.style.display = "block";
+      try { if (!document.getElementById("sPickupInp").value.trim()) renderSuggestions(idleItems(), pickList); } catch (_) {}
     } else if (s === "dropoff") {
       new Array(pMarker, dMarker, rLine, pulseMarker).forEach(l => l && sMap && sMap.removeLayer(l));
       if (sMap) {
@@ -514,7 +531,7 @@ window.addEventListener("load", function () {
       document.getElementById("sStepDropoff").style.display = "block";
       pin.style.display = "none";
       gps.style.display = "none";
-      renderSuggestions(BAGHDAD_PRESETS.slice(0, 4));
+      renderSuggestions(idleItems());
       setTimeout(() => document.getElementById("sDropoffInp")?.focus(), 150);
     } else if (s === "pin") {
       document.getElementById("sStepPin").style.display = "block"; pin.style.display = "flex"; head.className = "s-pin-b"; gps.style.display = "block";
@@ -775,7 +792,7 @@ window.addEventListener("load", function () {
       if (q.length < 2) { setStatus(cfg.status, ""); cfg.render(cfg.defaults()); return; }
       const nq = normAr(q);
       const ref = cfg.getRef();
-      const local = BAGHDAD_PRESETS.filter(function (p) {
+      const local = favItems().concat(BAGHDAD_PRESETS).filter(function (p) {
         return normAr(p.name).indexOf(nq) !== -1 || normAr(p.sub).indexOf(nq) !== -1;
       });
       const det = detectCategory(nq);
@@ -832,7 +849,7 @@ window.addEventListener("load", function () {
     dropInput.value = "";
     clearDropBtn.style.display = "none";
     setStatus(sugStatus, "");
-    renderSuggestions(BAGHDAD_PRESETS.slice(0, 4));
+    renderSuggestions(idleItems());
     dropInput.focus();
   };
   dropInput.addEventListener("input", () => { clearDropBtn.style.display = dropInput.value.trim() ? "inline" : "none"; });
@@ -841,7 +858,7 @@ window.addEventListener("load", function () {
     input: dropInput,
     status: sugStatus,
     render: (items) => renderSuggestions(items, sugList),
-    defaults: () => BAGHDAD_PRESETS.slice(0, 4),
+    defaults: () => idleItems(),
     getRef: () => [pickupLat, pickupLng]
   });
 
@@ -879,7 +896,7 @@ window.addEventListener("load", function () {
     input: pickInput,
     status: pickStatus,
     render: (items) => renderSuggestions(items, pickList),
-    defaults: () => [],
+    defaults: () => idleItems(),
     getRef: () => { const c = sMap ? sMap.getCenter() : null; return c ? [c.lat, c.lng] : [pickupLat, pickupLng]; }
   });
 
@@ -922,6 +939,63 @@ window.addEventListener("load", function () {
     App.toast("كودات الخصم متوقفة — لأول رحلة خصم 30% تلقائي");
   };
 
+
+  /* ----- الأماكن المفضلة: الواجهة والمنطق ----- */
+  (function favUI() {
+    let favIcon = "⭐";
+    const g = function (id) { return document.getElementById(id); };
+    function refreshLists() {
+      if (step === "dropoff" && !g("sDropoffInp").value.trim()) renderSuggestions(idleItems(), g("sSugList"));
+      if (step === "pickup" && !g("sPickupInp").value.trim()) renderSuggestions(idleItems(), pickList);
+    }
+    function drawFavList() {
+      const box = g("sFavList"), a = loadFavs();
+      box.innerHTML = a.length ? a.map(function (f, i) {
+        return '<div style="display:flex;align-items:center;justify-content:space-between;padding:9px 4px;border-top:1px solid #F3F4F6"><span style="font-weight:800;font-size:13px">' + escHtml(f.icon || "⭐") + " " + escHtml(f.name) + '</span><button type="button" data-d="' + i + '" style="border:none;background:#FEE2E2;color:#B91C1C;border-radius:10px;padding:5px 10px;font-weight:800;cursor:pointer">حذف</button></div>';
+      }).join("") : '<div style="text-align:center;color:#9CA3AF;font-weight:800;font-size:12px">لا توجد أماكن محفوظة بعد</div>';
+    }
+    function addFav(lat, lng, addr) {
+      const name = g("sFavName").value.trim();
+      if (!name) { App.toast("اكتب اسم المكان أولاً أو اختر المنزل/الدائرة"); g("sFavName").focus(); return; }
+      const a = loadFavs().filter(function (f) { return f.name !== name; });
+      a.unshift({ name: name, icon: favIcon, lat: Number(lat), lng: Number(lng), addr: addr || "" });
+      saveFavs(a); g("sFavName").value = ""; drawFavList(); refreshLists();
+      App.toast("تم حفظ «" + name + "» ✓");
+    }
+    function openFav() { drawFavList(); g("sFavMod").classList.add("open"); }
+    g("sAddFav").onclick = openFav;
+    const pickAdd = document.createElement("div");
+    pickAdd.className = "s-item"; pickAdd.style.border = "none";
+    pickAdd.innerHTML = '<strong style="font-size:13px;color:#B45309">⭐ إضافة مكان مفضل (المنزل، الدائرة…)</strong><span style="color:#B45309;font-weight:900">+</span>';
+    pickAdd.onclick = openFav;
+    pickList.insertAdjacentElement("afterend", pickAdd);
+    g("sCloseFav").onclick = function () { g("sFavMod").classList.remove("open"); };
+    g("sFavIcons").onclick = function (e) {
+      const b = e.target.closest("button[data-n]"); if (!b) return;
+      g("sFavName").value = b.getAttribute("data-n"); favIcon = b.getAttribute("data-i");
+    };
+    g("sFavName").addEventListener("input", function () { favIcon = "⭐"; });
+    g("sFavList").onclick = function (e) {
+      const b = e.target.closest("button[data-d]"); if (!b) return;
+      const a = loadFavs(); a.splice(Number(b.getAttribute("data-d")), 1); saveFavs(a); drawFavList(); refreshLists();
+    };
+    g("sFavHere").onclick = function () {
+      if (!g("sFavName").value.trim()) { App.toast("اكتب اسم المكان أولاً أو اختر المنزل/الدائرة"); g("sFavName").focus(); return; }
+      if (!navigator.geolocation) return App.toast("GPS غير مدعوم");
+      App.toast("جاري تحديد موقعك...");
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        const lat = Number(pos.coords.latitude.toFixed(6)), lng = Number(pos.coords.longitude.toFixed(6));
+        revGeo(lat, lng, function (a) { addFav(lat, lng, a); });
+      }, function () { App.toast("تعذر تحديد موقعك. فعّل GPS أو استخدم «حفظ مركز الخريطة»"); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+    };
+    g("sFavMap").onclick = function () {
+      if (!sMap) return App.toast("الخريطة غير جاهزة");
+      const c = sMap.getCenter(), lat = Number(c.lat.toFixed(6)), lng = Number(c.lng.toFixed(6));
+      if (!g("sFavName").value.trim()) { App.toast("اكتب اسم المكان أولاً"); g("sFavName").focus(); return; }
+      revGeo(lat, lng, function (a) { addFav(lat, lng, a); });
+    };
+  })();
+
   /* =====================================================================
      إدارة الطلب الجاري: يبقى الطلب قائماً حتى يلغيه الزبون بنفسه
      - يُحفظ في الجهاز (localStorage) ويُراقَب في السحابة
@@ -941,7 +1015,7 @@ window.addEventListener("load", function () {
         id: activeRideId, tier: tier, fare: prices[tier], rush: isRush, pay: payMethod,
         pickupAddr: pickupAddr, dropoffAddr: dropoffAddr,
         pickupLat: pickupLat, pickupLng: pickupLng, dropoffLat: dropoffLat, dropoffLng: dropoffLng,
-        ts: Date.now()
+        ts: Date.now(), orderTs: (function () { try { const o = JSON.parse(localStorage.getItem(ACTIVE_KEY) || "null"); return o && o.id === activeRideId && o.orderTs ? o.orderTs : Date.now(); } catch (_) { return Date.now(); } })()
       }));
     } catch (_) {}
   }
@@ -1454,6 +1528,33 @@ window.addEventListener("load", function () {
     const db = getDb(); if (!db) return;
     db.collection("rides").doc(activeRideId).update({ alive: Date.now() }).catch(function () {});
   }
+
+  /* ===== إلغاء تلقائي: إن بقي الطلب معلقاً (بلا كابتن) أكثر من 30 دقيقة يُلغى من تلقاء نفسه ===== */
+  const STALE_MS = 30 * 60 * 1000;
+  let autoCancelling = false;
+  async function autoCancelStale(id, createdAt) {
+    if (autoCancelling || !id || id !== activeRideId || rideWasAccepted) return;
+    if (!createdAt || Date.now() - createdAt < STALE_MS) return;
+    const db = getDb(); if (!db) return;
+    autoCancelling = true;
+    const info = { cancelledBy: "customer", cancelReason: "إلغاء تلقائي: مرّت 30 دقيقة دون قبول الطلب", cancelReasonKey: "auto_timeout", cancelNote: "", cancelledAt: Date.now(), cancelledWhileStatus: "pending" };
+    try {
+      await db.collection("طلبات_الركوب").doc(id).update(Object.assign({ "الحالة": "ملغي", status: "cancelled", "المرحلة": "cancelled" }, info));
+      db.collection("rides").doc(id).set(Object.assign({ status: "cancelled", updatedAt: Date.now() }, info), { merge: true }).catch(function () {});
+      finishRide();
+      App.toast("أُلغي طلبك تلقائياً لأنه بقي 30 دقيقة دون قبول");
+      if (App.notify) App.notify("⌛ أُلغي طلبك تلقائياً", "مرّت 30 دقيقة دون قبول. اطلب من جديد متى شئت.", id + ":autocancel");
+    } catch (_) { /* نعيد المحاولة في الدورة القادمة */ }
+    autoCancelling = false;
+  }
+  function staleTick() {
+    const saved = loadRide();
+    if (!saved || saved.id !== activeRideId) return;
+    autoCancelStale(saved.id, saved.orderTs || saved.ts);
+  }
+  setInterval(staleTick, 30000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) staleTick(); });
+  setTimeout(staleTick, 2500);
   setInterval(pingAlive, 20000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) pingAlive(); });
 
@@ -1481,6 +1582,7 @@ window.addEventListener("load", function () {
   }
   function applyRideStatus(d) {
     const s = d.status || "pending";
+    if (s === "pending" && d.createdAt) autoCancelStale(activeRideId, d.createdAt);
     if (s === "completed") { onTripCompleted(d); return; }
     if (s === "cancelled") { App.toast("تم إلغاء الطلب"); finishRide(); return; }
 
@@ -1634,3 +1736,4 @@ window.addEventListener("load", function () {
     else { App.closeAllOverlays(); document.getElementById("pNavAccount")?.click(); }
   };
 });
+
