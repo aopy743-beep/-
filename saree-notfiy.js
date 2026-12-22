@@ -83,6 +83,8 @@
   }, true);
 
   if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js").catch(function () {}); } catch (_) {} }
+  // نطلب إذن الإشعارات عند أول لمسة في التطبيق (يلزم تفاعل المستخدم)، لا عند أول طلب فقط
+  document.addEventListener("click", function () { App.requestNotifyPermission(); }, { once: true, capture: true });
   function init() { badge(); setTimeout(badge, 1500); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();
