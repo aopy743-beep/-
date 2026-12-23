@@ -1,4 +1,4 @@
-const CACHE_NAME = 'saree-taxi-v29';
+const CACHE_NAME = 'saree-taxi-v27';
 const PRECACHE = ['./', './index.html', './manifest.json', './taxi-fast-icon-192.png', './taxi-fast-icon-512.png'];
 self.addEventListener('install', e => {
   self.skipWaiting();
