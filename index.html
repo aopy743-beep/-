@@ -1,6 +1,13 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+  <script>
+  // نسجل سبب فشل ملف التكسي (إن حدث) لنعرضه بدل شاشة قديمة
+  window.addEventListener("error", function (e) {
+    var src = (e.target && e.target.src) || e.filename || "";
+    if (src.indexOf("saree-customer") >= 0) window.__sareeErr = "saree-customer.js: " + (e.message || "not loaded") + (e.lineno ? " (line " + e.lineno + ")" : "");
+  }, true);
+  </script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#FF7A1A" />
@@ -1115,11 +1122,34 @@
     // ضع مفتاح Geoapify هنا (من myprojects.geoapify.com). اتركه فارغاً لاستخدام الخوادم العامة
     window.SAREE_MAPS = { geoapifyKey: "df1ba562c4f94cef8b1a515a07e5e6a2" };
   </script>
-  <script src="saree-customer.js?v=21"></script>
-  <script src="saree-notify.js?v=2"></script>
+  <script src="saree-customer.js?v=24"></script>
+  <script src="saree-notfiy.js?v=3"></script>
   <script src="saree-home.js?v=2"></script>
   <script src="saree-gate.js?v=4"></script>
 <script src="saree-back.js?v=1"></script>
   <script src="saree-mapdebug.js?v=1"></script>
+  <!-- الشاشة القديمة للحجز لا تظهر أبداً: نحوّل إلى الخريطة الجديدة -->
+  <style>#customerView{display:none!important}</style>
+  <script>
+  (function () {
+    var cv = document.getElementById("customerView"); if (!cv) return;
+    function fail() {
+      if (document.getElementById("sareeLoadErr")) return;
+      var ov = document.createElement("div"); ov.id = "sareeLoadErr";
+      ov.style.cssText = "position:fixed;inset:0;z-index:100001;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center;gap:12px";
+      ov.innerHTML = '<div style="font-size:42px">⚠️</div><b>تعذّر تحميل خريطة التكسي</b><p style="color:#6B7280;margin:0">تأكد من الإنترنت ثم أعد المحاولة.</p><small style="color:#9CA3AF;direction:ltr"></small><button type="button" style="border:0;border-radius:14px;background:#FF6B00;color:#fff;font:inherit;font-weight:800;padding:13px 30px">إعادة المحاولة</button>';
+      ov.querySelector("small").textContent = window.__sareeErr || "saree-customer.js";
+      ov.querySelector("button").onclick = function () { location.reload(); };
+      document.body.appendChild(ov);
+    }
+    new MutationObserver(function () {
+      if (!cv.classList.contains("active")) return;
+      cv.classList.remove("active");
+      var home = document.getElementById("pNavHome"); if (home) home.click();
+      var A = window.SareeApp;
+      if (A && typeof A.openCustomerTaxi === "function") A.openCustomerTaxi(); else fail();
+    }).observe(cv, { attributes: true, attributeFilter: ["class"] });
+  })();
+  </script>
 </body>
 </html>
