@@ -1350,44 +1350,37 @@ window.addEventListener("load", function () {
   });
   gid("sCloseCancel").onclick = gid("sKeepRide").onclick = () => gid("sCancelMod").classList.remove("open");
 
-  /* الإلغاء فوري في الواجهة، والكتابة في السحابة تتم بالخلفية مع طابور إعادة محاولة */
-  const CANCEL_Q = "saree_cancel_q";
-  function cancelQ() { try { return JSON.parse(localStorage.getItem(CANCEL_Q) || "{}") || {}; } catch (_) { return {}; } }
-  function setCancelQ(q) { try { localStorage.setItem(CANCEL_Q, JSON.stringify(q)); } catch (_) {} }
-  function sendCancel(id, info) {
-    const db = getDb(); if (!db) return;
-    const done = function () { const q = cancelQ(); delete q[id]; setCancelQ(q); };
-    const main = db.collection("طلبات_الركوب").doc(id).update(Object.assign({ "الحالة": "ملغي", status: "cancelled", "المرحلة": "cancelled" }, info)).catch(function (e) { if (e && (e.code === "not-found" || e.code === "permission-denied")) return; throw e; });
-    const rides = db.collection("rides").doc(id).set(Object.assign({ status: "cancelled", updatedAt: Date.now() }, info), { merge: true });
-    Promise.all([main, rides]).then(done).catch(function (e) {
-      if (e && e.code === "permission-denied") done(); // لا فائدة من إعادة المحاولة
-    });
-  }
-  function flushCancelQ() {
-    const q = cancelQ(), now = Date.now();
-    Object.keys(q).forEach(function (id) {
-      if (now - (q[id].cancelledAt || 0) > 864e5) { delete q[id]; return; }
-      sendCancel(id, q[id]);
-    });
-    setCancelQ(q);
-  }
-  setTimeout(flushCancelQ, 3000);
-  setInterval(flushCancelQ, 45000);
-
-  function doCancel(reason, note) {
+  async function doCancel(reason, note) {
     if (cancelling || !activeRideId) return;
     cancelling = true;
+    const btn = gid("sConfirmCancel");
+    btn.disabled = true; btn.textContent = "جاري الإلغاء...";
     const id = activeRideId;
+    const db = getDb();
+    const wasStatus = rideStatus;
+    detachRideListener();
     const info = {
       cancelledBy: "customer", cancelReason: reason.t, cancelReasonKey: reason.k,
-      cancelNote: note || "", cancelledAt: Date.now(), cancelledWhileStatus: rideStatus
+      cancelNote: note || "", cancelledAt: Date.now(), cancelledWhileStatus: wasStatus
     };
-    const q = cancelQ(); q[id] = info; setCancelQ(q);
+    try {
+      if (db) {
+        await db.collection("طلبات_الركوب").doc(id).update(Object.assign({
+          "الحالة": "ملغي", status: "cancelled", "المرحلة": "cancelled"
+        }, info));
+        db.collection("rides").doc(id).set(Object.assign({ status: "cancelled", updatedAt: Date.now() }, info), { merge: true }).catch(function () {});
+      }
+    } catch (e) {
+      attachRideListener(id);
+      cancelling = false;
+      btn.disabled = false; btn.textContent = "تأكيد إلغاء الطلب";
+      App.toast("تعذر إلغاء الطلب الآن، تحقق من الإنترنت وحاول مجدداً");
+      return;
+    }
+    cancelling = false;
     gid("sCancelMod").classList.remove("open");
     finishRide();
     App.toast("تم إلغاء الطلب ✓");
-    cancelling = false;
-    sendCancel(id, info);
     // تعديل الرحلة / تغيّر الوجهة: نعيده لاختيار الوجهة مع بقاء نقطة الانطلاق
     if (reason.k === "edit_trip" || reason.k === "dest_changed") {
       dropoffAddr = "";
@@ -1418,7 +1411,6 @@ window.addEventListener("load", function () {
     gid("sCapBox").style.display = "none";
     gid("sRushBanner").style.display = "block";
     if (step === "searching") setStep("pickup");
-    setTimeout(function () { try { App.refreshFirstRide(); } catch (_) {} }, 1500);
   }
 
   /* ===== نهاية الرحلة: تقييم الكابتن ===== */
@@ -1522,25 +1514,10 @@ window.addEventListener("load", function () {
     if (!reg.phone || Number(localStorage.getItem("saree_rides_done") || 0) > 0) { App.firstRideEligible = false; try { calcFares(); } catch (_) {} return; }
     const db = getDb(); if (!db) return;
     const cid = reg.cid || localStorage.getItem("saree_cid") || "";
-    // الخصم مرتبط بالرقم وبالحساب معاً: تغيير الاسم أو تعديل البيانات أو إعادة التسجيل بنفس الرقم لا يعيد الخصم
-    const phones = [reg.phone];
-    const pre = cid ? db.collection("customers").doc(cid).get().then(function (sn) { return sn.exists && Array.isArray(sn.data().phones) ? sn.data().phones : []; }).catch(function () { return []; }) : Promise.resolve([]);
-    pre.then(function (ph) {
-      ph.forEach(function (x) { if (x && phones.indexOf(x) < 0) phones.push(x); });
-      const qs = [db.collection("rides").where("customerPhone", "in", phones.slice(0, 10)).limit(30).get()];
-      if (cid) qs.push(db.collection("rides").where("customerCid", "==", cid).limit(30).get());
-      return Promise.all(qs);
-    }).then(function (res) {
-      let used = false;
-      res.forEach(function (sn) {
-        sn.forEach(function (doc) {
-          if (doc.id === activeRideId) return;
-          const d = doc.data();
-          // الخصم مستهلك: رحلة مكتملة، أو رحلة بخصم لم تُلغَ (جارية أو معلقة)
-          if (d.status === "completed" || (Number(d.discountAmount || 0) > 0 && d.status !== "cancelled")) used = true;
-        });
-      });
-      App.firstRideEligible = !used;
+    const q1 = db.collection("rides").where("customerPhone", "==", reg.phone).where("status", "==", "completed").limit(1).get();
+    const q2 = cid ? db.collection("rides").where("customerCid", "==", cid).where("status", "==", "completed").limit(1).get() : Promise.resolve({ empty: true });
+    Promise.all([q1, q2]).then(function (res) {
+      App.firstRideEligible = res[0].empty && res[1].empty;
       try { calcFares(); } catch (_) {}
     }).catch(function () {});
   };
@@ -1603,18 +1580,6 @@ window.addEventListener("load", function () {
       merge(capInfoCache[id]);
     }).catch(function () { cb(d); });
   }
-  function showCaptainCancelled(who) {
-    let m = gid("sCapCancelMod");
-    if (!m) {
-      m = document.createElement("div"); m.className = "s-mod"; m.id = "sCapCancelMod";
-      m.innerHTML = '<div class="s-mcard" style="text-align:center"><div style="font-size:44px">⚠️</div><h3 id="sCapCancelT" style="margin:6px 0 4px;font-size:18px"></h3><p style="margin:0 0 14px;color:#6B7280;font-weight:700;font-size:13px">نعتذر عن ذلك، وعدنا نبحث لك عن كابتن آخر تلقائياً. طلبك ما زال قائماً.</p><button type="button" class="s-btn" id="sCapCancelOk">حسناً</button></div>';
-      const host = gid("sCancelMod") ? gid("sCancelMod").parentNode : document.body; host.appendChild(m);
-      gid("sCapCancelOk").onclick = function () { m.classList.remove("open"); };
-    }
-    gid("sCapCancelT").textContent = who + " ألغى الطلب";
-    m.classList.add("open");
-    App.toast(who + " ألغى الطلب — نبحث عن كابتن آخر");
-  }
   function applyRideStatus(d) {
     const s = d.status || "pending";
     if (s === "pending" && d.createdAt) autoCancelStale(activeRideId, d.createdAt);
@@ -1630,12 +1595,7 @@ window.addEventListener("load", function () {
         if (App.notify) App.notify("🚖 قبل الكابتن طلبك", nm + (x.captainCar ? " • " + x.captainCar : "") + (x.plateNumber ? " • " + x.plateNumber : ""), rid + ":accepted");
       });
     }
-    if (!accepted && rideWasAccepted) {
-      const who = d.captainName ? "الكابتن " + d.captainName : "الكابتن";
-      try { navigator.vibrate && navigator.vibrate([250, 120, 250]); } catch (_) {}
-      if (App.notify) App.notify("⚠️ " + who + " ألغى الطلب", "نبحث لك الآن عن كابتن آخر تلقائياً", activeRideId + ":re:" + Date.now());
-      showCaptainCancelled(who);
-    }
+    if (!accepted && rideWasAccepted && App.notify) App.notify("⚠️ الكابتن ألغى الرحلة", "نبحث لك عن كابتن آخر", activeRideId + ":re:" + Date.now());
     if (accepted && d.arrivedAt && App.notify) App.notify("📍 وصل الكابتن", "الكابتن بانتظارك في نقطة الانطلاق", activeRideId + ":arrived");
     if (accepted && d.startedAt && App.notify) App.notify("🛣️ بدأت رحلتك", "نتمنى لك رحلة سعيدة", activeRideId + ":started");
     const changed = accepted !== rideWasAccepted;
@@ -1705,7 +1665,7 @@ window.addEventListener("load", function () {
           pickupLat: pickupLat, pickupLng: pickupLng, dropoffLat: dropoffLat, dropoffLng: dropoffLng,
           fare: fare, distanceKm: km ? Math.round(km * 10) / 10 : null, etaMin: km ? Math.max(3, Math.round(km * 2.5)) : null,
           payment: payMethod === "wallet" ? "wallet" : "cash", rideClass: RIDE_NAMES[tier],
-          originalFare: fullPrices[tier] || fare, discountAmount: firstRidePct ? Math.max(0, (fullPrices[tier] || fare) - fare) : 0, discountType: firstRidePct ? "first_ride_30" : "", firstRideUsed: !!firstRidePct,
+          originalFare: fullPrices[tier] || fare, discountAmount: firstRidePct ? Math.max(0, (fullPrices[tier] || fare) - fare) : 0, discountType: firstRidePct ? "first_ride_30" : "",
           customerId: localStorage.getItem("saree_user_uid") || "usr_saree",
           customerName: reg.name || "زبون", customerPhone: reg.phone || ""
     };
@@ -1731,24 +1691,23 @@ window.addEventListener("load", function () {
     });
   };
 
-  document.getElementById("sRushBtn").onclick = function () {
-    if (isRush || !activeRideId || rideWasAccepted) return;
+  document.getElementById("sRushBtn").onclick = async function () {
+    if (isRush || !activeRideId) return;
     const db = getDb();
-    const id = activeRideId, oldFare = prices[tier], newFare = oldFare + RUSH_EXTRA;
-    // تحديث فوري في الواجهة، والحفظ في السحابة بالخلفية (يُتراجع عنه إن رفضه الخادم)
-    isRush = true; prices[tier] = newFare;
-    fillSearchSummary(); saveRide();
-    gid("sRushBtn").textContent = "تمت إضافة أولوية الاستعجال (+" + RUSH_EXTRA + " دينار) ⚡"; gid("sRushBtn").disabled = true;
+    const newFare = prices[tier] + RUSH_EXTRA;
+    try {
+      if (db) {
+        await db.collection("طلبات_الركوب").doc(activeRideId).update({
+          "رقم الأجرة": newFare, fareText: newFare.toLocaleString("en-US") + " د.ع", "مستعجل": true
+        });
+        db.collection("rides").doc(activeRideId).set({ fare: newFare, rush: true }, { merge: true }).catch(function () {});
+      }
+    } catch (e) { App.toast("تعذرت إضافة الاستعجال، حاول مجدداً"); return; }
+    isRush = true;
+    prices[tier] = newFare;
+    fillSearchSummary();
+    saveRide();
     App.toast("تمت إضافة مبلغ الاستعجال ⚡");
-    if (!db) return;
-    const undo = function () {
-      if (id !== activeRideId) return;
-      isRush = false; prices[tier] = oldFare; fillSearchSummary(); saveRide();
-      gid("sRushBtn").textContent = "انا مستعجل كثيرا (+" + RUSH_EXTRA + " دينار)"; gid("sRushBtn").disabled = false;
-      App.toast("تعذرت إضافة الاستعجال، حاول مجدداً");
-    };
-    db.collection("rides").doc(id).set({ fare: newFare, rush: true }, { merge: true }).catch(undo);
-    db.collection("طلبات_الركوب").doc(id).update({ "رقم الأجرة": newFare, fareText: newFare.toLocaleString("en-US") + " د.ع", "مستعجل": true }).catch(function () {});
   };
 
   // الإلغاء بيد الزبون فقط — يظهر له اختيار سبب الإلغاء أولاً
@@ -1760,4 +1719,20 @@ window.addEventListener("load", function () {
   // عند فتح التطبيق: استرجاع الطلب الجاري ومراقبته حتى قبل فتح الشاشة
   (function hydrateActiveRide() {
     const saved = loadRide();
-    if
+    if (saved) { restoreState(saved); attachRideListener(saved.id); }
+  })();
+
+  document.getElementById("sBackBtn").onclick = () => {
+    if (step === "dropoff") setStep("pickup");
+    else if (step === "pin" || step === "tiers") setStep("dropoff");
+    else {
+      if (activeRideId) App.toast("طلبك ما زال قائماً — ستجده عند العودة لطلب التكسي");
+      App.closeAllOverlays();
+    }
+  };
+
+  document.getElementById("sAccBtn").onclick = () => {
+    if (typeof App.openAccountScreen === "function") App.openAccountScreen();
+    else { App.closeAllOverlays(); document.getElementById("pNavAccount")?.click(); }
+  };
+});
