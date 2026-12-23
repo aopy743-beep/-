@@ -1,22 +1,17 @@
-const CACHE_NAME = 'saree-taxi-v29';
+const CACHE_NAME = 'saree-taxi-v27';
 const PRECACHE = ['./', './index.html', './manifest.json', './taxi-fast-icon-192.png', './taxi-fast-icon-512.png'];
 self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(PRECACHE)));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('saree-taxi-') && k !== CACHE_NAME).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 // Network first (so updates arrive), cache as offline fallback. Firestore/API calls are not cached.
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET' || u.origin !== location.origin) return;
-  // 'no-cache': نتأكد من السيرفر في كل مرة حتى لا تبقى نسخة قديمة بعد التحديث
-  e.respondWith(fetch(r.url, { cache: 'no-cache' }).then(res => {
-    // نحفظ الملفات السليمة فقط (لا نحفظ صفحات الخطأ 404)
-    if (res.ok && !res.redirected) { const c = res.clone(); caches.open(CACHE_NAME).then(x => x.put(r, c)); }
-    return res;
-  }).catch(() => caches.match(r).then(m => m || caches.match(r, { ignoreSearch: true }))));
+  e.respondWith(fetch(r).then(res => { const c = res.clone(); caches.open(CACHE_NAME).then(x => x.put(r, c)); return res; }).catch(() => caches.match(r)));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
