@@ -111,6 +111,11 @@ window.addEventListener("load", function () {
       border-radius: 24px 24px 0 0; padding: 12px 18px 22px; box-shadow: 0 -6px 24px rgba(0,0,0,.12); max-height: 76%; overflow-y: auto;
     }
     .s-handle { width: 36px; height: 4px; background: #E5E7EB; border-radius: 99px; margin: 0 auto 12px; }
+    #sSheet { transition: transform .22s ease; }
+    #sSheet.drag { transition: none; }
+    #sSheet .s-handle { position: sticky; top: 0; z-index: 5; cursor: grab; touch-action: none; }
+    #sSheet .s-handle::before { content: ""; position: absolute; left: -130px; right: -130px; top: -18px; bottom: -18px; }
+    #sareeMapDiv { touch-action: none; }
     .s-box { background: #F3F4F6; border-radius: 14px; padding: 11px 14px; display: flex; align-items: center; gap: 10px; margin-bottom: 12px; border: 1.5px solid transparent; }
     .s-box:focus-within { border-color: #0D25E8; background: #fff; }
     .s-box input { border: none; background: transparent; width: 100%; font-size: 14px; font-weight: 700; outline: none; color: #111827; }
@@ -394,6 +399,14 @@ window.addEventListener("load", function () {
         }
       });
     }
+    if (!sMap._sareeGestures) {
+      sMap._sareeGestures = true;
+      sMap.dragging.enable();
+      sMap.touchZoom.enable();
+      // إذا حرّك الزبون الخريطة بيده نتوقف عن المتابعة التلقائية
+      sMap.on("dragstart", pauseFollow);
+      sMap.getContainer().addEventListener("touchstart", function (e) { if (e.touches.length > 1) pauseFollow(); }, { passive: true });
+    }
     setTimeout(() => sMap.invalidateSize(), 100);
     setTimeout(() => sMap.invalidateSize(), 400);
   }
@@ -516,6 +529,7 @@ window.addEventListener("load", function () {
 
   function setStep(s) {
     step = s;
+    setSheet(false);
     new Array("sStepPickup", "sStepDropoff", "sStepPin", "sStepTiers", "sStepSearch").forEach(id => document.getElementById(id).style.display = "none");
     const pin = document.getElementById("sCenterPin"), head = document.getElementById("sPinHead"), gps = document.getElementById("sGpsBtn");
     if (s === "pickup") {
@@ -550,7 +564,7 @@ window.addEventListener("load", function () {
     if (activeRideId) {
       fillSearchSummary();
       setStep("searching");
-      if (!rideUnsub) attachRideListener(activeRideId);
+      attachRideListener(activeRideId); // يعيد إظهار بطاقة الكابتن
     } else {
       setStep("pickup");
     }
@@ -1007,12 +1021,13 @@ window.addEventListener("load", function () {
   let rideUnsub = null;
   let rideStatus = "pending";
   let rideWasAccepted = false;
+  let savedAccepted = false; // كان هناك كابتن قبل إغلاق التطبيق
 
   function saveRide() {
     if (!activeRideId) return;
     try {
       localStorage.setItem(ACTIVE_KEY, JSON.stringify({
-        id: activeRideId, tier: tier, fare: prices[tier], rush: isRush, pay: payMethod,
+        id: activeRideId, accepted: rideWasAccepted || savedAccepted, tier: tier, fare: prices[tier], rush: isRush, pay: payMethod,
         pickupAddr: pickupAddr, dropoffAddr: dropoffAddr,
         pickupLat: pickupLat, pickupLng: pickupLng, dropoffLat: dropoffLat, dropoffLng: dropoffLng,
         ts: Date.now(), orderTs: (function () { try { const o = JSON.parse(localStorage.getItem(ACTIVE_KEY) || "null"); return o && o.id === activeRideId && o.orderTs ? o.orderTs : Date.now(); } catch (_) { return Date.now(); } })()
@@ -1029,6 +1044,7 @@ window.addEventListener("load", function () {
 
   function restoreState(s) {
     activeRideId = s.id;
+    savedAccepted = !!s.accepted;
     tier = s.tier || "super";
     isRush = !!s.rush;
     payMethod = s.pay || "cash";
@@ -1126,10 +1142,63 @@ window.addEventListener("load", function () {
     gid("sEtaKm").textContent = fmtKm(km);
   }
 
+  /* ===== القائمة السفلية القابلة للسحب + متابعة الكابتن ===== */
+  const SHEET_PEEK = 78; // الجزء الظاهر عند إنزال القائمة
+  let sheetDown = false, userMovedMap = false, followBtn = null;
+  function sheetHidden() { const sh = gid("sSheet"); return sheetDown && sh ? Math.max(0, sh.offsetHeight - SHEET_PEEK) : 0; }
+  function placeButtons() {
+    const sh = gid("sSheet"); if (!sh || !sh.offsetHeight) return;
+    const b = (sh.offsetHeight - sheetHidden() + 12) + "px";
+    const g = gid("sGpsBtn"); if (g) g.style.bottom = b;
+    if (followBtn) followBtn.style.bottom = b;
+  }
+  function setSheet(down) {
+    const sh = gid("sSheet"); if (!sh) return;
+    sheetDown = down;
+    if (down) sh.scrollTop = 0;
+    sh.style.transform = "translateY(" + sheetHidden() + "px)";
+    placeButtons();
+  }
+  function showFollowBtn() {
+    if (followBtn) followBtn.style.display = userMovedMap && capMarker ? "block" : "none";
+  }
+  function pauseFollow() { userMovedMap = true; showFollowBtn(); }
+  (function initSheetDrag() {
+    const sh = gid("sSheet"); if (!sh) return;
+    const handle = sh.querySelector(".s-handle");
+    let startY = null, base = 0, move = 0;
+    handle.addEventListener("pointerdown", function (e) {
+      startY = e.clientY; base = sheetHidden(); move = 0;
+      sh.classList.add("drag");
+      try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    handle.addEventListener("pointermove", function (e) {
+      if (startY === null) return;
+      move = e.clientY - startY;
+      const y = Math.min(Math.max(0, base + move), Math.max(0, sh.offsetHeight - SHEET_PEEK));
+      sh.style.transform = "translateY(" + y + "px)";
+    });
+    function end() {
+      if (startY === null) return;
+      startY = null; sh.classList.remove("drag");
+      if (Math.abs(move) < 8) setSheet(!sheetDown); // لمسة واحدة
+      else setSheet(Math.abs(move) > 40 ? move > 0 : sheetDown);
+    }
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+    if (window.ResizeObserver) new ResizeObserver(function () { setSheet(sheetDown); }).observe(sh);
+
+    followBtn = document.createElement("button");
+    followBtn.type = "button"; followBtn.textContent = "🚖 تتبع الكابتن";
+    followBtn.style.cssText = "display:none;position:absolute;left:14px;bottom:230px;z-index:550;border:0;border-radius:99px;background:#fff;padding:10px 16px;font:inherit;font-weight:800;box-shadow:0 4px 12px rgba(0,0,0,.2)";
+    followBtn.onclick = function () { userMovedMap = false; fitToCaptain(); showFollowBtn(); };
+    sh.parentNode.appendChild(followBtn);
+  })();
+
   function fitToCaptain() {
     if (!sMap || !capLatLng) return;
     const sh = gid("sSheet");
-    const bottom = Math.min(sh ? sh.offsetHeight : 300, window.innerHeight * 0.55) + 20;
+    const bottom = Math.min(sh ? sh.offsetHeight - sheetHidden() : 300, window.innerHeight * 0.55) + 20;
     progMove = true;
     sMap.fitBounds(L.latLngBounds([capLatLng, [pickupLat, pickupLng]]), {
       paddingTopLeft: [50, 90], paddingBottomRight: [50, bottom], maxZoom: 16
@@ -1192,6 +1261,13 @@ window.addEventListener("load", function () {
         icon: L.divIcon({ className: "", html: '<div class="s-car-pin">🚖</div>', iconSize: [40, 40], iconAnchor: [20, 20] })
       }).addTo(sMap);
     } else capMarker.setLatLng(capLatLng);
+    // متابعة تلقائية: إذا خرجت السيارة من الجزء المرئي نعيد ضبط الخريطة
+    if (!userMovedMap && capFitted) {
+      const sh = gid("sSheet"), pt = sMap.latLngToContainerPoint(capLatLng), size = sMap.getSize();
+      const limit = size.y - (sh ? sh.offsetHeight - sheetHidden() : 0) - 20;
+      if (pt.x < 30 || pt.x > size.x - 30 || pt.y < 80 || pt.y > limit) fitToCaptain();
+    }
+    showFollowBtn();
     const moved = !capRoutePos || kmBetween(capRoutePos, capLatLng) > 0.05;
     if (!capRouteLine || (moved && Date.now() - capRouteAt > 10000)) fetchCaptainRoute();
   }
@@ -1220,6 +1296,7 @@ window.addEventListener("load", function () {
     }
     capMarker = null; capRouteLine = null; capLatLng = null; capTrackId = null;
     capRoutePos = null; capRouteAt = 0; capFitted = false; capArrivedToast = false;
+    userMovedMap = false; showFollowBtn();
     gid("sEtaMin").textContent = "--"; gid("sEtaKm").textContent = "--";
   }
 
@@ -1350,35 +1427,34 @@ window.addEventListener("load", function () {
   });
   gid("sCloseCancel").onclick = gid("sKeepRide").onclick = () => gid("sCancelMod").classList.remove("open");
 
-  async function doCancel(reason, note) {
-    if (cancelling || !activeRideId) return;
-    cancelling = true;
-    const btn = gid("sConfirmCancel");
-    btn.disabled = true; btn.textContent = "جاري الإلغاء...";
-    const id = activeRideId;
+  const PENDING_CANCEL = "saree_pending_cancel";
+  // يرسل الإلغاء للسيرفر، ويبقى محفوظاً لإعادة إرساله إن أُغلق التطبيق قبل وصوله
+  function sendCancel(id, info) {
     const db = getDb();
-    const wasStatus = rideStatus;
-    detachRideListener();
+    if (!db) return Promise.reject(new Error("offline"));
+    return Promise.all([
+      db.collection("طلبات_الركوب").doc(id).update(Object.assign({ "الحالة": "ملغي", status: "cancelled", "المرحلة": "cancelled" }, info)),
+      db.collection("rides").doc(id).set(Object.assign({ status: "cancelled", updatedAt: Date.now() }, info), { merge: true })
+    ]).then(function () { try { localStorage.removeItem(PENDING_CANCEL); } catch (_) {} });
+  }
+  setTimeout(function () {
+    try {
+      const p = JSON.parse(localStorage.getItem(PENDING_CANCEL) || "null");
+      if (p && p.id) sendCancel(p.id, p.info).catch(function () {});
+    } catch (_) {}
+  }, 1500);
+
+  function doCancel(reason, note) {
+    if (!activeRideId) return;
+    const id = activeRideId;
+    saveRide();
+    const backup = loadRide();
     const info = {
       cancelledBy: "customer", cancelReason: reason.t, cancelReasonKey: reason.k,
-      cancelNote: note || "", cancelledAt: Date.now(), cancelledWhileStatus: wasStatus
+      cancelNote: note || "", cancelledAt: Date.now(), cancelledWhileStatus: rideStatus
     };
-    try {
-      if (db) {
-        await db.collection("طلبات_الركوب").doc(id).update(Object.assign({
-          "الحالة": "ملغي", status: "cancelled", "المرحلة": "cancelled"
-        }, info));
-        db.collection("rides").doc(id).set(Object.assign({ status: "cancelled", updatedAt: Date.now() }, info), { merge: true }).catch(function () {});
-      }
-    } catch (e) {
-      attachRideListener(id);
-      cancelling = false;
-      btn.disabled = false; btn.textContent = "تأكيد إلغاء الطلب";
-      App.toast("تعذر إلغاء الطلب الآن، تحقق من الإنترنت وحاول مجدداً");
-      return;
-    }
-    cancelling = false;
-    gid("sCancelMod").classList.remove("open");
+    try { localStorage.setItem(PENDING_CANCEL, JSON.stringify({ id: id, info: info })); } catch (_) {}
+    // الواجهة تستجيب فوراً، والإرسال يتم بالخلفية
     finishRide();
     App.toast("تم إلغاء الطلب ✓");
     // تعديل الرحلة / تغيّر الوجهة: نعيده لاختيار الوجهة مع بقاء نقطة الانطلاق
@@ -1386,6 +1462,16 @@ window.addEventListener("load", function () {
       dropoffAddr = "";
       setStep("dropoff");
     }
+    sendCancel(id, info).catch(function () {
+      try { localStorage.removeItem(PENDING_CANCEL); } catch (_) {}
+      App.toast("تعذر إلغاء الطلب، حاول مجدداً");
+      if (activeRideId || !backup) return;
+      restoreState(backup);
+      try { localStorage.setItem(ACTIVE_KEY, JSON.stringify(backup)); } catch (_) {}
+      fillSearchSummary();
+      setStep("searching");
+      attachRideListener(id);
+    });
   }
 
   gid("sConfirmCancel").onclick = () => {
@@ -1407,6 +1493,7 @@ window.addEventListener("load", function () {
     activeRideId = null;
     rideStatus = "pending";
     rideWasAccepted = false;
+    savedAccepted = false;
     isRush = false;
     gid("sCapBox").style.display = "none";
     gid("sRushBanner").style.display = "block";
@@ -1424,6 +1511,10 @@ window.addEventListener("load", function () {
       }
     } catch (_) {}
     App.firstRideEligible = false; try { calcFares(); } catch (_) {}
+    try { // نثبّت على الحساب أن خصم أول رحلة انتهى
+      const cid = localStorage.getItem("saree_cid"), db = getDb();
+      if (cid && db) db.collection("customers").doc(cid).set({ firstRideUsed: true }, { merge: true }).catch(function () {});
+    } catch (_) {}
     if (App.notify) App.notify("✅ اكتملت رحلتك", "شكراً لاستخدامك سريع — قيّم الكابتن", id + ":completed");
     withCaptainInfo(d, function (x) { showRating(x, id); });
   }
@@ -1516,8 +1607,12 @@ window.addEventListener("load", function () {
     const cid = reg.cid || localStorage.getItem("saree_cid") || "";
     const q1 = db.collection("rides").where("customerPhone", "==", reg.phone).where("status", "==", "completed").limit(1).get();
     const q2 = cid ? db.collection("rides").where("customerCid", "==", cid).where("status", "==", "completed").limit(1).get() : Promise.resolve({ empty: true });
-    Promise.all([q1, q2]).then(function (res) {
-      App.firstRideEligible = res[0].empty && res[1].empty;
+    const q3 = cid ? db.collection("customers").doc(cid).get() : Promise.resolve(null);
+    App.firstRideEligible = false; // لا خصم حتى يكتمل التحقق
+    try { calcFares(); } catch (_) {}
+    Promise.all([q1, q2, q3]).then(function (res) {
+      const used = !!(res[2] && res[2].exists && res[2].data().firstRideUsed);
+      App.firstRideEligible = !used && res[0].empty && res[1].empty;
       try { calcFares(); } catch (_) {}
     }).catch(function () {});
   };
@@ -1580,6 +1675,21 @@ window.addEventListener("load", function () {
       merge(capInfoCache[id]);
     }).catch(function () { cb(d); });
   }
+  function onCaptainCancelled() {
+    stopCaptainTracking();
+    detachChat();
+    const db = getDb(); // نجدد نبضة الطلب فوراً ليراه باقي الكباتن
+    if (db) db.collection("rides").doc(activeRideId).update({ alive: Date.now() }).catch(function () {});
+    if (App.notify) App.notify("⚠️ الكابتن ألغى الرحلة", "نبحث لك عن كابتن آخر", activeRideId + ":re:" + Date.now());
+    try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (_) {}
+    const old = document.getElementById("sCapCancel"); if (old) old.remove();
+    const ov = document.createElement("div"); ov.id = "sCapCancel";
+    ov.style.cssText = "position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:24px";
+    ov.innerHTML = '<div style="background:#fff;border-radius:20px;padding:22px;max-width:340px;width:100%;text-align:center" dir="rtl"><div style="font-size:40px">⚠️</div><h3 style="margin:8px 0;color:#111827">الكابتن ألغى الرحلة</h3><p style="color:#6B7280;margin:0 0 16px">طلبك ما زال فعالاً ونبحث لك عن كابتن آخر.</p><button type="button" style="width:100%;padding:13px;border:0;border-radius:14px;background:#FF6B00;color:#fff;font-weight:700;font-size:15px">حسناً</button></div>';
+    ov.querySelector("button").onclick = function () { ov.remove(); };
+    document.body.appendChild(ov);
+  }
+
   function applyRideStatus(d) {
     const s = d.status || "pending";
     if (s === "pending" && d.createdAt) autoCancelStale(activeRideId, d.createdAt);
@@ -1595,12 +1705,14 @@ window.addEventListener("load", function () {
         if (App.notify) App.notify("🚖 قبل الكابتن طلبك", nm + (x.captainCar ? " • " + x.captainCar : "") + (x.plateNumber ? " • " + x.plateNumber : ""), rid + ":accepted");
       });
     }
-    if (!accepted && rideWasAccepted && App.notify) App.notify("⚠️ الكابتن ألغى الرحلة", "نبحث لك عن كابتن آخر", activeRideId + ":re:" + Date.now());
+    if (!accepted && (rideWasAccepted || savedAccepted)) onCaptainCancelled();
+    savedAccepted = false;
     if (accepted && d.arrivedAt && App.notify) App.notify("📍 وصل الكابتن", "الكابتن بانتظارك في نقطة الانطلاق", activeRideId + ":arrived");
     if (accepted && d.startedAt && App.notify) App.notify("🛣️ بدأت رحلتك", "نتمنى لك رحلة سعيدة", activeRideId + ":started");
     const changed = accepted !== rideWasAccepted;
     rideWasAccepted = accepted;
     rideStatus = s;
+    saveRide();
 
     const fareNow = Number(d.fare || d["رقم الأجرة"]);
     if (fareNow && fareNow !== prices[tier]) {
@@ -1653,86 +1765,4 @@ window.addEventListener("load", function () {
         "معرف العميل": localStorage.getItem("saree_user_uid") || "usr_saree",
         "من": pickupAddr, "إلى": dropoffAddr, "فئة الرحلة": RIDE_NAMES[tier],
         "رقم الأجرة": fare, fareText: fare.toLocaleString("en-US") + " د.ع",
-        "مستعجل": false, "طريقة الدفع": payMethod === "wallet" ? "المحفظة" : "نقداً",
-        "خصم أول رحلة": firstRidePct ? Math.max(0, (fullPrices[tier] || fare) - fare) : 0,
-        "خيارات الرحلة": rideOpts, "الحالة": "معلق", status: "pending", "المرحلة": "pending",
-        "إحداثيات العميل": new Array(pickupLat, pickupLng), "إحداثيات نقطة الإسقاط": new Array(dropoffLat, dropoffLng),
-        "تم إنشاؤه في": new Date().toLocaleString("ar-IQ"), "الطابع الزمني": Date.now()
-    };
-    const rideData = {
-          status: "pending", alive: Date.now(), customerCid: reg.cid || localStorage.getItem("saree_cid") || "", createdAt: Date.now(),
-          pickupAddress: pickupAddr, dropoffAddress: dropoffAddr,
-          pickupLat: pickupLat, pickupLng: pickupLng, dropoffLat: dropoffLat, dropoffLng: dropoffLng,
-          fare: fare, distanceKm: km ? Math.round(km * 10) / 10 : null, etaMin: km ? Math.max(3, Math.round(km * 2.5)) : null,
-          payment: payMethod === "wallet" ? "wallet" : "cash", rideClass: RIDE_NAMES[tier],
-          originalFare: fullPrices[tier] || fare, discountAmount: firstRidePct ? Math.max(0, (fullPrices[tier] || fare) - fare) : 0, discountType: firstRidePct ? "first_ride_30" : "",
-          customerId: localStorage.getItem("saree_user_uid") || "usr_saree",
-          customerName: reg.name || "زبون", customerPhone: reg.phone || ""
-    };
-    activeRideId = rid;
-    rideWasAccepted = false;
-    rideStatus = "pending";
-    saveRide();
-    fillSearchSummary();
-    setStep("searching");
-    App.toast("جاري البحث عن أقرب سائق سريع...");
-    const pMain = db.collection("طلبات_الركوب").doc(rid).set(mainData);
-    const pRides = db.collection("rides").doc(rid).set(rideData).catch(function (e2) {
-      App.toast("تعذر إشعار الكباتن: " + ((e2 && (e2.code || e2.message)) || "خطأ"));
-    });
-    Promise.all([pMain, pRides]).then(function () {
-      if (activeRideId === rid) attachRideListener(rid);
-      ordering = false;
-    }).catch(function () {
-      // فشل الإرسال: نعيد الزبون إلى شاشة الأسعار ليحاول من جديد
-      if (activeRideId === rid) { clearRideStore(); activeRideId = null; rideStatus = "pending"; setStep("tiers"); }
-      ordering = false;
-      App.toast("تعذر إرسال الطلب، تحقق من الإنترنت وحاول مجدداً");
-    });
-  };
-
-  document.getElementById("sRushBtn").onclick = async function () {
-    if (isRush || !activeRideId) return;
-    const db = getDb();
-    const newFare = prices[tier] + RUSH_EXTRA;
-    try {
-      if (db) {
-        await db.collection("طلبات_الركوب").doc(activeRideId).update({
-          "رقم الأجرة": newFare, fareText: newFare.toLocaleString("en-US") + " د.ع", "مستعجل": true
-        });
-        db.collection("rides").doc(activeRideId).set({ fare: newFare, rush: true }, { merge: true }).catch(function () {});
-      }
-    } catch (e) { App.toast("تعذرت إضافة الاستعجال، حاول مجدداً"); return; }
-    isRush = true;
-    prices[tier] = newFare;
-    fillSearchSummary();
-    saveRide();
-    App.toast("تمت إضافة مبلغ الاستعجال ⚡");
-  };
-
-  // الإلغاء بيد الزبون فقط — يظهر له اختيار سبب الإلغاء أولاً
-  document.getElementById("sCancelBtn").onclick = () => {
-    if (!activeRideId) { setStep("pickup"); return; }
-    openCancelModal();
-  };
-
-  // عند فتح التطبيق: استرجاع الطلب الجاري ومراقبته حتى قبل فتح الشاشة
-  (function hydrateActiveRide() {
-    const saved = loadRide();
-    if (saved) { restoreState(saved); attachRideListener(saved.id); }
-  })();
-
-  document.getElementById("sBackBtn").onclick = () => {
-    if (step === "dropoff") setStep("pickup");
-    else if (step === "pin" || step === "tiers") setStep("dropoff");
-    else {
-      if (activeRideId) App.toast("طلبك ما زال قائماً — ستجده عند العودة لطلب التكسي");
-      App.closeAllOverlays();
-    }
-  };
-
-  document.getElementById("sAccBtn").onclick = () => {
-    if (typeof App.openAccountScreen === "function") App.openAccountScreen();
-    else { App.closeAllOverlays(); document.getElementById("pNavAccount")?.click(); }
-  };
-});
+        "مستعجل": false, "طريقة الدفع": payMethod === "wallet" ? "المحفظة" : "نق
