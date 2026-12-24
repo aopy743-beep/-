@@ -435,16 +435,18 @@ function reqs(){
     ${r.adminNote?`<div class="mut">ملاحظة الإدارة: ${esc(r.adminNote)}</div>`:''}
     ${pend?`<div class="row"><button class="btn k" data-x="rq-ok:${esc(r.id)}">موافقة</button><button class="btn l" data-x="rq-no:${esc(r.id)}">رفض</button></div>`:''}</div>`}).join('')+'</div>';
 }
+function rqErr(e){const u=auth.currentUser;console.error(e);
+  alert('لم تتم العملية\nالسبب: '+((e&&e.code)||(e&&e.message)||e)+'\nالحساب الفعلي: '+((u&&(u.email||u.phoneNumber))||'غير مسجل الدخول'))}
 function rqAct(id,ok){
   const r=REQS.find(x=>x.id===id);if(!r)return;
   let note='';if(!ok){const a=prompt('سبب الرفض (يظهر للكابتن)');if(a===null)return;note=a}
   const done=()=>db.collection('captain_requests').doc(id).update({status:ok?'approved':'rejected',adminNote:note,reviewedAt:Date.now(),reviewedBy:me.email});
-  if(!ok){done().then(()=>toast('تم رفض الطلب')).catch(()=>toast('تعذر الحفظ'));return}
+  if(!ok){done().then(()=>toast('تم رفض الطلب')).catch(e=>rqErr(e));return}
   if(!confirm(r.type==='delete'?'إغلاق حساب هذا الكابتن؟ سيبقى كود الحساب والرصيد محفوظين لديك.':'تطبيق هذه التعديلات على حساب الكابتن؟'))return;
   const ref=db.collection('captains').doc(r.capId);let p;
   if(r.type==='delete')p=ref.update({status:'closed',online:false,closedAt:Date.now(),closedReason:r.reason||'',closedBy:me.email});
   else p=ref.update(Object.assign({},r.changes||{},{editedAt:Date.now()})).then(()=>r.photo?db.collection('captain_docs').doc(r.capId).set({car:r.photo},{merge:true}):null);
-  p.then(done).then(()=>toast('تم التنفيذ')).catch(()=>toast('تعذر التنفيذ، تحقق من الصلاحيات'));
+  p.then(done).then(()=>toast('تم التنفيذ')).catch(e=>rqErr(e));
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(!b)return;const [k,v]=b.dataset.x.split(':');
   if(k==='ntf-new')ntfDlg();else if(k==='rate')rateDlg(v);else if(k==='rq-ok')rqAct(v,true);else if(k==='rq-no')rqAct(v,false);else if(k==='inc-new')incDlg();
