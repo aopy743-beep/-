@@ -1490,6 +1490,10 @@ const cid = reg.cid || localStorage.getItem("saree_cid") || "";
 const q1 = db.collection("rides").where("customerPhone", "==", reg.phone).where("status", "==", "completed").limit(1).get();
 const q2 = cid ? db.collection("rides").where("customerCid", "==", cid).where("status", "==", "completed").limit(1).get() : Promise.resolve({ empty: true });
 const q3 = cid ? db.collection("customers").doc(cid).get() : Promise.resolve(null);
+if (cid && App.blockCid !== cid) {
+App.blockCid = cid;
+db.collection("customers").doc(cid).onSnapshot(function (s) { App.blockedUser = !!(s.exists && s.data().blocked); }, function () {});
+}
 App.firstRideEligible = false; // لا خصم حتى يكتمل التحقق
 try { calcFares(); } catch (_) {}
 Promise.all([q1, q2, q3]).then(function (res) {
@@ -1624,6 +1628,7 @@ applyRideStatus(doc.data());
 }
 document.getElementById("sOrderBtn").onclick = () => {
 if (ordering || activeRideId) return;
+if (App.blockedUser) { App.toast("حسابك موقوف، تواصل مع الإدارة"); return; }
 const db = getDb();
 if (!db) { App.toast("تعذر الاتصال بالخدمة، تحقق من الإنترنت وحاول مجدداً"); return; }
 ordering = true;
