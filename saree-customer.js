@@ -1104,6 +1104,51 @@ followBtn.style.cssText = "display:none;position:absolute;left:14px;bottom:230px
 followBtn.onclick = function () { userMovedMap = false; fitToCaptain(); showFollowBtn(); };
 sh.parentNode.appendChild(followBtn);
 })();
+/* ===== الكباتن القريبون على الخريطة ===== */
+const nearCars = {};
+let nearAt = 0, nearPill = null;
+function clearNear() {
+Object.keys(nearCars).forEach(function (id) { nearCars[id].remove(); delete nearCars[id]; });
+if (nearPill) nearPill.style.display = "none";
+}
+function moveCar(m, to) {
+const from = m.getLatLng(), t0 = performance.now();
+(function step(t) {
+const k = Math.min(1, (t - t0) / 2000);
+m.setLatLng([from.lat + (to[0] - from.lat) * k, from.lng + (to[1] - from.lng) * k]);
+if (k < 1) requestAnimationFrame(step);
+})(t0);
+}
+function drawNear(list) {
+const seen = {};
+let best = Infinity, count = 0;
+list.forEach(function (c) {
+const km = sMap.distance([pickupLat, pickupLng], [c.lat, c.lng]) / 1000;
+if (!(km <= 5)) return;
+seen[c.id] = 1; count++; best = Math.min(best, km);
+if (nearCars[c.id]) moveCar(nearCars[c.id], [c.lat, c.lng]);
+else nearCars[c.id] = L.marker([c.lat, c.lng], { interactive: false, icon: L.divIcon({ className: "", html: '<div style="font-size:24px;line-height:28px;text-align:center">🚕</div>', iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(sMap);
+});
+Object.keys(nearCars).forEach(function (id) { if (!seen[id]) { nearCars[id].remove(); delete nearCars[id]; } });
+if (!nearPill) {
+nearPill = document.createElement("div");
+nearPill.style.cssText = "position:absolute;top:74px;left:50%;transform:translateX(-50%);z-index:540;background:#fff;color:#111827;border-radius:99px;padding:7px 14px;font-weight:800;font-size:13px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.18);pointer-events:none";
+gid("sSheet").parentNode.appendChild(nearPill);
+}
+nearPill.style.display = "block";
+nearPill.textContent = count ? "🚕 كباتن قريبون: " + count + " · أقربهم " + best.toFixed(1) + " كم" : "لا يوجد كباتن قريبون الآن";
+}
+setInterval(function () {
+const view = gid("sareeCustomerScreen"), db = getDb();
+if (!view || !view.classList.contains("active") || !sMap || !db || rideWasAccepted || savedAccepted) { clearNear(); nearAt = 0; return; }
+if (document.hidden || Date.now() - nearAt < 15000) return;
+nearAt = Date.now();
+db.collection("captain_locations").where("lastUpdated", ">", Date.now() - 180000).get().then(function (snap) {
+if (rideWasAccepted) return;
+drawNear(snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }));
+}).catch(function () {});
+}, 2000);
+
 function fitToCaptain() {
 if (!sMap || !capLatLng) return;
 const sh = gid("sSheet");
