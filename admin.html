@@ -750,6 +750,157 @@
   </script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script src="admin-plus.js?v=1"></script>
+  <script>
+/* إضافات لوحة الإدارة: إحصائيات اليوم، خريطة حية، بحث وحظر وسجل رحلات، تصميم للهاتف */
+(function () {
+  const $ = id => document.getElementById(id), db = firebase.firestore(), DAY = 864e5, FEE = 0.12;
+  const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const money = n => Math.round(n).toLocaleString("en-US") + " د.ع";
+  const ST = { pending: "بانتظار كابتن", accepted: "مقبولة", arrived: "وصل الكابتن", active: "جارية", approved: "جارية", completed: "مكتملة", cancelled: "ملغاة" };
+  const card = (t, v) => `<div class="stat-card"><div class="stat-title">${t}</div><div class="stat-val">${v}</div></div>`;
+
+  const css = document.createElement("style");
+  css.textContent = `#adminMap{height:65vh;border-radius:14px}#custSearch{margin:8px 0}
+  #xModal{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px}
+  #xModal>div{background:#fff;border-radius:16px;padding:16px;max-height:80vh;overflow:auto;width:100%;max-width:480px}
+  @media(max-width:720px){.container{padding:10px}.topbar{flex-wrap:wrap;gap:8px}.stats-grid{grid-template-columns:1fr 1fr!important;gap:8px}
+  .tabs{display:flex;overflow-x:auto}.tab-btn{white-space:nowrap;flex:0 0 auto}
+  .table-wrap thead{display:none}.table-wrap table,.table-wrap tbody,.table-wrap tr,.table-wrap td{display:block;width:100%;min-width:0!important}
+  .table-wrap tr{border:1px solid var(--border);border-radius:12px;margin-bottom:10px;padding:6px}.table-wrap td{border:0!important;padding:4px 8px}
+  .table-wrap td[data-label]::before{content:attr(data-label) ": ";color:var(--muted);font-size:11px}}`;
+  document.head.appendChild(css);
+
+  const tabs = document.querySelector(".tabs"), main = document.querySelector("main.container");
+  function addTab(id, label, html) {
+    tabs.insertAdjacentHTML("beforeend", `<button type="button" class="tab-btn" data-tab="${id}">${label}</button>`);
+    main.insertAdjacentHTML("beforeend", `<section class="panel" id="${id}">${html}</section>`);
+  }
+  addTab("todayPanel", "📊 إحصائيات اليوم", `<div class="stats-grid" id="todayStats"></div><div id="todayMore"></div>`);
+  addTab("mapPanel", "🗺️ الخريطة الحية", `<p>🚖 كابتن · 🟠 طلب بانتظار كابتن · 🔵 رحلة مقبولة أو جارية</p><div id="adminMap"></div>`);
+  tabs.addEventListener("click", e => {
+    const b = e.target.closest(".tab-btn"); if (!b) return;
+    document.querySelectorAll(".tab-btn").forEach(x => x.classList.toggle("active", x === b));
+    document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === b.dataset.tab));
+    if (b.dataset.tab === "mapPanel") showMap();
+  });
+
+  /* ---------- إحصائيات اليوم وآخر 7 أيام ---------- */
+  let rides = [], events = [], caps = [];
+  const dayStart = ago => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ago); return d.getTime(); };
+  const sum = list => list.reduce((s, r) => s + (+r.fare || 0), 0);
+  function drawStats() {
+    const today = rides.filter(r => r.createdAt >= dayStart(0));
+    const done = today.filter(r => r.status === "completed"), off = today.filter(r => r.status === "cancelled");
+    $("todayStats").innerHTML = card("طلبات اليوم", today.length) + card("رحلات مكتملة", done.length) +
+      card("أجور المكتملة", money(sum(done))) + card("العمولة التقديرية 12%", money(sum(done) * FEE)) +
+      card("طلبات ملغاة", off.length) + card("إلغاءات الكباتن", events.filter(e => e.type === "cancel" && e.ts >= dayStart(0)).length);
+    const why = {}; off.forEach(r => { const k = r.cancelReason || "بدون سبب"; why[k] = (why[k] || 0) + 1; });
+    let rows = "";
+    for (let i = 0; i < 7; i++) {
+      const d = rides.filter(r => r.createdAt >= dayStart(i) && (!i || r.createdAt < dayStart(i - 1)));
+      const c = d.filter(r => r.status === "completed");
+      rows += `<tr><td data-label="اليوم">${new Date(dayStart(i)).toLocaleDateString("ar-IQ")}</td><td data-label="الطلبات">${d.length}</td><td data-label="المكتملة">${c.length}</td><td data-label="الملغاة">${d.filter(r => r.status === "cancelled").length}</td><td data-label="الأجور">${money(sum(c))}</td></tr>`;
+    }
+    $("todayMore").innerHTML = `<h3>أسباب الإلغاء اليوم</h3><p>${Object.entries(why).map(([k, n]) => esc(k) + ": <b>" + n + "</b>").join(" · ") || "لا يوجد"}</p>
+      <h3>آخر 7 أيام</h3><div class="table-wrap"><table><thead><tr><th>اليوم</th><th>الطلبات</th><th>المكتملة</th><th>الملغاة</th><th>الأجور</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  }
+
+  /* ---------- الخريطة الحية ---------- */
+  let map, layer, fitted = false;
+  function showMap() {
+    if (!window.L) { $("adminMap").textContent = "تعذر تحميل الخريطة، حدّث الصفحة"; return; }
+    if (!map) {
+      map = L.map("adminMap").setView([33.315, 44.366], 12);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap" }).addTo(map);
+      layer = L.layerGroup().addTo(map);
+    }
+    setTimeout(() => { map.invalidateSize(); drawMap(); }, 100);
+  }
+  function drawMap() {
+    if (!map) return;
+    layer.clearLayers();
+    const pts = [], now = Date.now();
+    caps.filter(c => now - c.lastUpdated < 3e5).forEach(c => {
+      pts.push([c.lat, c.lng]);
+      L.marker([c.lat, c.lng], { icon: L.divIcon({ html: "🚖", className: "", iconSize: [26, 26] }) })
+        .bindPopup(`كابتن ${esc(c.id)}<br>قبل ${Math.round((now - c.lastUpdated) / 1000)} ثانية`).addTo(layer);
+    });
+    rides.filter(r => ["pending", "accepted", "arrived", "active", "approved"].includes(r.status) && r.pickupLat != null && now - r.createdAt < 3 * 36e5).forEach(r => {
+      pts.push([r.pickupLat, r.pickupLng]);
+      L.circleMarker([r.pickupLat, r.pickupLng], { radius: 9, color: r.status === "pending" ? "#F97316" : "#1D4ED8", fillOpacity: .8 })
+        .bindPopup(`<b>${ST[r.status]}</b><br>${esc(r.customerName)} · ${esc(r.customerPhone)}<br>${esc(r.pickupAddress)} ← ${esc(r.dropoffAddress)}<br>${money(+r.fare || 0)}`).addTo(layer);
+    });
+    if (pts.length && !fitted) { fitted = true; map.fitBounds(pts, { padding: [30, 30], maxZoom: 15 }); }
+  }
+
+  /* ---------- الزبائن: بحث وحظر وسجل رحلات ---------- */
+  const body = $("custBody");
+  body.closest(".table-wrap").insertAdjacentHTML("beforebegin", `<input id="custSearch" class="input-ctrl" placeholder="🔍 ابحث بالاسم أو الرقم">`);
+  let blocked = new Set();
+  function filter() {
+    const q = $("custSearch").value.trim();
+    body.querySelectorAll("tr").forEach(tr => { tr.style.display = tr.textContent.includes(q) ? "" : "none"; });
+  }
+  $("custSearch").oninput = filter;
+  function decorate() {
+    body.querySelectorAll("tr").forEach(tr => {
+      if (tr.cells.length < 5 || tr.querySelector(".x-act")) return;
+      const phone = tr.cells[1].textContent.trim(), off = blocked.has(phone);
+      tr.cells[0].insertAdjacentHTML("beforeend", `<div class="x-act" data-p="${esc(phone)}">${off ? "⛔ محظور<br>" : ""}
+        <button type="button" class="btn btn-light" data-a="rides">سجل الرحلات</button>
+        <button type="button" class="btn ${off ? "btn-light" : "btn-orange"}" data-a="block">${off ? "إلغاء الحظر" : "حظر"}</button></div>`);
+    });
+    filter();
+  }
+  const mainRef = phone => db.collection("customers").doc("c_" + phone).get()
+    .then(s => db.collection("customers").doc((s.exists && s.data().aliasOf) || "c_" + phone));
+  body.addEventListener("click", e => {
+    const b = e.target.closest("[data-a]"); if (!b) return;
+    const phone = b.parentNode.dataset.p, fail = () => alert("تعذرت العملية، تحقق من الإنترنت وقواعد Firestore");
+    if (b.dataset.a === "block") {
+      const off = blocked.has(phone);
+      if (confirm((off ? "إلغاء حظر " : "حظر ") + phone + "؟")) mainRef(phone).then(ref => ref.set({ blocked: !off }, { merge: true })).catch(fail);
+      return;
+    }
+    db.collection("rides").where("customerPhone", "==", phone).get().then(snap => {
+      const list = snap.docs.map(d => d.data()).sort((x, y) => y.createdAt - x.createdAt);
+      const m = document.createElement("div"); m.id = "xModal";
+      m.innerHTML = `<div><h3>رحلات ${esc(phone)} (${list.length})</h3>${list.slice(0, 50).map(r => `<p>${new Date(r.createdAt).toLocaleString("ar-IQ")} · <b>${ST[r.status] || esc(r.status)}</b><br>${esc(r.pickupAddress)} ← ${esc(r.dropoffAddress)} · ${money(+r.fare || 0)}</p>`).join("") || "<p>لا توجد رحلات</p>"}<button type="button" class="btn btn-orange">إغلاق</button></div>`;
+      m.querySelector("button").onclick = () => m.remove();
+      document.body.appendChild(m);
+    }).catch(fail);
+  });
+  new MutationObserver(decorate).observe(body, { childList: true });
+
+  /* عناوين الأعمدة لعرض الجداول كبطاقات على الهاتف */
+  function label() {
+    document.querySelectorAll(".table-wrap table").forEach(t => {
+      const h = [...t.querySelectorAll("thead th")].map(x => x.textContent);
+      t.querySelectorAll("tbody tr").forEach(tr => { if (tr.cells.length === h.length) [...tr.cells].forEach((c, i) => c.setAttribute("data-label", h[i])); });
+    });
+  }
+  new MutationObserver(label).observe(main, { childList: true, subtree: true });
+
+  /* ---------- البيانات (بعد تسجيل دخول المدير) ---------- */
+  let subs = [];
+  firebase.auth().onAuthStateChanged(u => {
+    subs.forEach(f => f()); subs = [];
+    if (!u) return;
+    const data = s => s.docs.map(d => Object.assign({ id: d.id }, d.data()));
+    const err = () => { $("todayMore").textContent = "تعذرت القراءة، تحقق من قواعد Firestore"; };
+    const from = dayStart(6);
+    subs = [
+      db.collection("rides").where("createdAt", ">=", from).onSnapshot(s => { rides = data(s); drawStats(); drawMap(); }, err),
+      db.collection("captain_events").where("ts", ">=", from).onSnapshot(s => { events = data(s); drawStats(); }, err),
+      db.collection("captain_locations").onSnapshot(s => { caps = data(s); drawMap(); }, err),
+      db.collection("customers").where("blocked", "==", true).onSnapshot(s => {
+        blocked = new Set(data(s).map(c => c.phone));
+        body.querySelectorAll(".x-act").forEach(x => x.remove()); decorate();
+      }, err)
+    ];
+  });
+})();
+</script>
+  <!-- admin-plus-v2 -->
 </body>
 </html>
