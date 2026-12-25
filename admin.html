@@ -1,517 +1,906 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>لوحة الكباتن · تكسي سريع</title>
-<meta name="robots" content="noindex">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@500;600;700&display=swap" rel="stylesheet">
-<style>
-:root{--ink:#0F172A;--org:#FF7A1A;--org2:#FFEBDB;--mint:#10B981;--bg:#F4F6FA;--mut:#64748B;--line:#E2E8F0;--red:#E11D48}
-*{box-sizing:border-box}
-body{margin:0;font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
-button{font:inherit;border:0;cursor:pointer;background:none;color:inherit}
-input,textarea{width:100%;padding:11px;border:1.5px solid var(--line);border-radius:12px;font:inherit;outline:0}
-input:focus,textarea:focus{border-color:var(--org)}
-header{background:var(--ink);color:#fff;padding:14px 18px;display:flex;align-items:center;gap:12px}
-header h1{font-size:18px;margin:0;flex:1}
-#who{font-size:13px;opacity:.7}
-nav{display:flex;gap:6px;padding:10px 18px;overflow-x:auto;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
-.tab{padding:8px 14px;border-radius:99px;font-weight:600;white-space:nowrap;background:#EEF2F7}
-.tab.on{background:var(--ink);color:#fff}
-.tab b{background:var(--org);color:#fff;border-radius:99px;padding:0 7px;font-size:12px;margin-right:6px}
-main{max-width:1040px;margin:auto;padding:16px}
-.flt{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
-.list{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}
-.it{background:#fff;border-radius:16px;padding:14px;text-align:right;width:100%;display:block;border:1.5px solid transparent}
-.it:hover{border-color:var(--line)}
-.kv{display:flex;justify-content:space-between;gap:10px;padding:3px 0;align-items:center}
-.mut{color:var(--mut);font-size:13px}
-.big{font-size:20px;font-weight:700}
-.btn{background:var(--org);color:#fff;border-radius:12px;padding:11px 16px;font-weight:700}
-.btn.k{background:var(--ink)}.btn.r{background:#FFE4EA;color:var(--red)}.btn.l{background:#EEF2F7;color:var(--ink)}.btn.m{background:var(--mint)}
-.btn:disabled{opacity:.5}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.pill{font-size:12px;padding:3px 10px;border-radius:99px;font-weight:700;white-space:nowrap}
-.pill.pending{background:var(--org2);color:#C2570C}.pill.approved{background:#D1FAE5;color:#047857}.pill.rejected{background:#FFE4EA;color:var(--red)}
-.empty{background:#fff;border-radius:16px;padding:40px;text-align:center;color:var(--mut)}
-#dlg{position:fixed;inset:0;background:#0f172a99;display:none;align-items:center;justify-content:center;padding:14px;z-index:9}
-#dlg.show{display:flex}
-#db{background:#fff;border-radius:20px;padding:18px;max-width:660px;width:100%;max-height:92vh;overflow:auto}
-#db h2{margin:0 0 10px;font-size:20px}
-.sec{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
-.imgs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
-.imgs figure{margin:0}.imgs figcaption{font-size:12px;color:var(--mut);margin-bottom:4px}
-.imgs img,.rc{width:100%;border-radius:12px;background:#EEF2F7;aspect-ratio:4/3;object-fit:cover;cursor:zoom-in;display:block}
-.fx{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-.fx label{display:inline-flex;gap:6px;align-items:center;background:#EEF2F7;padding:6px 10px;border-radius:10px;font-size:14px;cursor:pointer}
-.fx input{width:auto}
-.warn{background:#FFE4EA;color:var(--red);border-radius:12px;padding:8px 12px;font-size:14px;margin-top:8px}
-#zoom{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:10;cursor:zoom-out}
-#zoom.show{display:flex}#zoom img{max-width:96vw;max-height:94vh}
-#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:12px;font-weight:600;opacity:0;transition:.2s;pointer-events:none;z-index:11}
-#toast.show{opacity:1}
-.card{max-width:380px;margin:12vh auto;background:#fff;border-radius:20px;padding:22px}
-.card label{display:block;font-weight:600;font-size:14px;margin:12px 0 6px}
-</style>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<style>#nav{overflow-x:auto;white-space:nowrap}.tab{flex-shrink:0;white-space:nowrap}#db{max-height:92vh;overflow:auto}.sg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.sc{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}.sc b{display:block;font-size:22px}.sc span{font-size:12px;color:var(--mut)}table.tb{width:100%;border-collapse:collapse;font-size:12px;background:#fff;border-radius:12px;overflow:hidden}table.tb th,table.tb td{padding:7px 4px;border-bottom:1px solid var(--line);text-align:center}table.tb th{background:#F8FAFC;color:var(--mut)}textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:12px;min-height:80px}select{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:12px;margin:4px 0}</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة تحكم الإدارة | تكسي سريع</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <style>
+    :root {
+      --orange: #FF7A1A;
+      --orange-dark: #E56509;
+      --blue: #1D4ED8;
+      --bg: #F4F6FA;
+      --card: #FFFFFF;
+      --text: #111827;
+      --muted: #6B7280;
+      --border: #E5E7EB;
+      --green: #16A34A;
+      --red: #DC2626;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Tajawal', sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* شاشة الدخول */
+    .login-overlay {
+      position: fixed; inset: 0; background: linear-gradient(135deg, #1E3A8A, #0F172A);
+      display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 9999;
+    }
+    .login-box {
+      background: #fff; width: 100%; max-width: 390px; border-radius: 24px; padding: 28px 22px;
+      text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.28);
+    }
+    .login-logo {
+      width: 64px; height: 64px; border-radius: 18px; background: #FFF4EC; color: var(--orange);
+      display: inline-flex; align-items: center; justify-content: center; font-size: 32px; margin-bottom: 12px;
+    }
+    .login-box h2 { font-size: 20px; font-weight: 900; margin-bottom: 6px; }
+    .login-box p { font-size: 13px; color: var(--muted); margin-bottom: 18px; }
+    .input-ctrl {
+      width: 100%; padding: 12px 14px; border: 1.5px solid var(--border); border-radius: 12px;
+      font-size: 14px; font-weight: 700; outline: none; margin-bottom: 12px; background: #fff;
+    }
+    .input-ctrl:focus { border-color: var(--orange); }
+    .btn {
+      border: none; border-radius: 12px; padding: 11px 16px; font-weight: 800; font-size: 13px;
+      cursor: pointer; transition: 0.15s ease; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-orange { background: var(--orange); color: #fff; }
+    .btn-orange:hover { background: var(--orange-dark); }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-light { background: #F3F4F6; color: var(--text); }
+
+    /* الشريط العلوي */
+    .topbar {
+      background: #fff; border-bottom: 1px solid var(--border); padding: 14px 20px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      position: sticky; top: 0; z-index: 100;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-badge {
+      background: var(--orange); color: #fff; width: 40px; height: 40px; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 900;
+    }
+    .brand h1 { font-size: 17px; font-weight: 900; }
+    .brand span { font-size: 12px; color: var(--muted); font-weight: 700; display: block; }
+    .status-pill {
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 800;
+      background: #ECFDF5; color: var(--green); border: 1px solid #A7F3D0;
+    }
+
+    /* الحاوية الرئيسية */
+    .container { max-width: 1220px; margin: 0 auto; padding: 18px; }
+
+    /* بطاقات الإحصائيات */
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 18px;
+    }
+    .stat-card {
+      background: var(--card); border-radius: 18px; padding: 16px; border: 1px solid var(--border);
+      box-shadow: 0 3px 12px rgba(0,0,0,0.02);
+    }
+    .stat-title { font-size: 12px; font-weight: 800; color: var(--muted); margin-bottom: 6px; }
+    .stat-val { font-size: 22px; font-weight: 900; color: var(--text); }
+    .stat-sub { font-size: 11px; font-weight: 700; color: var(--blue); margin-top: 4px; }
+
+    /* التبويبات */
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .tab-btn {
+      background: #fff; border: 1px solid var(--border); color: var(--muted); padding: 10px 16px;
+      border-radius: 12px; font-weight: 800; font-size: 13px; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+
+    /* اللوحات والجداول */
+    .panel {
+      background: var(--card); border-radius: 20px; padding: 18px; border: 1px solid var(--border);
+      box-shadow: 0 3px 12px rgba(0,0,0,0.02); display: none;
+    }
+    .panel.active { display: block; }
+    .panel-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    .panel-head h2 { font-size: 16px; font-weight: 900; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 680px; }
+    th, td { padding: 11px 10px; text-align: right; border-bottom: 1px solid #F3F4F6; font-size: 13px; }
+    th { background: #F9FAFB; font-weight: 900; color: #374151; }
+    td { font-weight: 700; }
+
+    .badge {
+      display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
+    }
+    .b-pending { background: #FFF4EC; color: var(--orange-dark); }
+    .b-accepted { background: #EFF6FF; color: var(--blue); }
+    .b-completed { background: #ECFDF5; color: var(--green); }
+    .b-cancelled { background: #FEF2F2; color: var(--red); }
+
+    .form-inline {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px;
+      background: #F9FAFB; padding: 14px; border-radius: 14px; border: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #111827; color: #fff; padding: 10px 18px; border-radius: 999px;
+      font-size: 13px; font-weight: 800; z-index: 99999; display: none;
+    }
+  </style>
 </head>
 <body>
-<header id="hd" hidden><h1>لوحة الكباتن · تكسي سريع</h1><span id="who"></span><button class="btn l" id="out" style="padding:7px 12px">خروج</button></header>
-<nav id="nav" hidden></nav>
-<main id="main"></main>
-<div id="dlg"><div id="db"></div></div>
-<div id="zoom"><img alt=""></div>
-<div id="toast"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>
-/* نفس مشروع تطبيق الزبون */
-const firebaseConfig={
-  apiKey:"AIzaSyBeuinPd0RcMtsnUfMLhmu1bhbNGMlkC4I",
-  authDomain:"taxi-saree-d1227.firebaseapp.com",
-  projectId:"taxi-saree-d1227",
-  storageBucket:"taxi-saree-d1227.firebasestorage.app",
-  messagingSenderId:"502855369020",
-  appId:"1:502855369020:web:e541f7f0e83790526d9e39"
-};
+  <!-- شاشة تسجيل دخول الإدارة -->
+  <div class="login-overlay" id="adminLoginOverlay">
+    <div class="login-box">
+      <div class="login-logo">🚖</div>
+      <h2>لوحة إدارة تكسي سريع</h2>
+      <p>سجّل الدخول بحساب المدير للوصول إلى البيانات السحابية وإدارة الرحلات</p>
+      <input type="email" id="adminEmailInput" class="input-ctrl" placeholder="البريد الإلكتروني" autocomplete="username" style="margin-bottom:8px;" />
+      <input type="password" id="adminPassInput" class="input-ctrl" placeholder="كلمة المرور" autocomplete="current-password" style="margin-bottom:10px;" />
+      <button type="button" class="btn btn-orange" style="width:100%;" id="adminLoginBtn">دخول للوحة التحكم</button>
+    </div>
+  </div>
 
-const $=s=>document.querySelector(s);
-const fmt=n=>Number(n||0).toLocaleString('en-US');
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const when=t=>t?new Date(t).toLocaleString('ar-IQ'):'';
-let tt;const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2500)};
-const FLD={name:'الاسم الرباعي',age:'العمر',gov:'المحافظة',idF:'الهوية · الأمامي',idB:'الهوية · الخلفي',res:'بطاقة السكن',make:'نوع السيارة',year:'الموديل',car:'صورة السيارة',plate:'رقم السيارة',phone:'رقم الهاتف'};
-const IMGK=['idF','idB','res','car'];
-const STA={pending:'قيد المراجعة',approved:'مقبول',rejected:'مُعاد للتعديل / موقوف'},STT={pending:'قيد المراجعة',approved:'تم الشحن',rejected:'مرفوض'};
-let ERR={};
-let db,auth,FV,me,tab='apps',flt='pending',APPS={},TOPS={},CAPS={},RAW={};
-const dlg=h=>{$('#db').innerHTML=h;$('#dlg').classList.add('show')};
-const close=()=>$('#dlg').classList.remove('show');
-$('#dlg').onclick=e=>{if(e.target.id==='dlg')close()};
-$('#zoom').onclick=()=>$('#zoom').classList.remove('show');
-const zoom=src=>{$('#zoom img').src=src;$('#zoom').classList.add('show')};
+  <!-- الشريط العلوي -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">🚖</div>
+      <div>
+        <h1>لوحة تحكم الإدارة — تكسي سريع</h1>
+        <span>المشروع السحابي: taxi-saree-d1227 • بغداد</span>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <span class="status-pill" id="cloudConnStatus">● متصل بـ Firestore</span>
+      <button type="button" class="btn btn-light" id="adminLogoutBtn">خروج</button>
+    </div>
+  </header>
 
-if(!window.firebase){$('#main').innerHTML='<div class="card"><h2>تعذر تحميل Firebase</h2><p class="mut">تحقق من الإنترنت ثم حدّث الصفحة.</p></div>'}
-else{firebase.initializeApp(firebaseConfig);db=firebase.firestore();auth=firebase.auth();FV=firebase.firestore.FieldValue;
-  auth.onAuthStateChanged(u=>u?checkAdmin(u):login())}
+  <main class="container">
+    <!-- الإحصائيات الفورية -->
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-title">إجمالي طلبات الركوب</div>
+        <div class="stat-val" id="statTotalRides">0</div>
+        <div class="stat-sub" id="statActiveRides">معلق: 0 • مقبول: 0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-title">الرحلات المكتملة</div>
+        <div class="stat-val" id="statCompletedRides" style="color:var(--green);">0</div>
+        <div class="stat-sub" id="statRidesVolume">إجمالي الأجور: 0 د.ع</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-title">المستخدمون المسجلون</div>
+        <div class="stat-val" id="statUsers">0</div>
+        <div class="stat-sub" id="statPayLaterUsers">ادفع بعدين: 0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-title">الكرتات الصادرة</div>
+        <div class="stat-val" id="statVouchers" style="color:var(--orange-dark);">0</div>
+        <div class="stat-sub" id="statUnusedVouchers">غير مستخدم: 0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-title">رصيد المالك (مبيعات الكرتات)</div>
+        <div class="stat-val" id="statOwnerBalance" style="color:var(--green);">0 د.ع</div>
+        <div class="stat-sub">سجل المالك الرئيسي</div>
+      </div>
+    </section>
 
-function login(){
-  $('#hd').hidden=$('#nav').hidden=true;
-  $('#main').innerHTML=`<div class="card"><h2 style="margin-top:0">دخول الأدمن</h2>
-  <label for="em">البريد الإلكتروني</label><input id="em" type="email" dir="ltr" autocomplete="username">
-  <label for="pw">كلمة المرور</label><input id="pw" type="password" dir="ltr" autocomplete="current-password">
-  <div class="warn" id="le" hidden></div><div class="row"><button class="btn k" id="go" style="width:100%">دخول</button></div></div>`;
-  const go=()=>{$('#go').disabled=true;auth.signInWithEmailAndPassword($('#em').value.trim(),$('#pw').value)
-    .catch(e=>{const c=(e&&e.code)||'';const M={'auth/invalid-credential':'البريد أو كلمة المرور غير صحيحة','auth/wrong-password':'كلمة المرور غير صحيحة','auth/user-not-found':'الحساب غير موجود','auth/operation-not-allowed':'تسجيل الدخول بالبريد غير مفعّل في Firebase','auth/unauthorized-domain':'النطاق غير مصرّح به في Firebase (Authorized domains)','auth/network-request-failed':'مشكلة في الاتصال بالإنترنت','auth/too-many-requests':'محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة','auth/user-disabled':'الحساب معطّل','auth/invalid-api-key':'مفتاح API غير صالح','auth/api-key-not-valid.-please-pass-a-valid-api-key.':'مفتاح API غير صالح'};$('#le').hidden=false;$('#le').textContent=(M[c]||'تعذر الدخول')+(c?' ['+c+']':'');$('#go').disabled=false})};
-  $('#go').onclick=go;$('#pw').onkeydown=e=>{if(e.key==='Enter')go()};
-}
-/* صلاحية الأدمن تحددها قواعد Firestore (بريد الأدمن) */
-function checkAdmin(u){
-  me=u;db.collection('captain_docs').limit(1).get().then(start).catch(()=>{
-    $('#main').innerHTML=`<div class="card"><h2 style="margin-top:0">الحساب ليس أدمن</h2><p class="mut">البريد <b dir="ltr">${esc(u.email)}</b> غير مطابق لبريد الأدمن في قواعد Firestore (دالة isAdmin).</p><button class="btn l" onclick="auth.signOut()">خروج</button></div>`});
-}
-function start(){
-  window.__bad=n=>e=>{ERR[n]=(e&&e.code)||'error';render()};
-  $('#hd').hidden=$('#nav').hidden=false;$('#who').textContent=me.email;$('#out').onclick=()=>auth.signOut();
-  const bad=n=>e=>{ERR[n]=(e&&e.code)||'error';render()};
-  db.collection('captains').onSnapshot(s=>{delete ERR.captains;APPS={};RAW={};s.forEach(d=>{const v=d.data();RAW[d.id]=v;
-    APPS[d.id]=Object.assign({},v,{make:v.make||v.carType||v.car||'',plate:v.plate||v.plateNumber||'',
-      status:v.status==='active'?'approved':v.status==='suspended'?'rejected':(v.status||'pending'),submittedAt:v.submittedAt||0});
-    CAPS[d.id]=Object.assign(CAPS[d.id]||{},{status:v.online?'online':'',lastUpdated:v.lastSeen})});render()},bad('captains'));
-  db.collection('captain_wallets').onSnapshot(s=>{s.forEach(d=>{CAPS[d.id]=Object.assign(CAPS[d.id]||{},{balance:+d.data().balance||0})});render()},bad('captain_wallets'));
-  startExtra();
-  db.collection('recharge_requests').onSnapshot(s=>{delete ERR.recharge_requests;TOPS={};s.forEach(d=>{const v=d.data(),card=!/^(ride|bonus)-/.test(v.ref||'');
-    TOPS[d.id]={captainId:v.capId,name:v.name,phone:v.phone,p:card?v.amount:0,v:v.credit||v.amount,mn:v.method||'',txn:v.ref,status:['pending','approved','rejected'].includes(v.status)?v.status:'pending',note:v.note,prevNote:v.prevNote||'',resub:+v.resubmits||0,createdAt:v.createdAt||0}});render()},bad('recharge_requests'));
-}
-/* العرض */
-function render(){
-  const pa=Object.values(APPS).filter(a=>a.status==='pending').length,pt=Object.values(TOPS).filter(t=>t.status==='pending').length;
-  $('#nav').innerHTML=[['apps','طلبات التسجيل',pa],['tops','طلبات الشحن',pt],['caps','الكباتن',0],['stats','📊 الإحصائيات',0],['trips','🚖 الرحلات',0],['rate','⭐ التقييمات',0],['reqs','🧾 طلبات الحسابات',REQS.filter(r=>r.status==='pending').length],['inc','🏆 الحوافز',0],['ntf','🔔 الإشعارات',0]]
-    .map(([k,l,n])=>`<button class="tab ${tab===k?'on':''}" data-t="${k}">${l}${n?`<b>${n}</b>`:''}</button>`).join('');
-  const eb=Object.keys(ERR).length?`<div class="warn">تعذر قراءة: ${Object.entries(ERR).map(([k,v])=>k+' ['+v+']').join('، ')}. تأكد من نشر قواعد Firestore ومن بريد الأدمن فيها.</div>`:'';
-  const dg=`<div class="mut" style="margin-top:14px;font-size:12px;text-align:center">تم تحميل: ${Object.keys(APPS).length} كابتن · ${Object.keys(TOPS).length} طلب شحن · v3</div>`;
-  $('#main').innerHTML=eb+view()+dg;afterRender();
-}
-const filters=(L,src)=>`<div class="flt">${['pending','approved','rejected','all'].map(k=>{const n=k==='all'?Object.keys(src).length:Object.values(src).filter(x=>x.status===k).length;return `<button class="tab ${flt===k?'on':''}" data-f="${k}">${k==='all'?'الكل':L[k]} (${n})</button>`}).join('')}</div>`;
-const rows=(obj,f)=>Object.entries(obj).map(([id,v])=>Object.assign({id},v)).filter(f);
-const listOr=(a,m)=>a.length?`<div class="list">${a.join('')}</div>`:`<div class="empty">${m}</div>`;
+    <!-- أزرار التبويبات -->
+    <nav class="tabs">
+      <button type="button" class="tab-btn active" data-tab="ridesPanel">🚖 طلبات الركوب</button>
+      <button type="button" class="tab-btn" data-tab="vouchersPanel">🎟️ الكرتات والمحافظ</button>
+      <button type="button" class="tab-btn" data-tab="usersPanel">👥 المستخدمون</button>
+      <button type="button" class="tab-btn" data-tab="customersPanel">🪪 الزبائن وسجل التعديل</button>
+    </nav>
 
-function apps(){
-  const a=rows(APPS,x=>flt==='all'||x.status===flt).sort((x,y)=>(y.submittedAt||0)-(x.submittedAt||0));
-  return filters(STA,APPS)+listOr(a.map(x=>`<button class="it" data-app="${esc(x.id)}">
-    <div class="kv"><b>${esc(x.name)}</b><span class="pill ${x.status}">${STA[x.status]}</span></div>
-    <div class="mut" dir="ltr" style="text-align:right">${esc(x.phone)}</div>
-    <div class="mut">${esc(x.gov)} · ${esc(x.make)} ${esc(x.year)} · ${esc(x.plate)}</div>
-    <div class="mut">${when(x.submittedAt)}</div></button>`),'لا توجد طلبات هنا');
-}
-function tops(){
-  const a=rows(TOPS,x=>flt==='all'||x.status===flt).sort((x,y)=>(y.createdAt||0)-(x.createdAt||0));
-  return filters(STT,TOPS)+listOr(a.map(x=>`<button class="it" data-top="${esc(x.id)}">
-    <div class="kv"><b>${x.p?'كارت '+fmt(x.p)+' د.ع':esc(x.mn)}</b><span class="pill ${x.status}">${STT[x.status]}</span></div>
-    <div class="kv"><span>${esc(x.name)}</span><b style="color:var(--mint)">+${fmt(x.v)}</b></div>
-    <div class="mut">${x.p?esc(x.mn)+' · رقم العملية <span dir="ltr">'+esc(x.txn)+'</span>':'طلب إضافة رصيد تلقائي'}</div>
-    ${x.resub?`<div class="mut" style="color:var(--org);font-weight:600">✏️ عدّله الكابتن وأعاد إرساله (${x.resub})</div>`:''}
-    <div class="mut">${when(x.createdAt)}</div></button>`),'لا توجد طلبات هنا');
-}
-function caps(){
-  const a=rows(APPS,x=>x.status==='approved').sort((x,y)=>(CAPS[y.id]?.status==='online')-(CAPS[x.id]?.status==='online'));
-  return listOr(a.map(x=>{const c=CAPS[x.id]||{};return `<button class="it" data-cap="${esc(x.id)}">
-    <div class="kv"><b>${esc(x.name)}</b><span class="pill ${c.status==='online'?'approved':'pending'}">${c.status==='online'?'متصل':'غير متصل'}</span></div>
-    <div class="mut" dir="ltr" style="text-align:right">${esc(x.phone)}</div>
-    <div class="kv"><span class="mut">الرصيد</span><b style="color:${(c.balance||0)<0?'var(--red)':'var(--mint)'}">${fmt(c.balance)} د.ع</b></div></button>`}),'لا يوجد كباتن مقبولون بعد');
-}
+    <!-- 1. قسم طلبات الركوب -->
+    <section class="panel active" id="ridesPanel">
+      <div class="panel-head">
+        <h2>إدارة طلبات الركوب الحية (طلبات_الركوب)</h2>
+        <select id="rideStatusFilter" class="input-ctrl" style="width:auto;margin:0;padding:8px 12px;">
+          <option value="all">جميع الحالات</option>
+          <option value="pending">معلق فقط</option>
+          <option value="accepted">مقبول فقط</option>
+          <option value="completed">مكتمل فقط</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>من أين</th>
+              <th>إلى أين</th>
+              <th>الأجرة</th>
+              <th>الدفع</th>
+              <th>الحالة</th>
+              <th>الوقت</th>
+              <th>إجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="ridesTableBody">
+            <tr><td colspan="7" style="text-align:center;color:var(--muted);">جاري تحميل الطلبات...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-/* التنقل */
-document.addEventListener('click',e=>{
-  const b=e.target.closest('[data-t],[data-f],[data-app],[data-top],[data-cap]');if(!b)return;
-  if(b.dataset.t){tab=b.dataset.t;flt='pending';render()}
-  else if(b.dataset.f){flt=b.dataset.f;render()}
-  else if(b.dataset.app)openApp(b.dataset.app);
-  else if(b.dataset.top)openTop(b.dataset.top);
-  else openCap(b.dataset.cap);
-});
+    <!-- 3. قسم الكرتات وشحن المحافظ -->
+    <section class="panel" id="vouchersPanel">
+      <div class="panel-head">
+        <h2>إصدار الكرتات وشحن المحافظ (د.ع)</h2>
+      </div>
 
-/* طلب تسجيل */
-function openApp(id){
-  const a=APPS[id];
-  dlg(`<div class="kv"><h2>${esc(a.name)}</h2><span class="pill ${a.status}">${STA[a.status]}</span></div>
-  ${['age','gov','phone','make','year','plate'].map(k=>`<div class="kv"><span class="mut">${FLD[k]}</span><b ${k==='phone'?'dir="ltr"':''}>${esc(a[k])}</b></div>`).join('')}
-  <div class="kv"><span class="mut">تاريخ الطلب</span><span>${when(a.submittedAt)||esc(a.registeredAt)}</span></div>
-  ${a.note?`<div class="warn">آخر ملاحظة: ${esc(a.note)}</div>`:''}
-  <div class="sec"><b>الوثائق</b><div class="imgs" id="docs"><div class="mut">جارٍ تحميل الصور…</div></div></div>
-  ${a.status!=='approved'?`<div class="row"><button class="btn m" id="ok">قبول الكابتن</button><button class="btn l" id="x">إغلاق</button></div>`:''}
-  <div class="sec"><b>${a.status==='approved'?'إيقاف وإعادة الطلب للتعديل':'إعادة الطلب للتعديل'}</b>
-  <div class="mut">حدد الحقول التي يجب على الكابتن تصحيحها، واكتب السبب.</div>
-  <div class="fx">${Object.entries(FLD).map(([k,l])=>`<label><input type="checkbox" value="${k}">${l}</label>`).join('')}</div>
-  <textarea id="nt" rows="2" placeholder="مثال: صورة الهوية غير واضحة، يرجى تصويرها بإضاءة جيدة"></textarea>
-  <div class="warn" id="er" hidden></div><div class="row"><button class="btn r" id="rj">إعادة للتعديل</button></div></div>`);
-  db.collection('captain_docs').doc(id).get().then(s=>{const d=s.data()||{};
-    $('#docs').innerHTML=IMGK.map(k=>`<figure><figcaption>${FLD[k]}</figcaption>${d[k]?`<img src="${d[k]}" alt="${FLD[k]}">`:'<div class="mut">لا توجد صورة</div>'}</figure>`).join('');
-    $('#docs').querySelectorAll('img').forEach(i=>i.onclick=()=>zoom(i.src))}).catch(()=>{$('#docs').textContent='تعذر تحميل الصور'});
-  if($('#x'))$('#x').onclick=close;
-  if($('#ok'))$('#ok').onclick=()=>{$('#ok').disabled=true;const b=db.batch();
-    b.update(db.collection('captains').doc(id),{status:'active',note:'',fix:[],reviewedAt:Date.now(),reviewedBy:me.email});
-    b.set(db.collection('captain_wallets').doc(id),{balance:FV.increment(0)},{merge:true});
-    b.commit().then(()=>{close();toast('تم قبول الكابتن')}).catch(()=>{$('#ok').disabled=false;toast('تعذر الحفظ')})};
-  $('#rj').onclick=()=>{
-    const fix=[...$('#db').querySelectorAll('.fx input:checked')].map(i=>i.value),note=$('#nt').value.trim();
-    if(!fix.length&&!note){$('#er').hidden=false;$('#er').textContent='حدد حقلاً واحداً على الأقل أو اكتب السبب';return}
-    db.collection('captains').doc(id).update({status:'rejected',online:false,note,fix,reviewedAt:Date.now(),reviewedBy:me.email})
-      .then(()=>{close();toast('أُعيد الطلب للكابتن')}).catch(()=>toast('تعذر الحفظ'))};
-}
+      <!-- نموذج إصدار كرت جديد -->
+      <div class="form-inline">
+        <div>
+          <label style="font-size:12px;font-weight:800;display:block;margin-bottom:4px;">فئة الكرت (د.ع)</label>
+          <select id="adminNewVoucherAmount" class="input-ctrl" style="margin:0;">
+            <option value="5000">5,000 د.ع</option>
+            <option value="10000">10,000 د.ع</option>
+            <option value="25000">25,000 د.ع</option>
+            <option value="50000">50,000 د.ع</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:800;display:block;margin-bottom:4px;">اسم المستلم / الملاحظة</label>
+          <input type="text" id="adminVoucherNote" class="input-ctrl" style="margin:0;" placeholder="مثال: كرت وكيل بغداد" />
+        </div>
+        <div style="display:flex;align-items:flex-end;">
+          <button type="button" class="btn btn-orange" style="width:100%;height:44px;" id="adminCreateVoucherBtn">+ إصدار كرت جديد</button>
+        </div>
+      </div>
 
-/* طلب شحن */
-function openTop(id){
-  const t=TOPS[id],bal=CAPS[t.captainId]?.balance;
-  const dup=t.p&&Object.entries(TOPS).some(([k,x])=>k!==id&&x.txn===t.txn&&x.status!=='rejected');
-  dlg(`<div class="kv"><h2>${t.p?'كارت '+fmt(t.p)+' د.ع':esc(t.mn)}</h2><span class="pill ${t.status}">${STT[t.status]}</span></div>
-  <div class="kv"><span class="mut">الكابتن</span><b>${esc(t.name)}</b></div>
-  <div class="kv"><span class="mut">الهاتف</span><b dir="ltr">${esc(t.phone)}</b></div>
-  <div class="kv"><span class="mut">الرصيد الحالي</span><b>${fmt(bal)} د.ع</b></div>
-  <div class="kv"><span class="mut">يُضاف عند الموافقة</span><b class="big" style="color:var(--mint)">+${fmt(t.v)}</b></div>
-  ${t.p?`<div class="kv"><span class="mut">المبلغ المدفوع</span><b>${fmt(t.p)} د.ع · ${esc(t.mn)}</b></div>
-  <div class="kv"><span class="mut">رقم العملية</span><b dir="ltr">${esc(t.txn)}</b></div>
-  ${dup?'<div class="warn">رقم العملية هذا موجود في طلب آخر، تأكد قبل الموافقة.</div>':''}
-  <div class="sec"><b>وصل التحويل</b><div id="rcp" style="margin-top:8px" class="mut">جارٍ التحميل…</div></div>`
-  :`<div class="mut" style="margin-top:6px">طلب أنشأه التطبيق: ${esc(t.txn)}</div>`}
-  <div class="kv"><span class="mut">التاريخ</span><span>${when(t.createdAt)}</span></div>
-  ${t.resub?`<div class="warn" style="background:#FFF4E5;color:#9A4B00">✏️ الكابتن عدّل هذا الطلب وأعاد إرساله (${t.resub} مرة).${t.prevNote?' سبب الرفض السابق: '+esc(t.prevNote):''}</div>`:''}
-  ${t.note&&t.status!=='pending'?`<div class="warn">${esc(t.note)}</div>`:''}
-  ${t.status==='rejected'?`<div class="mut" style="margin-top:8px">هذا الطلب مرفوض. يمكنك قبوله بعد مراجعة الوصل، وسيُشحن الرصيد مرة واحدة فقط.</div><div class="row"><button class="btn m" id="ok">قبول الطلب (من مرفوض إلى مقبول)</button></div><div class="row"><button class="btn l" id="x">إغلاق</button></div>`:t.status==='pending'?`<div class="row"><button class="btn m" id="ok">تأكيد استلام المبلغ وشحن الرصيد</button></div>
-  <div class="sec"><textarea id="nt" rows="2" placeholder="سبب الرفض (يظهر للكابتن)"></textarea><div class="row"><button class="btn r" id="rj">رفض الطلب</button><button class="btn l" id="x">إغلاق</button></div></div>`
-  :`<div class="row"><button class="btn l" id="x">إغلاق</button></div>`}`);
-  $('#x').onclick=close;
-  if(t.p)db.collection('recharge_receipts').doc(id).get().then(s=>{const u=s.exists&&s.data().img;
-    $('#rcp').innerHTML=u?`<img class="rc" src="${u}" alt="وصل التحويل">`:'لم يُرفق وصل';if(u)$('#rcp img').onclick=()=>zoom(u)}).catch(()=>{$('#rcp').textContent='تعذر تحميل الوصل'});
-  if(t.status==='approved')return;
-  /* الحالة والرصيد والسجل في transaction واحدة، فلا يُشحن الطلب مرتين */
-  $('#ok').onclick=()=>{$('#ok').disabled=true;const rq=db.collection('recharge_requests').doc(id);
-    db.runTransaction(tx=>tx.get(rq).then(s=>{if(!s.exists||!['pending','rejected'].includes(s.data().status))return false;
-      tx.update(rq,{status:'approved',note:'',reviewedAt:Date.now(),reviewedBy:me.email,wasRejected:s.data().status==='rejected'});
-      tx.set(db.collection('captain_wallets').doc(t.captainId),{balance:FV.increment(+t.v),updatedAt:new Date().toLocaleString('ar-IQ')},{merge:true});
-      tx.set(db.collection('captain_balance_log').doc(),{captainId:t.captainId,amount:+t.v,reason:t.p?'شحن كارت '+fmt(t.p):t.mn,requestId:id,by:me.email,at:Date.now()});
-      return true}))
-    .then(ok=>{close();toast(ok?'تم شحن رصيد الكابتن':'عولج هذا الطلب مسبقاً')}).catch(()=>{$('#ok').disabled=false;toast('تعذر الحفظ')})};
-  if($('#rj'))$('#rj').onclick=()=>{const note=$('#nt').value.trim()||'لم يتم استلام المبلغ';
-    db.collection('recharge_requests').doc(id).update({status:'rejected',note,reviewedAt:Date.now(),reviewedBy:me.email}).then(()=>{close();toast('تم رفض الطلب')}).catch(()=>toast('تعذر الحفظ'))};
-}
+      <!-- نموذج شحن محفظة مباشرة -->
+      <div class="form-inline">
+        <div>
+          <label style="font-size:12px;font-weight:800;display:block;margin-bottom:4px;">نوع المحفظة</label>
+          <select id="topupTargetType" class="input-ctrl" style="margin:0;">
+            <option value="user">محفظة زبون (usr_...)</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:800;display:block;margin-bottom:4px;">معرّف المحفظة أو رقم الهاتف</label>
+          <input type="text" id="topupTargetId" class="input-ctrl" style="margin:0;" placeholder="07700000000 أو usr_xxx" />
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:800;display:block;margin-bottom:4px;">المبلغ المضاف (د.ع)</label>
+          <input type="number" id="topupAmountInput" class="input-ctrl" style="margin:0;" placeholder="10000" />
+        </div>
+        <div style="display:flex;align-items:flex-end;">
+          <button type="button" class="btn btn-blue" style="width:100%;height:44px;" id="adminTopupWalletBtn">شحن الرصيد فوراً</button>
+        </div>
+      </div>
 
-/* كابتن: تعديل الرصيد يدوياً */
-function openCap(id){
-  const a=APPS[id],c=CAPS[id]||{};
-  dlg(`<h2>${esc(a.name)}</h2>
-  <div class="kv"><span class="mut">الهاتف</span><b dir="ltr">${esc(a.phone)}</b></div>
-  <div class="kv"><span class="mut">السيارة</span><b>${esc(a.make)} ${esc(a.year)} · ${esc(a.plate)}</b></div>
-  <div class="kv"><span class="mut">آخر ظهور</span><span>${when(c.lastUpdated)}</span></div>
-  <div class="kv"><span class="mut">الرصيد</span><b class="big">${fmt(c.balance)} د.ع</b></div>
-  ${capExtra(id)}<div class="sec"><b>تعديل الرصيد يدوياً</b><div class="mut">اكتب المبلغ بالسالب للخصم، مثال: -5000</div>
-  <div class="row"><input id="am" type="number" inputmode="numeric" dir="ltr" placeholder="المبلغ" style="flex:1"><input id="rs" placeholder="السبب" style="flex:2"></div>
-  <div class="row"><button class="btn k" id="ad">تطبيق</button><button class="btn l" id="x">إغلاق</button></div></div>`);
-  $('#x').onclick=close;bindCapExtra(id);
-  $('#ad').onclick=()=>{const v=Math.round(+$('#am').value),r=$('#rs').value.trim();
-    if(!v)return toast('اكتب المبلغ');if(!r)return toast('اكتب سبب التعديل');
-    const b=db.batch();b.set(db.collection('captain_wallets').doc(id),{balance:FV.increment(v),updatedAt:new Date().toLocaleString('ar-IQ')},{merge:true});
-    b.set(db.collection('captain_balance_log').doc(),{captainId:id,amount:v,reason:r,by:me.email,at:Date.now()});
-    b.commit().then(()=>{close();toast('تم تعديل الرصيد')}).catch(()=>toast('تعذر الحفظ'))};
-}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>رمز الكرت</th>
+              <th>القيمة</th>
+              <th>الحالة</th>
+              <th>الجهة المصدرة / المستلم</th>
+              <th>تاريخ الإنشاء</th>
+              <th>إجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="vouchersTableBody">
+            <tr><td colspan="6" style="text-align:center;color:var(--muted);">جاري تحميل الكرتات...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-/* ===== إضافات: الإحصائيات والرحلات والتقييمات والإشعارات والحظر ===== */
-let INCS=[],REQS=[],LOC={},RIDES=[],RATES=[],EVS=[],NTFS=[],MAP=null,MAPV=null;
-const H10=36e5*10;
-const snapArr=(s,f)=>{const a=[];s.forEach(d=>a.push(Object.assign({id:d.id},d.data())));return f?f(a):a};
-function startExtra(){
-  const bad=window.__bad;
-  db.collection('captain_locations').onSnapshot(s=>{LOC={};s.forEach(d=>LOC[d.id]=d.data());render()},bad('captain_locations'));
-  db.collection('rides').orderBy('createdAt','desc').limit(600).onSnapshot(s=>{RIDES=snapArr(s);render()},bad('rides'));
-  db.collection('ratings').orderBy('createdAt','desc').limit(500).onSnapshot(s=>{RATES=snapArr(s);render()},bad('ratings'));
-  db.collection('captain_events').orderBy('ts','desc').limit(2000).onSnapshot(s=>{EVS=snapArr(s);render()},bad('captain_events'));
-  db.collection('captain_incentives').orderBy('createdAt','desc').limit(50).onSnapshot(s=>{INCS=snapArr(s);render()},bad('captain_incentives'));
-  db.collection('captain_requests').orderBy('createdAt','desc').limit(100).onSnapshot(s=>{REQS=snapArr(s);render()},bad('captain_requests'));
-  db.collection('captain_notifications').orderBy('createdAt','desc').limit(50).onSnapshot(s=>{NTFS=snapArr(s);render()},bad('captain_notifications'));
-}
-const capIds=()=>Object.keys(RAW).filter(i=>['active','suspended'].includes(RAW[i].status));
-const isAct=id=>!!RAW[id]&&RAW[id].online===true&&RAW[id].status==='active'&&(!RAW[id].lastSeen||Date.now()-RAW[id].lastSeen<300000);
-const cname=id=>(APPS[id]&&APPS[id].name)||id;
-function cst(id){
-  const e=EVS.filter(x=>x.captainId===id),n=t=>e.filter(x=>x.type===t).length;
-  const rt=RATES.filter(r=>r.captainId===id),st=rt.filter(r=>+r.stars>0);
-  return {acc:n('accept'),can:n('cancel'),dec:n('decline'),tmo:n('timeout'),skip:n('decline')+n('timeout'),done:n('complete'),
-    rc:st.length,avg:st.length?st.reduce((s,r)=>s+(+r.stars),0)/st.length:0,cmp:rt.filter(r=>r.complaint).length}
-}
-const stars=n=>n?'⭐ '+n.toFixed(1):'—';
-function view(){return tab==='apps'?apps():tab==='tops'?tops():tab==='stats'?stats():tab==='trips'?trips():tab==='rate'?rate():tab==='reqs'?reqs():tab==='inc'?incs():tab==='ntf'?ntf():capsX()}
+    <!-- 4. قسم المستخدمين -->
+    <section class="panel" id="usersPanel">
+      <div class="panel-head">
+        <h2>حسابات المستخدمين وحالة «ادفع بعدين»</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>معرّف المستخدم</th>
+              <th>الدور</th>
+              <th>ادفع بعدين</th>
+              <th>آخر تحديث</th>
+              <th>إجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="usersTableBody">
+            <tr><td colspan="5" style="text-align:center;color:var(--muted);">جاري تحميل المستخدمين...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section class="panel" id="customersPanel">
+      <div class="panel-head"><h2>سجل تعديل حسابات الزبائن</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>الوقت</th><th>الحدث</th><th>الزبون</th><th>التفاصيل</th><th>الجهاز</th></tr></thead>
+          <tbody id="editsBody"><tr><td colspan="5" style="text-align:center;color:var(--muted);">جاري التحميل...</td></tr></tbody>
+        </table>
+      </div>
+      <div class="panel-head" style="margin-top:18px"><h2>الزبائن المسجّلون (محفوظون بالرقم)</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>الاسم الحالي</th><th>الهاتف</th><th>أرقام سابقة</th><th>تاريخ التسجيل</th><th>آخر تعديل</th></tr></thead>
+          <tbody id="custBody"><tr><td colspan="5" style="text-align:center;color:var(--muted);">جاري التحميل...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
 
-/* قائمة الكباتن مع العدادات */
-function capsX(){
-  const ids=capIds().sort((a,b)=>isAct(b)-isAct(a));
-  if(!ids.length)return '<div class="empty">لا يوجد كباتن مقبولون بعد</div>';
-  return '<div class="list">'+ids.map(id=>{const a=APPS[id]||{},c=CAPS[id]||{},s=cst(id),ban=RAW[id].status==='suspended';
-    return `<button class="it" data-cap="${esc(id)}"><div class="kv"><b>${esc(a.name)}</b>${ban?'<span class="pill rejected">محظور</span>':`<span class="pill ${isAct(id)?'approved':'pending'}">${isAct(id)?'متصل':'غير متصل'}</span>`}</div>
-    <div class="mut" dir="ltr" style="text-align:right">${esc(a.phone)}</div>
-    <div class="mut" style="margin-top:4px">✅ قبل ${s.acc} · ✔️ أكمل ${s.done} · ↩️ ألغى ${s.can} · ⏭️ لم يقبل ${s.skip} · ${stars(s.avg)} · ⚠️ ${s.cmp}</div>
-    <div class="kv"><span class="mut">الرصيد</span><b style="color:${(c.balance||0)<0?'var(--red)':'var(--mint)'}">${fmt(c.balance)} د.ع</b></div></button>`}).join('')+'</div>';
-}
+  <div class="toast" id="adminToast"></div>
 
-/* الإحصائيات + الخريطة */
-function stats(){
-  const ids=capIds(),act=ids.filter(isAct),off=ids.filter(i=>!isAct(i)&&RAW[i].status==='active'),ban=ids.filter(i=>RAW[i].status==='suspended');
-  const pend=RIDES.filter(r=>r.status==='pending').length;
-  const row=id=>{const l=LOC[id];return `<div class="it"><div class="kv"><b>${esc(cname(id))}</b><span class="mut" dir="ltr">${esc((APPS[id]||{}).phone||'')}</span></div>
-    <div class="mut">${l?`آخر موقع: ${when(l.lastUpdated)} · <a href="https://www.google.com/maps?q=${l.lat},${l.lng}" target="_blank" rel="noopener" style="color:var(--org)">فتح في الخرائط</a>`:'لا يوجد موقع مسجّل'}</div></div>`};
-  return `<div class="sg"><div class="sc"><b style="color:var(--mint)">${act.length}</b><span>كباتن نشطون</span></div><div class="sc"><b>${off.length}</b><span>غير نشطين</span></div>
-  <div class="sc"><b style="color:var(--red)">${ban.length}</b><span>محظورون</span></div><div class="sc"><b style="color:var(--org)">${pend}</b><span>طلبات بانتظار كابتن</span></div></div>
-  <div class="card"><div class="kv"><b>خريطة الكباتن</b><span class="mut">🟢 نشط · ⚪ غير نشط (آخر موقع)</span></div><div id="cmap" style="height:340px;border-radius:12px;margin-top:8px"></div></div>
-  <div class="sec"><b>الكباتن النشطون (${act.length})</b>${act.map(row).join('')||'<div class="empty">لا يوجد كباتن نشطون الآن</div>'}</div>
-  <div class="sec"><b>غير النشطين (${off.length})</b>${off.map(row).join('')||'<div class="empty">—</div>'}</div>`;
-}
-function afterRender(){
-  if(MAP){try{MAPV={c:MAP.getCenter(),z:MAP.getZoom()};MAP.remove()}catch(e){}MAP=null}
-  const el=$('#cmap');if(tab!=='stats'||!el||!window.L)return;
-  MAP=L.map(el);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(MAP);
-  const pts=[];
-  capIds().forEach(id=>{const l=LOC[id];if(!l||l.lat==null)return;const a=isAct(id),ban=RAW[id].status==='suspended';pts.push([+l.lat,+l.lng]);
-    L.circleMarker([+l.lat,+l.lng],{radius:a?10:8,color:'#fff',weight:2,fillColor:a?'#10B981':ban?'#E11D48':'#94A3B8',fillOpacity:.95}).addTo(MAP)
-     .bindPopup(`<b>${esc(cname(id))}</b><br>${a?'نشط':ban?'محظور':'غير نشط'}<br>${when(l.lastUpdated)}`)});
-  if(MAPV)MAP.setView(MAPV.c,MAPV.z);else if(pts.length)MAP.fitBounds(pts,{padding:[30,30],maxZoom:15});else MAP.setView([33.3152,44.3661],11);
-  MAP.on('moveend',()=>{MAPV={c:MAP.getCenter(),z:MAP.getZoom()}});
-}
-
-/* ملخص الرحلات كل 10 ساعات */
-function trips(){
-  const now=Date.now();let rows='';
-  for(let k=0;k<8;k++){const to=now-k*H10,from=to-H10;
-    const r=RIDES.filter(x=>x.createdAt>=from&&x.createdAt<to),done=r.filter(x=>x.status==='completed').length,
-      cc=r.filter(x=>x.status==='cancelled'&&(x.cancelledBy||'customer')==='customer').length,co=r.filter(x=>x.status==='cancelled'&&x.cancelledBy&&x.cancelledBy!=='customer').length,
-      cap=EVS.filter(x=>x.type==='cancel'&&x.ts>=from&&x.ts<to).length;
-    const fm=t=>new Date(t).toLocaleString('ar-IQ',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'});
-    rows+=`<tr><td>${fm(from)}<br>→ ${fm(to)}</td><td><b>${r.length}</b></td><td style="color:var(--mint)">${done}</td><td style="color:var(--red)">${cc}${co?'+'+co:''}</td><td>${cap}</td></tr>`}
-  const lastC=RIDES.filter(x=>x.status==='cancelled').slice(0,12),lastK=EVS.filter(x=>x.type==='cancel').slice(0,12);
-  const li=(t,w,who,why)=>`<div class="it"><div class="kv"><b>${w}</b><span class="mut">${when(t)}</span></div><div class="mut">${who}${why?' · '+esc(why):''}</div></div>`;
-  return `<div class="card"><b>ملخص كل 10 ساعات</b><div class="mut" style="margin:4px 0 8px">آخر 80 ساعة · الأعمدة: الطلبات · المكتملة · ملغاة (من الزبون) · ألغاها الكابتن بعد قبولها</div>
-  <table class="tb"><tr><th>الفترة</th><th>الطلبات</th><th>مكتملة</th><th>ملغاة</th><th>ألغاها الكابتن</th></tr>${rows}</table></div>
-  <div class="sec"><b>آخر الإلغاءات</b>${lastC.map(x=>li(x.cancelledAt||x.createdAt,'ألغاها '+(x.cancelledBy==='customer'||!x.cancelledBy?'الزبون':esc(x.cancelledBy)),esc(x.customerName||'زبون'),x.cancelReason)).join('')}
-  ${lastK.map(x=>li(x.ts,'ألغاها الكابتن',esc(cname(x.captainId)),'')).join('')||''}${lastC.length+lastK.length?'':'<div class="empty">لا توجد إلغاءات</div>'}</div>`;
-}
-
-/* التقييمات والشكاوى */
-function rate(){
-  const ids=capIds().sort((a,b)=>cst(b).cmp-cst(a).cmp);
-  if(!ids.length)return '<div class="empty">لا يوجد كباتن</div>';
-  return '<div class="list">'+ids.map(id=>{const s=cst(id);return `<button class="it" data-x="rate:${esc(id)}"><div class="kv"><b>${esc(cname(id))}</b><b>${stars(s.avg)}</b></div>
-    <div class="mut">عدد التقييمات: ${s.rc} · <span style="color:${s.cmp?'var(--red)':'inherit'}">الشكاوى: ${s.cmp}</span></div></button>`}).join('')+'</div>';
-}
-function rateDlg(id){
-  const r=RATES.filter(x=>x.captainId===id),s=cst(id);
-  dlg(`<h2>${esc(cname(id))}</h2><div class="kv"><span class="mut">متوسط التقييم</span><b>${stars(s.avg)} (${s.rc})</b></div><div class="kv"><span class="mut">الشكاوى</span><b style="color:var(--red)">${s.cmp}</b></div>
-  <div class="sec">${r.slice(0,30).map(x=>`<div class="it"><div class="kv"><b>${'⭐'.repeat(+x.stars||0)||'—'}</b><span class="mut">${when(x.createdAt)}</span></div>
-   ${x.complaint?`<div style="color:var(--red);font-weight:800">⚠️ شكوى${x.complaintType?': '+esc(x.complaintType):''}</div>`:''}${x.note?`<div>${esc(x.note)}</div>`:''}<div class="mut" dir="ltr" style="text-align:right">${esc(x.customerPhone||'')}</div></div>`).join('')||'<div class="empty">لا توجد تقييمات</div>'}</div>
-  <div class="row"><button class="btn l" id="x">إغلاق</button></div>`);$('#x').onclick=close;
-}
-
-/* الإشعارات */
-function ntf(){
-  return `<button class="btn k" data-x="ntf-new" style="width:100%;margin-bottom:10px">✉️ إرسال إشعار جديد</button><div class="list">`+
-   (NTFS.map(n=>`<div class="it"><div class="kv"><b>${esc(n.title)}</b><span class="mut">${when(n.createdAt)}</span></div><div>${esc(n.body)}</div><div class="mut">إلى: ${n.to==='all'?'كل الكباتن':esc(cname(n.to))}</div></div>`).join('')||'<div class="empty">لم تُرسل إشعارات بعد</div>')+'</div>';
-}
-function ntfDlg(to){
-  const opts=capIds().filter(i=>RAW[i].status==='active').map(i=>`<option value="${esc(i)}" ${to===i?'selected':''}>${esc(cname(i))} · ${esc((APPS[i]||{}).phone||'')}</option>`).join('');
-  dlg(`<h2>إرسال إشعار للكباتن</h2><label class="mut">المستلم</label><select id="nto"><option value="all">كل الكباتن</option>${opts}</select>
-  <input id="nti" placeholder="عنوان الإشعار" maxlength="80"><textarea id="nbd" placeholder="نص الإشعار" maxlength="300"></textarea>
-  <div class="row"><button class="btn k" id="nsd">إرسال</button><button class="btn l" id="x">إلغاء</button></div>`);
-  $('#x').onclick=close;
-  $('#nsd').onclick=()=>{const ti=$('#nti').value.trim(),bd=$('#nbd').value.trim();if(!ti||!bd)return toast('اكتب العنوان والنص');
-    $('#nsd').disabled=true;db.collection('captain_notifications').add({to:$('#nto').value,title:ti,body:bd,createdAt:Date.now(),by:me.email}).then(()=>{close();toast('تم إرسال الإشعار')}).catch(()=>{$('#nsd').disabled=false;toast('تعذر الإرسال، تحقق من القواعد')})};
-}
-
-/* حظر وتفعيل + أداء الكابتن داخل نافذته */
-function capExtra(id){
-  const s=cst(id),ban=RAW[id]&&RAW[id].status==='suspended';
-  return `<div class="sec"><b>أداء الكابتن</b>
-  <div class="kv"><span class="mut">رحلات قبلها</span><b>${s.acc}</b></div><div class="kv"><span class="mut">رحلات أكملها</span><b>${s.done}</b></div>
-  <div class="kv"><span class="mut">رحلات ألغاها بعد قبولها</span><b style="color:var(--red)">${s.can}</b></div>
-  <div class="kv"><span class="mut">طلبات ضمن نطاقه لم يقبلها</span><b>${s.skip} <span class="mut">(رفض ${s.dec} · انتهى وقتها ${s.tmo})</span></b></div>
-  <div class="kv"><span class="mut">التقييم</span><b>${stars(s.avg)} (${s.rc})</b></div><div class="kv"><span class="mut">الشكاوى</span><b style="color:var(--red)">${s.cmp}</b></div>
-  <div class="row"><button class="btn l" id="cnt">✉️ إشعار لهذا الكابتن</button></div></div>
-  <div class="sec"><b>حالة الحساب: ${ban?'<span style="color:var(--red)">محظور</span>':'<span style="color:var(--mint)">مفعّل</span>'}</b>
-  ${ban?'<div class="row"><button class="btn k" id="cact">تفعيل الحساب</button></div>':'<input id="cbr" placeholder="سبب الحظر (يظهر للكابتن)"><div class="row"><button class="btn r" id="cban">حظر الحساب</button></div>'}</div>`;
-}
-function bindCapExtra(id){
-  $('#cnt').onclick=()=>ntfDlg(id);
-  if($('#cban'))$('#cban').onclick=()=>{const why=($('#cbr').value||'').trim()||'تم إيقاف حسابك من الإدارة';if(!confirm('حظر هذا الكابتن؟'))return;
-    db.collection('captains').doc(id).update({status:'suspended',online:false,note:why,bannedAt:Date.now(),bannedBy:me.email}).then(()=>{close();toast('تم حظر الحساب')}).catch(()=>toast('تعذر الحفظ'))};
-  if($('#cact'))$('#cact').onclick=()=>db.collection('captains').doc(id).update({status:'active',note:'',bannedAt:null,reviewedAt:Date.now(),reviewedBy:me.email}).then(()=>{close();toast('تم تفعيل الحساب')}).catch(()=>toast('تعذر الحفظ'));
-}
-
-
-/* ===== الحوافز والمسابقات (يتحكم بها الأدمن، ويصرفها بعد التحقق) ===== */
-const INC_FEE=.12;
-/* رحلات حقيقية فقط: حدث اكتمال مرتبط بوثيقة رحلة فعلية (طلبها زبون وأكملها هذا الكابتن)، بلا تكرار */
-const realRides=(g,id)=>{const seen={};return EVS.filter(e=>e.captainId===id&&e.type==='complete'&&e.rideId&&e.ts>=(g.startAt||0)&&e.ts<=(g.endAt||9e15)).map(e=>RIDES.find(r=>r.id===e.rideId)).filter(r=>r&&r.status==='completed'&&r.captainId===id&&(r.customerCid||r.customerPhone)&&!seen[r.id]&&(seen[r.id]=1))};
-const incCount=(g,id)=>realRides(g,id).length;
-function incs(){
-  const claims=rows(TOPS,x=>x.txn&&String(x.txn).startsWith('inc-'));
-  const head='<button class="btn k" data-x="inc-new" style="width:100%;margin-bottom:10px">➕ إطلاق حافز أو مسابقة جديدة</button>';
-  if(!INCS.length)return head+'<div class="empty">لا توجد حوافز. التطبيق يعرض للكباتن صفحة فارغة حتى تُطلق أول حافز.</div>';
-  return head+'<div class="list">'+INCS.map(g=>{
-    const now=Date.now(),ended=g.endAt&&g.endAt<now,state=!g.active?'موقوف':ended?'منتهٍ':'نشط';
-    const board=capIds().map(id=>{const rr=realRides(g,id);return {id,rr,n:rr.length}}).filter(x=>x.n>0).sort((p,q)=>q.n-p.n).slice(0,40);
-    const rowsH=board.map(x=>{const cl=claims.find(c=>c.txn==='inc-'+g.id&&c.captainId===x.id),ok=x.n>=g.target;
-      const cashR=x.rr.filter(r=>r.payment!=='wallet'),walR=x.rr.filter(r=>r.payment==='wallet'),sm=(arr)=>arr.reduce((t,r)=>t+(+r.fare||0),0),fee=arr=>arr.reduce((t,r)=>t+Math.round((+r.fare||0)*INC_FEE),0);
-      return `<div class="it" style="margin:6px 0"><div class="kv"><span>${ok?'🏁 ':''}${esc(cname(x.id))}</span><span><b>${x.n}</b> / ${g.target} ${cl?(cl.status==='approved'?'· ✅ صُرف':cl.status==='rejected'?'· ❌ رُفض':'· ⏳ طلب صرف (في تبويب الشحن)'):ok?'· 🎯 أكمل الهدف':''}</span></div>
-      <div class="mut">رحلات حقيقية: نقداً ${cashR.length} · محفظة ${walR.length} · مجموع الأجور ${fmt(sm(x.rr))} د.ع</div>
-      <div class="mut">خُصم من رصيده المشحون (عمولة الرحلات النقدية): <b style="color:var(--red)">${fmt(fee(cashR))}</b> د.ع · عمولة رحلات المحفظة: ${fmt(fee(walR))} د.ع</div>
-      <div class="mut">رصيد محفظته الآن: <b>${fmt((CAPS[x.id]||{}).balance||0)}</b> د.ع</div></div>`}).join('')||'<div class="mut">لا توجد رحلات حقيقية ضمن الفترة بعد</div>';
-    return `<div class="it"><div class="kv"><b>${esc(g.title)}</b><span class="pill ${g.active&&!ended?'approved':'rejected'}">${state}</span></div>
-    ${g.desc?`<div class="mut">${esc(g.desc)}</div>`:''}<div class="kv"><span class="mut">الهدف</span><b>${g.target} رحلة مكتملة</b></div><div class="kv"><span class="mut">الحافز</span><b style="color:var(--mint)">${fmt(g.reward)} د.ع</b></div>
-    <div class="mut">${when(g.startAt)} ← ${when(g.endAt)}</div><div style="margin-top:6px"><b>من أكمل رحلات حقيقية</b>${rowsH}</div>
-    <div class="row"><button class="btn l" data-x="inc-tg:${esc(g.id)}">${g.active?'إيقاف':'تفعيل'}</button><button class="btn l" data-x="inc-del:${esc(g.id)}">حذف</button></div></div>`}).join('')+'</div>';
-}
-function incDlg(){
-  const loc=ts=>{const d=new Date(ts-new Date(ts).getTimezoneOffset()*6e4);return d.toISOString().slice(0,16)};
-  dlg(`<h2>🏆 حافز أو مسابقة جديدة</h2><input id="itl" placeholder="العنوان (مثال: مسابقة الأسبوع)" maxlength="60"><textarea id="ids" placeholder="وصف قصير (اختياري)" maxlength="200"></textarea>
-  <input id="itg" type="number" inputmode="numeric" placeholder="عدد الرحلات المطلوبة (مثال 20)"><input id="irw" type="number" inputmode="numeric" placeholder="قيمة الحافز بالدينار (حتى 100000)">
-  <label class="mut">البداية</label><input id="ist" type="datetime-local" value="${loc(Date.now())}"><label class="mut">النهاية</label><input id="ien" type="datetime-local" value="${loc(Date.now()+7*864e5)}">
-  <div class="row"><button class="btn k" id="isv">إطلاق</button><button class="btn l" id="x">إلغاء</button></div>`);$('#x').onclick=close;
-  $('#isv').onclick=()=>{const title=$('#itl').value.trim(),tg=Math.round(+$('#itg').value),rw=Math.round(+$('#irw').value),st=new Date($('#ist').value).getTime(),en=new Date($('#ien').value).getTime();
-    if(!title||!(tg>0)||!(rw>=1000&&rw<=100000))return toast('تحقق من العنوان وعدد الرحلات (والحافز بين 1000 و100000)');
-    if(!(en>st))return toast('وقت النهاية يجب أن يكون بعد البداية');
-    $('#isv').disabled=true;db.collection('captain_incentives').add({title,desc:$('#ids').value.trim(),type:'trips',target:tg,reward:rw,startAt:st,endAt:en,active:true,createdAt:Date.now(),createdBy:me.email}).then(()=>{close();toast('تم إطلاق الحافز')}).catch(()=>{$('#isv').disabled=false;toast('تعذر الحفظ، تحقق من القواعد')})};
-}
-/* طلبات تعديل وحذف الحسابات */
-const FLB={name:'الاسم',phone:'الهاتف',make:'نوع السيارة',year:'السنة',plate:'اللوحة'};
-function reqs(){
-  if(!REQS.length)return '<div class="empty">لا توجد طلبات</div>';
-  return '<div class="list">'+REQS.map(r=>{const cur=Object.assign({},RAW[r.capId]||{}),bal=(CAPS[r.capId]||{}).balance||0,del=r.type==='delete',pend=r.status==='pending';
-    const ch=Object.keys(r.changes||{}).map(k=>`<div class="kv"><span class="mut">${FLB[k]||esc(k)}</span><span><s class="mut">${esc(cur[k]==null?'—':cur[k])}</s> ← <b>${esc(r.changes[k])}</b></span></div>`).join('');
-    const img=(r.photo&&String(r.photo).startsWith('data:image/'))?`<div class="mut" style="margin-top:6px">صورة السيارة الجديدة:</div><img src="${esc(r.photo)}" style="max-width:100%;border-radius:12px;margin-top:4px">`:'';
-    return `<div class="it"><div class="kv"><b>${del?'🗑️ طلب حذف حساب':'✏️ طلب تعديل بيانات'}</b><span class="pill ${pend?'pending':r.status==='approved'?'approved':'rejected'}">${pend?'قيد المراجعة':r.status==='approved'?'تمت الموافقة':'مرفوض'}</span></div>
-    <div>${esc(r.name||cname(r.capId))} · <span dir="ltr">${esc(r.phone||'')}</span></div><div class="mut" dir="ltr" style="text-align:right">كود الحساب: ${esc(r.capId)}</div><div class="mut">${when(r.createdAt)}</div>
-    ${ch}${img}${r.reason?`<div class="mut">السبب: ${esc(r.reason)}</div>`:''}${del?`<div class="kv"><span class="mut">رصيد الكابتن الحالي</span><b style="color:${bal<0?'var(--red)':'var(--mint)'}">${fmt(bal)} د.ع</b></div><div class="mut">عند الموافقة يُغلق الحساب ويبقى الكود والرصيد محفوظين.</div>`:'<div class="mut">عند الموافقة يبقى كود الحساب والرصيد كما هما.</div>'}
-    ${r.adminNote?`<div class="mut">ملاحظة الإدارة: ${esc(r.adminNote)}</div>`:''}
-    ${pend?`<div class="row"><button class="btn k" data-x="rq-ok:${esc(r.id)}">موافقة</button><button class="btn l" data-x="rq-no:${esc(r.id)}">رفض</button></div>`:''}</div>`}).join('')+'</div>';
-}
-function rqErr(e){const u=auth.currentUser;console.error(e);
-  alert('لم تتم العملية\nالسبب: '+((e&&e.code)||(e&&e.message)||e)+'\nالحساب الفعلي: '+((u&&(u.email||u.phoneNumber))||'غير مسجل الدخول'))}
-function rqAct(id,ok){
-  const r=REQS.find(x=>x.id===id);if(!r)return;
-  let note='';if(!ok){const a=prompt('سبب الرفض (يظهر للكابتن)');if(a===null)return;note=a}
-  const done=()=>db.collection('captain_requests').doc(id).update({status:ok?'approved':'rejected',adminNote:note,reviewedAt:Date.now(),reviewedBy:me.email});
-  if(!ok){done().then(()=>toast('تم رفض الطلب')).catch(e=>rqErr(e));return}
-  if(!confirm(r.type==='delete'?'إغلاق حساب هذا الكابتن؟ سيبقى كود الحساب والرصيد محفوظين لديك.':'تطبيق هذه التعديلات على حساب الكابتن؟'))return;
-  const ref=db.collection('captains').doc(r.capId);let p;
-  if(r.type==='delete')p=ref.update({status:'closed',online:false,closedAt:Date.now(),closedReason:r.reason||'',closedBy:me.email});
-  else p=ref.update(Object.assign({},r.changes||{},{editedAt:Date.now()})).then(()=>r.photo?db.collection('captain_docs').doc(r.capId).set({car:r.photo},{merge:true}):null);
-  p.then(done).then(()=>toast('تم التنفيذ')).catch(e=>rqErr(e));
-}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(!b)return;const [k,v]=b.dataset.x.split(':');
-  if(k==='ntf-new')ntfDlg();else if(k==='rate')rateDlg(v);else if(k==='rq-ok')rqAct(v,true);else if(k==='rq-no')rqAct(v,false);else if(k==='inc-new')incDlg();
-  else if(k==='inc-tg'){const g=INCS.find(x=>x.id===v);if(g)db.collection('captain_incentives').doc(v).update({active:!g.active}).catch(()=>toast('تعذر الحفظ'))}
-  else if(k==='inc-del'){if(confirm('حذف هذا الحافز؟'))db.collection('captain_incentives').doc(v).delete().catch(()=>toast('تعذر الحذف'))}});
-</script>
-<script>
-/* المستحقات: فرق خصم أول رحلة لكل كابتن، ويُصرف لرصيده مرة واحدة فقط لكل رحلة */
-(function () {
-  const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = '💵 المستحقات';
-  btn.style.cssText = 'display:none;position:fixed;left:14px;bottom:18px;z-index:40;border:0;border-radius:99px;padding:13px 20px;font:inherit;font-weight:700;background:#16A34A;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.25)';
-  document.body.appendChild(btn);
-  setInterval(() => { const n = document.getElementById('nav'); btn.style.display = me && n && !n.hidden ? 'block' : 'none'; }, 1000);
-  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-  const num = n => Math.round(n).toLocaleString('en-US') + ' د.ع';
-  let box;
-
-  async function load() {
-    const body = box.querySelector('.d-body'); body.textContent = 'جاري الحساب…';
-    const since = Date.now() - 90 * 864e5;
-    const [rides, log] = await Promise.all([
-      db.collection('rides').where('createdAt', '>=', since).get(),
-      db.collection('captain_balance_log').where('at', '>=', since).get()
-    ]);
-    const paid = new Set(log.docs.map(d => d.id)), by = {};
-    rides.forEach(d => {
-      const r = d.data(), v = Math.round(+r.discountAmount || 0);
-      if (r.status !== 'completed' || !r.captainId || v <= 0 || paid.has('disc_' + d.id)) return;
-      (by[r.captainId] = by[r.captainId] || []).push({ id: d.id, v: v, at: r.completedAt || r.createdAt });
-    });
-    body.innerHTML = Object.keys(by).map(c => {
-      const a = CAPS[c] || {}, list = by[c], total = list.reduce((s, x) => s + x.v, 0);
-      return `<div style="border:1px solid #E5E7EB;border-radius:14px;padding:12px;margin-bottom:10px">
-        <b>${esc(a.name || (APPS[c] || {}).name || c)}</b><br>${list.length} رحلة · <b>${num(total)}</b>
-        <details><summary>التفاصيل</summary>${list.map(x => `<div>${new Date(x.at).toLocaleString('ar-IQ')} · ${num(x.v)}${x.v > 5000 ? ' ⚠️ مبلغ كبير، دقّقه' : ''}</div>`).join('')}</details>
-        <button type="button" data-c="${esc(c)}" style="width:100%;margin-top:8px;padding:12px;border:0;border-radius:12px;background:#16A34A;color:#fff;font:inherit;font-weight:700">صرف للرصيد</button></div>`;
-    }).join('') || '<p>لا توجد مستحقات غير مصروفة في آخر 90 يوماً</p>';
-    body.onclick = async e => {
-      const b = e.target.closest('[data-c]'); if (!b) return;
-      const cap = b.dataset.c, list = by[cap], total = list.reduce((s, x) => s + x.v, 0);
-      if (!confirm('صرف ' + num(total) + ' إلى رصيد الكابتن؟')) return;
-      b.disabled = true; b.textContent = 'جاري الصرف…';
-      try {
-        for (const x of list) {
-          const ref = db.collection('captain_balance_log').doc('disc_' + x.id);
-          await db.runTransaction(async tx => {
-            if ((await tx.get(ref)).exists) return; // صُرفت مسبقاً
-            tx.set(db.collection('captain_wallets').doc(cap), { balance: FV.increment(x.v), updatedAt: new Date().toLocaleString('ar-IQ') }, { merge: true });
-            tx.set(ref, { captainId: cap, amount: x.v, reason: 'فرق خصم أول رحلة', rideId: x.id, by: me.email, at: Date.now() });
-          });
-        }
-        await load();
-      } catch (err) { b.disabled = false; b.textContent = 'تعذر الصرف، حاول مجدداً'; }
+  <script>
+    // إعدادات مشروع Firebase
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBeuinPd0RcMtsnUfMLhmu1bhbNGMlkC4I",
+      authDomain: "taxi-saree-d1227.firebaseapp.com",
+      databaseURL: "https://firebasedatabase.app",
+      projectId: "taxi-saree-d1227",
+      storageBucket: "taxi-saree-d1227.firebasestorage.app",
+      messagingSenderId: "502855369020",
+      appId: "1:502855369020:web:e541f7f0e83790526d9e39",
+      measurementId: "G-N9DG0PRING"
     };
+
+    // واجهة فقط: الحماية الفعلية في قواعد Firestore (isAdmin)
+    const ADMIN_EMAILS = ["aopy743@gmail.com", "aih33624@gmail.com"];
+    const RIDES_COLLECTION = "طلبات_الركوب";
+    const OWNER_ACCOUNT_ID = "owner_main_account";
+
+    firebase.initializeApp(FIREBASE_CONFIG);
+    const db = firebase.firestore();
+    const auth = firebase.auth();
+
+    let allRidesCache = [];
+
+    function showAdminToast(msg) {
+      const el = document.getElementById("adminToast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { el.style.display = "none"; }, 2800);
+    }
+
+    function formatIQD(num) {
+      return Number(num || 0).toLocaleString() + " د.ع";
+    }
+
+    function generateVoucherCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      const seg = () => Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+      return `SR-${seg()}-${seg()}-${seg()}`;
+    }
+
+    // إدارة تسجيل الدخول (Firebase Authentication)
+    const loginOverlay = document.getElementById("adminLoginOverlay");
+    const loginBtn = document.getElementById("adminLoginBtn");
+    function isAdminUser(u) {
+      return !!(u && u.email && ADMIN_EMAILS.indexOf(u.email.toLowerCase()) !== -1);
+    }
+    auth.onAuthStateChanged((u) => {
+      if (isAdminUser(u)) {
+        loginOverlay.style.display = "none";
+      } else {
+        loginOverlay.style.display = "";
+        if (u) auth.signOut();
+      }
+    });
+
+    loginBtn.addEventListener("click", async () => {
+      const email = document.getElementById("adminEmailInput").value.trim();
+      const pass = document.getElementById("adminPassInput").value;
+      if (!email || !pass) { showAdminToast("أدخل البريد وكلمة المرور"); return; }
+      loginBtn.disabled = true;
+      try {
+        const cred = await auth.signInWithEmailAndPassword(email, pass);
+        if (!isAdminUser(cred.user)) {
+          await auth.signOut();
+          showAdminToast("هذا الحساب ليس مديراً");
+        } else {
+          document.getElementById("adminPassInput").value = "";
+          showAdminToast("مرحباً بك في لوحة إدارة تكسي سريع");
+        }
+      } catch (err) {
+        const code = (err && err.code) || "";
+        const msgs = {
+          "auth/invalid-email": "صيغة البريد غير صحيحة",
+          "auth/user-not-found": "هذا البريد غير موجود في Firebase Authentication",
+          "auth/wrong-password": "كلمة المرور غير صحيحة",
+          "auth/invalid-credential": "البريد أو كلمة المرور غير صحيحة، أو الحساب غير موجود في Firebase",
+          "auth/operation-not-allowed": "فعّل Email/Password من Firebase: Authentication ثم Sign-in method",
+          "auth/too-many-requests": "محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة",
+          "auth/network-request-failed": "تحقق من اتصال الإنترنت",
+          "auth/user-disabled": "هذا الحساب معطّل في Firebase",
+          "auth/invalid-api-key": "مفتاح Firebase غير صحيح في الصفحة",
+          "auth/configuration-not-found": "فعّل Authentication في Firebase أولاً"
+        };
+        showAdminToast((msgs[code] || "تعذر تسجيل الدخول") + (code ? " (" + code + ")" : ""));
+      } finally {
+        loginBtn.disabled = false;
+      }
+    });
+
+    document.getElementById("adminLogoutBtn").addEventListener("click", async () => {
+      await auth.signOut();
+      location.reload();
+    });
+
+    // التبديل بين التبويبات
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    // 1. الاستماع الحي لطلبات الركوب
+    function normalizeStatusKey(raw) {
+      const s = String(raw || "").trim();
+      if (s === "completed" || s === "مكتمل") return "completed";
+      if (s === "accepted" || s === "مقبول") return "accepted";
+      if (s === "cancelled" || s === "ملغي") return "cancelled";
+      return "pending";
+    }
+
+    function renderRidesTable() {
+      const filter = document.getElementById("rideStatusFilter").value;
+      const tbody = document.getElementById("ridesTableBody");
+      const filtered = allRidesCache.filter(r => filter === "all" || r.statusKey === filter);
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);">لا توجد طلبات مطابقة حالياً.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(r => {
+        const badgeMap = {
+          pending: `<span class="badge b-pending">معلق</span>`,
+          accepted: `<span class="badge b-accepted">مقبول</span>`,
+          completed: `<span class="badge b-completed">مكتمل</span>`,
+          cancelled: `<span class="badge b-cancelled">ملغي</span>`
+        };
+        return `
+          <tr>
+            <td>${r.from}</td>
+            <td>${r.to}</td>
+            <td style="color:var(--blue);font-weight:900;">${formatIQD(r.fareNum)}</td>
+            <td>${r.paymentMethod}</td>
+            <td>${badgeMap[r.statusKey]}</td>
+            <td style="font-size:11px;color:var(--muted);">${r.createdAt}</td>
+            <td style="display:flex;gap:5px;flex-wrap:wrap;">
+              ${r.statusKey !== "completed" ? `<button class="btn btn-green" style="padding:5px 9px;font-size:11px;" onclick="updateRideStatus('${r.id}','completed','مكتمل')">إتمام</button>` : ""}
+              ${r.statusKey === "pending" ? `<button class="btn btn-red" style="padding:5px 9px;font-size:11px;" onclick="updateRideStatus('${r.id}','cancelled','ملغي')">إلغاء</button>` : ""}
+              <button class="btn btn-light" style="padding:5px 9px;font-size:11px;" onclick="deleteDocItem('${RIDES_COLLECTION}','${r.id}')">حذف</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("rideStatusFilter").addEventListener("change", renderRidesTable);
+
+    // الحالة الفعلية تأتي من مجموعة rides (يحدّثها تطبيق الكابتن)، والبيانات الأساسية من طلبات_الركوب
+    let oldRideDocs = [], liveRides = {};
+    const rebuildRides = () => {
+      const snap = { docs: oldRideDocs };
+      let pendingCount = 0, acceptedCount = 0, completedCount = 0, totalCompletedFare = 0;
+
+      allRidesCache = snap.docs.map(doc => {
+        const d = doc.data() || {};
+        const live = liveRides[doc.id] || {};
+        const statusKey = normalizeStatusKey(live.status || d["الحالة"] || d.status);
+        const fareNum = Number(d["رقم الأجرة"] ?? d.fareNumber ?? 0);
+
+        if (statusKey === "pending") pendingCount++;
+        if (statusKey === "accepted") acceptedCount++;
+        if (statusKey === "completed") {
+          completedCount++;
+          totalCompletedFare += fareNum;
+        }
+
+        return {
+          id: doc.id,
+          from: d["من"] || d.from || "—",
+          to: d["إلى"] || d.to || "—",
+          fareNum,
+          paymentMethod: d["طريقة الدفع"] || d.paymentMethod || "نقداً",
+          captainName: live.captainName || d.captainName || "",
+          statusKey,
+          createdAt: d["تم إنشاؤه في"] || d.createdAt || "—",
+          timestamp: Number(d["الطابع الزمني"] ?? d.timestamp ?? 0)
+        };
+      });
+
+      allRidesCache.sort((a, b) => b.timestamp - a.timestamp);
+
+      document.getElementById("statTotalRides").textContent = allRidesCache.length;
+      document.getElementById("statActiveRides").textContent = `معلق: ${pendingCount} • مقبول: ${acceptedCount}`;
+      document.getElementById("statCompletedRides").textContent = completedCount;
+      document.getElementById("statRidesVolume").textContent = `إجمالي الأجور: ${formatIQD(totalCompletedFare)}`;
+
+      renderRidesTable();
+    };
+    db.collection("rides").onSnapshot((s) => {
+      liveRides = {};
+      s.forEach((x) => { liveRides[x.id] = x.data() || {}; });
+      rebuildRides();
+    }, () => {});
+    db.collection(RIDES_COLLECTION).onSnapshot((snap) => {
+      oldRideDocs = snap.docs;
+      rebuildRides();
+    }, () => {
+      const st = document.getElementById("cloudConnStatus");
+      st.textContent = "● تعذر قراءة البيانات";
+      st.style.background = "#FEF2F2";
+      st.style.color = "#DC2626";
+    });
+
+    // 3. الاستماع للكرتات ورصيد المالك
+    db.collection("vouchers").onSnapshot((snap) => {
+      let unused = 0;
+      const items = snap.docs.map(doc => {
+        const v = doc.data() || {};
+        if (!v.used) unused++;
+        return { id: doc.id, ...v };
+      });
+      items.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+      document.getElementById("statVouchers").textContent = items.length;
+      document.getElementById("statUnusedVouchers").textContent = `غير مستخدم: ${unused}`;
+
+      const tbody = document.getElementById("vouchersTableBody");
+      if (items.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);">لا توجد كرتات صادرة حتى الآن.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = items.map(v => `
+        <tr>
+          <td style="font-family:monospace;font-weight:900;">${v.code || v.id}</td>
+          <td style="color:var(--blue);font-weight:900;">${formatIQD(v.amount)}</td>
+          <td><span class="badge ${v.used ? "b-cancelled" : "b-completed"}">${v.used ? "مستخدم" : "متاح"}</span></td>
+          <td>${v.issuedToCaptain || "الإدارة"}</td>
+          <td style="font-size:11px;color:var(--muted);">${v.createdAt || "—"}</td>
+          <td style="display:flex;gap:6px;">
+            <button class="btn btn-light" style="padding:5px 10px;font-size:11px;" onclick="copyText('${v.code || v.id}')">نسخ</button>
+            <button class="btn btn-red" style="padding:5px 10px;font-size:11px;" onclick="deleteDocItem('vouchers','${v.id}')">حذف</button>
+          </td>
+        </tr>
+      `).join("");
+    });
+
+    db.collection("owner_ledger").doc(OWNER_ACCOUNT_ID).onSnapshot((doc) => {
+      const bal = doc.exists ? Number(doc.data().balance || 0) : 0;
+      document.getElementById("statOwnerBalance").textContent = formatIQD(bal);
+    });
+
+    // 3.5 الزبائن المحفوظون وسجل التعديلات
+    const escA = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const fmtT = (ts) => ts ? new Date(ts).toLocaleString("ar-IQ", { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+    let CUSTS = {};
+    const EDIT_LBL = {
+      register: "تسجيل جديد", restore: "استرجاع حساب بنفس الرقم",
+      name_mismatch: "⚠️ تسجيل باسم مختلف على رقم مسجّل",
+      edit_name: "✏️ تعديل الاسم", edit_phone: "📞 تعديل الرقم"
+    };
+    db.collection("customers").onSnapshot((snap) => {
+      CUSTS = {};
+      const rows = [];
+      snap.forEach((d) => { const c = d.data() || {}; CUSTS[d.id] = c; if (!c.aliasOf) rows.push(c); });
+      rows.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      document.getElementById("custBody").innerHTML = rows.length ? rows.map((c) => `<tr>
+        <td><b>${escA(c.name)}</b></td><td dir="ltr">${escA(c.phone)}</td>
+        <td dir="ltr" style="font-size:11px">${escA((c.phones || []).filter((x) => x !== c.phone).join(" · ")) || "—"}</td>
+        <td style="font-size:11px">${fmtT(c.createdAt)}</td><td style="font-size:11px">${fmtT(c.updatedAt)}</td></tr>`).join("")
+        : `<tr><td colspan="5" style="text-align:center;color:var(--muted);">لا يوجد زبائن مسجّلون بعد</td></tr>`;
+    }, () => { document.getElementById("custBody").innerHTML = `<tr><td colspan="5" style="text-align:center;color:#DC2626">تعذر القراءة — تحقق من قواعد Firestore</td></tr>`; });
+    db.collection("customer_edits").orderBy("ts", "desc").limit(300).onSnapshot((snap) => {
+      const body = document.getElementById("editsBody");
+      if (snap.empty) { body.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);">لا توجد تعديلات مسجّلة</td></tr>`; return; }
+      body.innerHTML = snap.docs.map((d) => {
+        const e = d.data() || {}, main = CUSTS[e.cid] || {};
+        let det = "";
+        if (e.type === "edit_name") det = `${escA(e.oldName)} ← <b>${escA(e.newName)}</b>`;
+        else if (e.type === "edit_phone") det = `<span dir="ltr">${escA(e.oldPhone)}</span> ← <b dir="ltr">${escA(e.newPhone)}</b>`;
+        else if (e.type === "name_mismatch") det = `كتب: <b>${escA(e.typedName)}</b> · المسجّل: <b>${escA(e.oldName)}</b>`;
+        else if (e.type === "register") det = `الاسم: ${escA(e.newName)}`;
+        else det = `الاسم المسجّل: ${escA(e.oldName)}`;
+        const bad = e.type === "name_mismatch";
+        return `<tr style="${bad ? "background:#FEF2F2" : ""}"><td style="font-size:11px">${fmtT(e.ts)}</td><td>${EDIT_LBL[e.type] || escA(e.type)}</td>
+          <td><b>${escA(main.name || e.oldName || e.newName || e.typedName || "—")}</b><br><span dir="ltr" style="font-size:11px">${escA(e.newPhone || e.phone || main.phone || "")}</span></td>
+          <td>${det}</td><td style="font-family:monospace;font-size:10px">${escA(e.uid || "")}</td></tr>`;
+      }).join("");
+    }, () => { document.getElementById("editsBody").innerHTML = `<tr><td colspan="5" style="text-align:center;color:#DC2626">تعذر القراءة — تحقق من قواعد Firestore</td></tr>`; });
+
+    // 4. الاستماع للمستخدمين
+    db.collection("users").onSnapshot((snap) => {
+      const docs = snap.docs.filter(d => ((d.data() || {}).role) !== "captain");
+      let payLaterCount = 0;
+      docs.forEach(d => { if (d.data()?.payLaterEnabled) payLaterCount++; });
+      document.getElementById("statUsers").textContent = docs.length;
+      document.getElementById("statPayLaterUsers").textContent = `ادفع بعدين: ${payLaterCount}`;
+
+      const tbody = document.getElementById("usersTableBody");
+      if (docs.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);">لا توجد حسابات مستخدمين مسجلة بعد.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = docs.map(doc => {
+        const u = doc.data() || {};
+        const enabled = Boolean(u.payLaterEnabled);
+        return `
+          <tr>
+            <td style="font-family:monospace;font-size:12px;">${u.userId || doc.id}</td>
+            <td>زبون</td>
+            <td><span class="badge ${enabled ? "b-completed" : "b-pending"}">${enabled ? "مفعّل" : "غير مفعّل"}</span></td>
+            <td style="font-size:11px;color:var(--muted);">${u.updatedAt || "—"}</td>
+            <td>
+              <button class="btn btn-light" style="padding:5px 10px;font-size:11px;"
+                onclick="toggleUserPayLater('${doc.id}', ${!enabled})">
+                ${enabled ? "إيقاف الدفع الآجل" : "تفعيل الدفع الآجل"}
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    });
+
+    // إجراءات الإدارة
+    window.updateRideStatus = async function (id, statusEn, statusAr) {
+      await db.collection(RIDES_COLLECTION).doc(id).update({
+        status: statusEn,
+        "الحالة": statusAr,
+        updatedAt: new Date().toLocaleString("ar-IQ")
+      });
+      db.collection("rides").doc(id).set({ status: statusEn }, { merge: true }).catch(() => {});
+      showAdminToast("تم تحديث حالة الرحلة إلى: " + statusAr);
+    };
+
+    window.toggleUserPayLater = async function (id, enableVal) {
+      await db.collection("users").doc(id).set({
+        payLaterEnabled: enableVal,
+        updatedAt: new Date().toLocaleString("ar-IQ")
+      }, { merge: true });
+      showAdminToast("تم تحديث حالة الدفع الآجل للمستخدم");
+    };
+
+    window.deleteDocItem = async function (col, id) {
+      if (!confirm("هل أنت متأكد من حذف هذا السجل نهائياً؟")) return;
+      await db.collection(col).doc(id).delete();
+      showAdminToast("تم الحذف بنجاح");
+    };
+
+    window.copyText = function (txt) {
+      if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+      showAdminToast("تم نسخ الرمز: " + txt);
+    };
+
+    // إصدار كرت جديد من لوحة الإدارة
+    document.getElementById("adminCreateVoucherBtn").addEventListener("click", async () => {
+      const amount = Number(document.getElementById("adminNewVoucherAmount").value || 5000);
+      const note = document.getElementById("adminVoucherNote").value.trim() || "إصدار الإدارة";
+      const code = generateVoucherCode();
+      const dateStr = new Date().toLocaleString("ar-IQ");
+
+      await db.collection("vouchers").doc(code).set({
+        code,
+        amount,
+        used: false,
+        usedBy: null,
+        usedAt: null,
+        paymentMethod: "admin_issue",
+        issuedToCaptain: note,
+        createdAt: dateStr,
+        timestamp: Date.now()
+      });
+
+      document.getElementById("adminVoucherNote").value = "";
+      copyText(code);
+      showAdminToast(`تم إصدار الكرت ${code} بقيمة ${formatIQD(amount)}`);
+    });
+
+    // شحن محفظة زبون من لوحة الإدارة
+    document.getElementById("adminTopupWalletBtn").addEventListener("click", async () => {
+      const rawId = document.getElementById("topupTargetId").value.trim();
+      const amount = Number(document.getElementById("topupAmountInput").value || 0);
+
+      if (!rawId || amount <= 0) {
+        showAdminToast("أدخل المعرّف ومبلغ الشحن الصحيح");
+        return;
+      }
+
+      const collectionName = "wallets";
+      const docId = rawId;
+
+      const walletRef = db.collection(collectionName).doc(docId);
+      const dateStr = new Date().toLocaleString("ar-IQ");
+
+      await db.runTransaction(async (tx) => {
+        const doc = await tx.get(walletRef);
+        const curBal = doc.exists ? Number(doc.data().balance || 0) : 0;
+        tx.set(walletRef, { balance: curBal + amount, updatedAt: dateStr }, { merge: true });
+        tx.set(walletRef.collection("transactions").doc(), {
+          title: "شحن رصيد من الإدارة",
+          amount,
+          type: "in",
+          dateStr,
+          timestamp: Date.now()
+        });
+      });
+
+      document.getElementById("topupAmountInput").value = "";
+      showAdminToast(`تم شحن ${formatIQD(amount)} إلى ${docId}`);
+    });
+  </script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script>
+/* إضافات لوحة الإدارة: إحصائيات اليوم، خريطة حية، بحث وحظر وسجل رحلات، تصميم للهاتف */
+(function () {
+  const $ = id => document.getElementById(id), db = firebase.firestore(), DAY = 864e5, FEE = 0.12;
+  const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const money = n => Math.round(n).toLocaleString("en-US") + " د.ع";
+  const ST = { pending: "بانتظار كابتن", accepted: "مقبولة", arrived: "وصل الكابتن", active: "جارية", approved: "جارية", completed: "مكتملة", cancelled: "ملغاة" };
+  const card = (t, v) => `<div class="stat-card"><div class="stat-title">${t}</div><div class="stat-val">${v}</div></div>`;
+
+  const css = document.createElement("style");
+  css.textContent = `#adminMap{height:65vh;border-radius:14px}#custSearch{margin:8px 0}
+  #xModal{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px}
+  #xModal>div{background:#fff;border-radius:16px;padding:16px;max-height:80vh;overflow:auto;width:100%;max-width:480px}
+  @media(max-width:720px){.container{padding:10px}.topbar{flex-wrap:wrap;gap:8px}.stats-grid{grid-template-columns:1fr 1fr!important;gap:8px}
+  .tabs{display:flex;overflow-x:auto}.tab-btn{white-space:nowrap;flex:0 0 auto}
+  .table-wrap thead{display:none}.table-wrap table,.table-wrap tbody,.table-wrap tr,.table-wrap td{display:block;width:100%;min-width:0!important}
+  .table-wrap tr{border:1px solid var(--border);border-radius:12px;margin-bottom:10px;padding:6px}.table-wrap td{border:0!important;padding:4px 8px}
+  .table-wrap td[data-label]::before{content:attr(data-label) ": ";color:var(--muted);font-size:11px}}`;
+  document.head.appendChild(css);
+
+  const tabs = document.querySelector(".tabs"), main = document.querySelector("main.container");
+  function addTab(id, label, html) {
+    tabs.insertAdjacentHTML("beforeend", `<button type="button" class="tab-btn" data-tab="${id}">${label}</button>`);
+    main.insertAdjacentHTML("beforeend", `<section class="panel" id="${id}">${html}</section>`);
+  }
+  addTab("todayPanel", "📊 إحصائيات اليوم", `<div class="stats-grid" id="todayStats"></div><div id="todayMore"></div>`);
+  addTab("mapPanel", "🗺️ الخريطة الحية", `<p>🚖 كابتن · 🟠 طلب بانتظار كابتن · 🔵 رحلة مقبولة أو جارية</p><div id="adminMap"></div>`);
+  tabs.addEventListener("click", e => {
+    const b = e.target.closest(".tab-btn"); if (!b) return;
+    document.querySelectorAll(".tab-btn").forEach(x => x.classList.toggle("active", x === b));
+    document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === b.dataset.tab));
+    if (b.dataset.tab === "mapPanel") showMap();
+  });
+
+  /* ---------- إحصائيات اليوم وآخر 7 أيام ---------- */
+  let rides = [], events = [], caps = [];
+  const dayStart = ago => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ago); return d.getTime(); };
+  const sum = list => list.reduce((s, r) => s + (+r.fare || 0), 0);
+  function drawStats() {
+    const today = rides.filter(r => r.createdAt >= dayStart(0));
+    const done = today.filter(r => r.status === "completed"), off = today.filter(r => r.status === "cancelled");
+    $("todayStats").innerHTML = card("طلبات اليوم", today.length) + card("رحلات مكتملة", done.length) +
+      card("أجور المكتملة", money(sum(done))) + card("العمولة التقديرية 12%", money(sum(done) * FEE)) +
+      card("طلبات ملغاة", off.length) + card("إلغاءات الكباتن", events.filter(e => e.type === "cancel" && e.ts >= dayStart(0)).length);
+    const why = {}; off.forEach(r => { const k = r.cancelReason || "بدون سبب"; why[k] = (why[k] || 0) + 1; });
+    let rows = "";
+    for (let i = 0; i < 7; i++) {
+      const d = rides.filter(r => r.createdAt >= dayStart(i) && (!i || r.createdAt < dayStart(i - 1)));
+      const c = d.filter(r => r.status === "completed");
+      rows += `<tr><td data-label="اليوم">${new Date(dayStart(i)).toLocaleDateString("ar-IQ")}</td><td data-label="الطلبات">${d.length}</td><td data-label="المكتملة">${c.length}</td><td data-label="الملغاة">${d.filter(r => r.status === "cancelled").length}</td><td data-label="الأجور">${money(sum(c))}</td></tr>`;
+    }
+    $("todayMore").innerHTML = `<h3>أسباب الإلغاء اليوم</h3><p>${Object.entries(why).map(([k, n]) => esc(k) + ": <b>" + n + "</b>").join(" · ") || "لا يوجد"}</p>
+      <h3>آخر 7 أيام</h3><div class="table-wrap"><table><thead><tr><th>اليوم</th><th>الطلبات</th><th>المكتملة</th><th>الملغاة</th><th>الأجور</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
-  btn.onclick = () => {
-    box = document.createElement('div'); box.dir = 'rtl';
-    box.style.cssText = 'position:fixed;inset:0;z-index:100;background:#fff;color:#111827;overflow:auto;padding:16px';
-    box.innerHTML = '<button type="button" style="padding:9px 16px;border:0;border-radius:10px;font:inherit">→ رجوع</button><h3>مستحقات الكباتن</h3><p style="color:#6B7280">فرق خصم أول رحلة. الحوافز وأرباح المحفظة تُعتمد من تبويب طلبات الشحن.</p><div class="d-body"></div>';
-    box.querySelector('button').onclick = () => box.remove();
-    document.body.appendChild(box);
-    load().catch(() => { box.querySelector('.d-body').textContent = 'تعذرت القراءة، تحقق من الاتصال وقواعد Firestore'; });
-  };
+  /* ---------- الخريطة الحية ---------- */
+  let map, layer, fitted = false;
+  function showMap() {
+    if (!window.L) { $("adminMap").textContent = "تعذر تحميل الخريطة، حدّث الصفحة"; return; }
+    if (!map) {
+      map = L.map("adminMap").setView([33.315, 44.366], 12);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap" }).addTo(map);
+      layer = L.layerGroup().addTo(map);
+    }
+    setTimeout(() => { map.invalidateSize(); drawMap(); }, 100);
+  }
+  function drawMap() {
+    if (!map) return;
+    layer.clearLayers();
+    const pts = [], now = Date.now();
+    caps.filter(c => now - c.lastUpdated < 3e5).forEach(c => {
+      pts.push([c.lat, c.lng]);
+      L.marker([c.lat, c.lng], { icon: L.divIcon({ html: "🚖", className: "", iconSize: [26, 26] }) })
+        .bindPopup(`كابتن ${esc(c.id)}<br>قبل ${Math.round((now - c.lastUpdated) / 1000)} ثانية`).addTo(layer);
+    });
+    rides.filter(r => ["pending", "accepted", "arrived", "active", "approved"].includes(r.status) && r.pickupLat != null && now - r.createdAt < 3 * 36e5).forEach(r => {
+      pts.push([r.pickupLat, r.pickupLng]);
+      L.circleMarker([r.pickupLat, r.pickupLng], { radius: 9, color: r.status === "pending" ? "#F97316" : "#1D4ED8", fillOpacity: .8 })
+        .bindPopup(`<b>${ST[r.status]}</b><br>${esc(r.customerName)} · ${esc(r.customerPhone)}<br>${esc(r.pickupAddress)} ← ${esc(r.dropoffAddress)}<br>${money(+r.fare || 0)}`).addTo(layer);
+    });
+    if (pts.length && !fitted) { fitted = true; map.fitBounds(pts, { padding: [30, 30], maxZoom: 15 }); }
+  }
+
+  /* ---------- الزبائن: بحث وحظر وسجل رحلات ---------- */
+  const body = $("custBody");
+  body.closest(".table-wrap").insertAdjacentHTML("beforebegin", `<input id="custSearch" class="input-ctrl" placeholder="🔍 ابحث بالاسم أو الرقم">`);
+  let blocked = new Set();
+  function filter() {
+    const q = $("custSearch").value.trim();
+    body.querySelectorAll("tr").forEach(tr => { tr.style.display = tr.textContent.includes(q) ? "" : "none"; });
+  }
+  $("custSearch").oninput = filter;
+  function decorate() {
+    body.querySelectorAll("tr").forEach(tr => {
+      if (tr.cells.length < 5 || tr.querySelector(".x-act")) return;
+      const phone = tr.cells[1].textContent.trim(), off = blocked.has(phone);
+      tr.cells[0].insertAdjacentHTML("beforeend", `<div class="x-act" data-p="${esc(phone)}">${off ? "⛔ محظور<br>" : ""}
+        <button type="button" class="btn btn-light" data-a="rides">سجل الرحلات</button>
+        <button type="button" class="btn ${off ? "btn-light" : "btn-orange"}" data-a="block">${off ? "إلغاء الحظر" : "حظر"}</button></div>`);
+    });
+    filter();
+  }
+  const mainRef = phone => db.collection("customers").doc("c_" + phone).get()
+    .then(s => db.collection("customers").doc((s.exists && s.data().aliasOf) || "c_" + phone));
+  body.addEventListener("click", e => {
+    const b = e.target.closest("[data-a]"); if (!b) return;
+    const phone = b.parentNode.dataset.p, fail = () => alert("تعذرت العملية، تحقق من الإنترنت وقواعد Firestore");
+    if (b.dataset.a === "block") {
+      const off = blocked.has(phone);
+      if (confirm((off ? "إلغاء حظر " : "حظر ") + phone + "؟")) mainRef(phone).then(ref => ref.set({ blocked: !off }, { merge: true })).catch(fail);
+      return;
+    }
+    db.collection("rides").where("customerPhone", "==", phone).get().then(snap => {
+      const list = snap.docs.map(d => d.data()).sort((x, y) => y.createdAt - x.createdAt);
+      const m = document.createElement("div"); m.id = "xModal";
+      m.innerHTML = `<div><h3>رحلات ${esc(phone)} (${list.length})</h3>${list.slice(0, 50).map(r => `<p>${new Date(r.createdAt).toLocaleString("ar-IQ")} · <b>${ST[r.status] || esc(r.status)}</b><br>${esc(r.pickupAddress)} ← ${esc(r.dropoffAddress)} · ${money(+r.fare || 0)}</p>`).join("") || "<p>لا توجد رحلات</p>"}<button type="button" class="btn btn-orange">إغلاق</button></div>`;
+      m.querySelector("button").onclick = () => m.remove();
+      document.body.appendChild(m);
+    }).catch(fail);
+  });
+  new MutationObserver(decorate).observe(body, { childList: true });
+
+  /* عناوين الأعمدة لعرض الجداول كبطاقات على الهاتف */
+  function label() {
+    document.querySelectorAll(".table-wrap table").forEach(t => {
+      const h = [...t.querySelectorAll("thead th")].map(x => x.textContent);
+      t.querySelectorAll("tbody tr").forEach(tr => { if (tr.cells.length === h.length) [...tr.cells].forEach((c, i) => c.setAttribute("data-label", h[i])); });
+    });
+  }
+  new MutationObserver(label).observe(main, { childList: true, subtree: true });
+
+  /* ---------- البيانات (بعد تسجيل دخول المدير) ---------- */
+  let subs = [];
+  firebase.auth().onAuthStateChanged(u => {
+    subs.forEach(f => f()); subs = [];
+    if (!u) return;
+    const data = s => s.docs.map(d => Object.assign({ id: d.id }, d.data()));
+    const err = () => { $("todayMore").textContent = "تعذرت القراءة، تحقق من قواعد Firestore"; };
+    const from = dayStart(6);
+    subs = [
+      db.collection("rides").where("createdAt", ">=", from).onSnapshot(s => { rides = data(s); drawStats(); drawMap(); }, err),
+      db.collection("captain_events").where("ts", ">=", from).onSnapshot(s => { events = data(s); drawStats(); }, err),
+      db.collection("captain_locations").onSnapshot(s => { caps = data(s); drawMap(); }, err),
+      db.collection("customers").where("blocked", "==", true).onSnapshot(s => {
+        blocked = new Set(data(s).map(c => c.phone));
+        body.querySelectorAll(".x-act").forEach(x => x.remove()); decorate();
+      }, err)
+    ];
+  });
 })();
 </script>
+  <!-- admin-plus-v2 -->
 </body>
 </html>
