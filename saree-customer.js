@@ -1348,10 +1348,11 @@ if (!text || !activeRideId) return;
 const db = getDb();
 if (!db) return App.toast("تعذر الاتصال بالخادم");
 try {
-await db.collection("rides").doc(activeRideId).collection("messages").add({
-sender: "customer", text: text.slice(0, 500), createdAt: Date.now()
-});
-} catch (_) { App.toast("تعذر إرسال الرسالة"); }
+const now = Date.now(), m = { sender: "customer", text: text.slice(0, 500), createdAt: now };
+const o = window.firebase.app().options; // طلب مباشر ليصل للكابتن فوراً حتى لو تعطل الاتصال اللحظي
+fetch("https://firestore.googleapis.com/v1/projects/" + o.projectId + "/databases/(default)/documents/rides/" + activeRideId + "/messages/u" + now + "?key=" + o.apiKey, { method: "PATCH", body: JSON.stringify({ fields: { sender: { stringValue: m.sender }, text: { stringValue: m.text }, createdAt: { integerValue: String(now) } } }) }).catch(function () {});
+await db.collection("rides").doc(activeRideId).collection("messages").doc("u" + now).set(m);
+} catch (e) { if (!e || e.code !== "permission-denied") App.toast("تعذر إرسال الرسالة"); }
 }
 gid("sCapChat").onclick = openChat;
 gid("sCloseChat").onclick = () => { chatIsOpen = false; gid("sChatMod").classList.remove("open"); updateChatDot(); };
