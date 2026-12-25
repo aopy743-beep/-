@@ -904,7 +904,7 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 
   document.getElementById("patchTaxiBtn").addEventListener("click", () => openPatchView("customerView", "pNavHome"));
-  document.getElementById("patchFoodBtn").addEventListener("click", () => notify("قسم الطعام قيد التفعيل في تطبيق تكسي سريع"));
+  document.getElementById("patchFoodBtn").addEventListener("click", () => notify("قسم الطعام قيد التفعيل في تطبيق سريع"));
   document.getElementById("patchLaterBtn").addEventListener("click", () => openPatchView("sareePayLaterPatch", "pNavHome"));
   document.getElementById("patchCardsBtn").addEventListener("click", () => openPatchView("sareeCardsPatch", "pNavHome"));
 
