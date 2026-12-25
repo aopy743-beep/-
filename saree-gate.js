@@ -33,10 +33,10 @@
     var t = e.target; if (!t || !t.closest) return;
     if (t.closest(CAPTAIN_SEL)) {
       e.preventDefault(); e.stopImmediatePropagation();
-      notice("🛞", "تسجيل الكابتن", "لتسجيل كابتن، قم بتنزيل تطبيق «سريع (كابتن)» من متجر التطبيقات في هاتفك.");
+      notice("🛞", "تسجيل الكابتن", "لتسجيل كابتن، قم بتنزيل تطبيق «سريع كابتن» من متجر التطبيقات في هاتفك.");
     } else if (t.closest(SOON_SEL)) {
       e.preventDefault(); e.stopImmediatePropagation();
-      notice("🚀", "تحديث قادم", "هذه الخدمة سيتوفر قريباً.");
+      notice("🚀", "تحديث قادم", "هذه الخدمة ستتوفر قريباً.");
     }
   }, true);
 
@@ -163,7 +163,7 @@
     function btn(txt, light, fn) { var x = el("button", "sg-btn", txt); x.type = "button"; if (light) x.style.cssText = "background:#FFF4EC;color:#E56509;margin-top:8px"; else x.style.marginTop = "8px"; x.onclick = fn; box.appendChild(x); }
     btn("🚖 حجز رحلة تكسي", false, function () { ov.remove(); });
     btn("✏️ تعديل بياناتي", true, function () { ov.remove(); registerScreen(getReg()); });
-    btn("💳 المحفظة والبطاقات", true, function () { notice("🚀", "تحديث قادم", "هذه الخدمة سيتوفر قريباً."); });
+    btn("💳 المحفظة والبطاقات", true, function () { notice("🚀", "تحديث قادم", "هذه الخدمة ستتوفر قريباً."); });
     btn("إغلاق", true, function () { ov.remove(); });
     ov.addEventListener("click", function (e) { if (e.target === ov) ov.remove(); });
     ov.appendChild(box); document.body.appendChild(ov);
