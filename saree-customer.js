@@ -143,7 +143,11 @@ border-radius: 24px 24px 0 0; padding: 12px 18px 22px; box-shadow: 0 -6px 24px r
 .s-cap-ibtn.chat { background: #0D25E8; color: #fff; }
 .s-cap-ibtn.call { background: #059669; color: #fff; }
 .s-cap-dot { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; border-radius: 99px; background: #EF4444; color: #fff; font-size: 10px; font-weight: 900; display: none; align-items: center; justify-content: center; padding: 0 4px; font-style: normal; border: 2px solid #fff; }
-.s-car-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.s-car-chips { display: flex; flex-wrap: nowrap; gap: 4px; margin-top: 10px; }
+.s-car-chips .s-chip { font-size: 10px; padding: 5px 4px; gap: 3px; white-space: nowrap; min-width: 0; }
+.s-car-chips .sw { display: none !important; }
+#sCapCar { display: block; flex: 1; white-space: normal !important; text-align: center; line-height: 14px; }
+.s-car-chips .s-plate { font-size: 11px; padding: 1px 3px; letter-spacing: 0; }
 .s-chip { background: #fff; border: 1px solid #D1D5DB; border-radius: 10px; padding: 5px 10px; font-size: 12px; font-weight: 800; color: #1F2937; display: inline-flex; align-items: center; gap: 6px; }
 .s-chip .sw { width: 14px; height: 14px; border-radius: 50%; border: 1px solid #9CA3AF; display: inline-block; }
 .s-plate { background: #fff; border: 2px solid #111827; border-radius: 8px; padding: 3px 12px; font-size: 14px; font-weight: 900; letter-spacing: 2px; color: #111827; direction: ltr; }
@@ -218,7 +222,6 @@ view.innerHTML = `
 <div class="s-cap-av" id="sCapAvatar">👤</div>
 <div class="s-cap-info">
 <strong id="sCapName" style="display:block;font-size:15px;color:#111827"></strong>
-<span id="sCapCar" style="font-size:12px;color:#374151;font-weight:700"></span>
 <span id="sCapPhone" dir="ltr" style="display:block;font-size:12px;color:#374151;font-weight:700;text-align:right"></span>
 </div>
 <div class="s-cap-act">
@@ -227,8 +230,9 @@ view.innerHTML = `
 </div>
 </div>
 <div class="s-car-chips">
+<span class="s-chip" id="sCapCar"></span>
 <span class="s-chip" id="sCapColorChip" style="display:none"><i class="sw" id="sCapSwatch"></i><span id="sCapColor"></span></span>
-<span class="s-plate" id="sCapPlate" style="display:none"></span>
+<span class="s-chip" id="sPlateWrap" style="display:none">رقم السيارة <b class="s-plate" id="sCapPlate"></b></span>
 </div>
 </div>
 <button type="button" class="s-obtn" id="sRushBtn">انا مستعجل كثيرا (+500 دينار)</button>
@@ -1016,7 +1020,7 @@ function safeImg(u) { return typeof u === "string" && /^(https?:\/\/|data:image\
 function realVal(v) { v = String(v == null ? "" : v).trim(); return v && v !== "غير محدد" ? v : ""; }
 function renderCaptainCard(d) {
 gid("sCapName").textContent = d.captainName || "كابتن سريع";
-gid("sCapCar").textContent = "🚗 " + (realVal(d.carType || d.captainCar) || "مركبة سريع");
+gid("sCapCar").textContent = (realVal(d.carType || d.captainCar) || "مركبة سريع");
 const av = gid("sCapAvatar");
 const photo = d.avatarUrl || d.captainPhoto || "";
 if (safeImg(photo)) {
@@ -1032,8 +1036,8 @@ av.appendChild(img);
 } else { av.dataset.src = ""; av.textContent = "👤"; }
 const color = realVal(d.carColor), plate = realVal(d.plateNumber);
 gid("sCapColorChip").style.display = color ? "inline-flex" : "none";
-if (color) { gid("sCapColor").textContent = "اللون: " + color; gid("sCapSwatch").style.background = colorSwatch(color); }
-gid("sCapPlate").style.display = plate ? "inline-block" : "none";
+if (color) { gid("sCapColor").textContent = "لون السيارة: " + color; gid("sCapSwatch").style.background = colorSwatch(color); }
+gid("sPlateWrap").style.display = plate ? "inline-flex" : "none";
 if (plate) gid("sCapPlate").textContent = plate;
 const call = gid("sCapCall");
 const ph = String(d.captainPhone || "").replace(/[^\d+]/g, "");
@@ -1042,9 +1046,28 @@ call.style.display = ph ? "flex" : "none";
 gid("sCapPhone").textContent = ph ? "📞 " + ph : "";
 gid("sChatTitle").textContent = "مراسلة " + (d.captainName || "الكابتن");
 }
+let tripOn = false;
+function capTarget() { return tripOn ? [dropoffLat, dropoffLng] : [pickupLat, pickupLng]; }
+function navLink() {
+let a = gid("sCapNav");
+if (!a) {
+a = document.createElement("a"); a.id = "sCapNav"; a.target = "_blank"; a.rel = "noopener";
+a.style.cssText = "display:block;text-align:center;background:#111827;color:#fff;border-radius:12px;padding:11px;margin:0 0 10px;font-weight:800;text-decoration:none";
+const eta = gid("sEtaLead").closest(".s-eta"); eta.parentNode.insertBefore(a, eta.nextSibling);
+}
+if (!capLatLng) { a.style.display = "none"; return; }
+a.style.display = "block";
+a.textContent = tripOn ? "🧭 تتبع الرحلة في تطبيق الملاحة" : "🧭 موقع الكابتن في تطبيق الملاحة";
+a.href = tripOn ? "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + dropoffLat + "," + dropoffLng
+: "https://www.google.com/maps/search/?api=1&query=" + capLatLng[0] + "," + capLatLng[1];
+}
 function updateEta(mins, km, approx) {
 const lead = gid("sEtaLead"), min = gid("sEtaMin"), unit = gid("sEtaUnit");
-if (km < 0.08) {
+if (tripOn) {
+lead.textContent = km < 0.08 ? "وصلتم إلى وجهتك" : "الوصول إلى وجهتك خلال";
+unit.textContent = km < 0.08 ? "" : "دقيقة";
+min.textContent = km < 0.08 ? "🏁" : (approx ? "≈" : "") + Math.max(1, Math.round(mins));
+} else if (km < 0.08) {
 lead.textContent = "الكابتن وصل إلى موقعك"; min.textContent = "📍"; unit.textContent = "";
 if (!capArrivedToast) { capArrivedToast = true; App.toast("الكابتن وصل إلى نقطة الانطلاق 📍"); }
 } else {
@@ -1154,7 +1177,7 @@ if (!sMap || !capLatLng) return;
 const sh = gid("sSheet");
 const bottom = Math.min(sh ? sh.offsetHeight - sheetHidden() : 300, window.innerHeight * 0.55) + 20;
 progMove = true;
-sMap.fitBounds(L.latLngBounds([capLatLng, [pickupLat, pickupLng]]), {
+sMap.fitBounds(L.latLngBounds([capLatLng, capTarget()]), {
 paddingTopLeft: [50, 90], paddingBottomRight: [50, bottom], maxZoom: 16
 });
 setTimeout(() => { progMove = false; }, 500);
@@ -1164,7 +1187,7 @@ if (!sMap || !capLatLng) return;
 capRouteAt = Date.now();
 capRoutePos = capLatLng.slice();
 const my = ++capRouteSeq;
-const from = capLatLng.slice(), to = [pickupLat, pickupLng];
+const from = capLatLng.slice(), to = capTarget(), forTrip = tripOn;
 let pts = [from, to], mins = null, km = null, approx = true;
 const gk = geoKey();
 if (gk && !geoDown) {
@@ -1196,7 +1219,7 @@ pts.push(to);
 mins = rt.duration / 60; km = rt.distance / 1000; approx = false;
 }
 } catch (_) {}
-if (my !== capRouteSeq || !rideWasAccepted || !sMap) return;
+if (my !== capRouteSeq || !rideWasAccepted || !sMap || forTrip !== tripOn) return;
 if (mins == null) { km = kmBetween(from, to) * 1.3; mins = km / ETA_SPEED_KMH * 60; }
 if (capRouteLine) sMap.removeLayer(capRouteLine);
 const opts = { color: "#FF6B00", weight: 5, opacity: 0.95, lineCap: "round", lineJoin: "round" };
@@ -1212,7 +1235,8 @@ capMarker = L.marker(capLatLng, {
 zIndexOffset: 1000,
 icon: L.divIcon({ className: "", html: '<div class="s-car-pin">🚖</div>', iconSize: [40, 40], iconAnchor: [20, 20] })
 }).addTo(sMap);
-} else capMarker.setLatLng(capLatLng);
+} else moveCar(capMarker, snapToRoute(capLatLng));
+navLink();
 if (!userMovedMap && capFitted) {
 const sh = gid("sSheet"), pt = sMap.latLngToContainerPoint(capLatLng), size = sMap.getSize();
 const limit = size.y - (sh ? sh.offsetHeight - sheetHidden() : 0) - 20;
@@ -1220,7 +1244,19 @@ if (pt.x < 30 || pt.x > size.x - 30 || pt.y < 80 || pt.y > limit) fitToCaptain()
 }
 showFollowBtn();
 const moved = !capRoutePos || kmBetween(capRoutePos, capLatLng) > 0.05;
-if (!capRouteLine || (moved && Date.now() - capRouteAt > 10000)) fetchCaptainRoute();
+if (!capRouteLine || (moved && Date.now() - capRouteAt > (tripOn ? 7000 : 10000))) fetchCaptainRoute();
+}
+function snapToRoute(p) {
+if (!capRouteLine) return p;
+const c = sMap.latLngToLayerPoint(p), pts = capRouteLine.getLatLngs().map(function (x) { return sMap.latLngToLayerPoint(x); });
+let best = null, bd = Infinity;
+for (let i = 1; i < pts.length; i++) {
+const q = L.LineUtil.closestPointOnSegment(c, pts[i - 1], pts[i]), d = c.distanceTo(q);
+if (d < bd) { bd = d; best = q; }
+}
+if (!best) return p;
+const ll = sMap.layerPointToLatLng(best);
+return sMap.distance(p, ll) < 40 ? [ll.lat, ll.lng] : p;
 }
 function startCaptainTracking(id) {
 if (!id || id === capTrackId) return;
@@ -1244,6 +1280,7 @@ if (capMarker) sMap.removeLayer(capMarker);
 if (capRouteLine) sMap.removeLayer(capRouteLine);
 }
 capMarker = null; capRouteLine = null; capLatLng = null; capTrackId = null;
+const nl = gid("sCapNav"); if (nl) nl.style.display = "none";
 capRoutePos = null; capRouteAt = 0; capFitted = false; capArrivedToast = false;
 userMovedMap = false; showFollowBtn();
 gid("sEtaMin").textContent = "--"; gid("sEtaKm").textContent = "--";
@@ -1651,6 +1688,17 @@ gid("sRushBanner").style.display = accepted ? "none" : "block";
 gid("sSearchTitle").textContent = accepted
 ? "الكابتن في الطريق إليك"
 : "البحث عن أقرب سائق " + RIDE_NAMES[tier];
+const started = accepted && !!d.startedAt && !(d.acceptedAt > d.startedAt);
+if (isFinite(+d.dropoffLat) && +d.dropoffLat) { dropoffLat = +d.dropoffLat; dropoffLng = +d.dropoffLng; }
+const phaseChanged = started !== tripOn;
+tripOn = started;
+if (started) gid("sSearchTitle").textContent = "بدأت الرحلة 🛣️";
+const cancelBtn = gid("sCancelBtn"); if (cancelBtn) cancelBtn.style.display = started ? "none" : "";
+if (phaseChanged) {
+capFitted = false; capRoutePos = null; capRouteAt = 0; userMovedMap = false;
+if (started) App.toast("بدأت رحلتك 🛣️");
+refreshCaptainOnMap();
+}
 if (accepted) {
 withCaptainInfo(d, renderCaptainCard);
 if (d.captainId) startCaptainTracking(String(d.captainId));
