@@ -14,7 +14,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>تطبيق تكسي سريع - بغداد</title>
-  <link rel="manifest" href="./manifest.json" />
+  <link rel="manifest" href="./manifest.json?v=2" />
 
   <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -552,6 +552,8 @@
   </style>
 </head>
 <body>
+  <div id="boot" style="position:fixed;inset:0;z-index:300000;background:#FF7A1A;display:flex;align-items:center;justify-content:center;transition:opacity .3s"><img src="taxi-fast-icon-512.png" alt="سريع" style="width:min(56vw,240px);border-radius:28px;box-shadow:0 12px 34px rgba(0,0,0,.22)"></div>
+  <script>setTimeout(function(){var b=document.getElementById("boot");if(!b)return;b.style.opacity=0;setTimeout(function(){b.remove()},300)},1500)</script>
 
 <div id="toast" class="toast"></div>
 
@@ -1124,7 +1126,7 @@
   </script>
   <script src="saree-customer.js?v=30"></script>
   <script src="saree-notfiy.js?v=3"></script>
-  <script src="saree-home.js?v=2"></script>
+  <script src="saree-home.js?v=3"></script>
   <script src="saree-gate.js?v=5"></script>
 <script src="saree-back.js?v=1"></script>
   <script src="saree-mapdebug.js?v=1"></script>
