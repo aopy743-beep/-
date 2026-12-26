@@ -902,5 +902,52 @@
 })();
 </script>
   <!-- admin-plus-v2 -->
+<script>
+/* تبويب الإعلانات: حتى 3 إعلانات تظهر في رئيسية تطبيق الزبون */
+(function () {
+  const db = firebase.firestore(), ref = db.collection("settings").doc("ads");
+  const tabs = document.querySelector(".tabs"), main = document.querySelector("main.container");
+  tabs.insertAdjacentHTML("beforeend", '<button type="button" class="tab-btn" data-tab="adsPanel">📢 الإعلانات</button>');
+  main.insertAdjacentHTML("beforeend", '<section class="panel" id="adsPanel"><p>تظهر الإعلانات المفعّلة في رئيسية تطبيق الزبون. أفضل قياس للصورة 1000×500.</p><div id="adsForms"></div><button type="button" class="btn btn-orange" id="adsSave">حفظ ونشر</button><p id="adsMsg"></p></section>');
+  const forms = document.getElementById("adsForms"), msg = document.getElementById("adsMsg"), images = ["", "", ""];
+  for (let n = 0; n < 3; n++) forms.insertAdjacentHTML("beforeend", `<div class="stat-card" data-n="${n}" style="margin-bottom:12px"><label><input type="checkbox" class="a-on"> إعلان ${n + 1} مفعّل</label>
+    <img class="a-prev" hidden style="width:100%;border-radius:10px;margin-top:8px"><input type="file" accept="image/*" class="a-file"><button type="button" class="btn btn-light a-del">حذف الصورة</button>
+    <input class="input-ctrl a-title" maxlength="60" placeholder="العنوان"><input class="input-ctrl a-text" maxlength="140" placeholder="النص"><input class="input-ctrl a-link" dir="ltr" placeholder="الرابط: https://… أو tel:07…"></div>`);
+  const q = (n, c) => forms.querySelector(`[data-n="${n}"] ${c}`);
+  function setImage(n, src) { images[n] = src; const p = q(n, ".a-prev"); p.hidden = !src; if (src) p.src = src; }
+  forms.addEventListener("change", e => {
+    if (!e.target.classList.contains("a-file") || !e.target.files[0]) return;
+    const n = +e.target.closest("[data-n]").dataset.n, img = new Image(), url = URL.createObjectURL(e.target.files[0]);
+    img.onload = () => {
+      const c = document.createElement("canvas"); let w = Math.min(1000, img.width), quality = .8, out;
+      do {
+        c.width = w; c.height = Math.round(img.height * w / img.width);
+        const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+        out = c.toDataURL("image/jpeg", quality); w = Math.round(w * .85); quality = Math.max(.5, quality - .08);
+      } while (out.length > 250000 && w > 200);
+      setImage(n, out); q(n, ".a-on").checked = true; URL.revokeObjectURL(url);
+    };
+    img.onerror = () => { msg.textContent = "تعذرت قراءة الصورة"; };
+    img.src = url;
+  });
+  forms.addEventListener("click", e => { if (e.target.classList.contains("a-del")) { const n = +e.target.closest("[data-n]").dataset.n; setImage(n, ""); q(n, ".a-file").value = ""; } });
+  let loaded = false;
+  firebase.auth().onAuthStateChanged(u => {
+    if (!u || loaded) return;
+    ref.get().then(s => {
+      ((s.exists && s.data().items) || []).slice(0, 3).forEach((a, n) => {
+        q(n, ".a-on").checked = !!a.active; q(n, ".a-title").value = a.title || ""; q(n, ".a-text").value = a.text || ""; q(n, ".a-link").value = a.link || ""; setImage(n, a.image || "");
+      });
+      loaded = true;
+    }).catch(() => { msg.textContent = "تعذرت قراءة الإعلانات"; });
+  });
+  document.getElementById("adsSave").onclick = () => {
+    if (!loaded) { msg.textContent = "انتظر تحميل الإعلانات الحالية ثم أعد المحاولة"; return; }
+    const items = images.map((image, n) => ({ image, active: q(n, ".a-on").checked, title: q(n, ".a-title").value.trim(), text: q(n, ".a-text").value.trim(), link: q(n, ".a-link").value.trim() }));
+    msg.textContent = "جاري الحفظ…";
+    ref.set({ items, updatedAt: Date.now() }).then(() => { msg.textContent = "تم النشر ✓"; }).catch(e => { msg.textContent = "تعذر الحفظ: " + (e.code || e.message); });
+  };
+})();
+</script>
 </body>
 </html>
