@@ -9,6 +9,7 @@
   }, true);
   </script>
   <meta charset="UTF-8" />
+  <style id="bootbg">html{background:#FF7A1A}</style>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#FF7A1A" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -553,7 +554,7 @@
 </head>
 <body>
   <div id="boot" style="position:fixed;inset:0;z-index:300000;background:#FF7A1A;display:flex;align-items:center;justify-content:center;transition:opacity .3s"><img src="taxi-fast-icon-512.png" alt="سريع" style="width:min(56vw,240px);border-radius:28px;box-shadow:0 12px 34px rgba(0,0,0,.22)"></div>
-  <script>setTimeout(function(){var b=document.getElementById("boot");if(!b)return;b.style.opacity=0;setTimeout(function(){b.remove()},300)},1500)</script>
+  <script>setTimeout(function(){var b=document.getElementById("boot");if(!b)return;b.style.opacity=0;var g=document.getElementById("bootbg");if(g)g.remove();setTimeout(function(){b.remove()},300)},1500)</script>
 
 <div id="toast" class="toast"></div>
 
@@ -1124,7 +1125,7 @@
     // ضع مفتاح Geoapify هنا (من myprojects.geoapify.com). اتركه فارغاً لاستخدام الخوادم العامة
     window.SAREE_MAPS = { geoapifyKey: "df1ba562c4f94cef8b1a515a07e5e6a2" };
   </script>
-  <script src="saree-customer.js?v=30"></script>
+  <script src="saree-customer.js?v=31"></script>
   <script src="saree-notfiy.js?v=3"></script>
   <script src="saree-home.js?v=3"></script>
   <script src="saree-gate.js?v=5"></script>
@@ -1155,5 +1156,6 @@
   </script>
   <script src="saree-otp.js?v=1"></script>
   <script src="saree-banner.js?v=1"></script>
+  <script src="saree-track.js?v=1"></script>
 </body>
 </html>
