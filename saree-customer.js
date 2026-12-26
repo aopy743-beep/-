@@ -1058,9 +1058,10 @@ const eta = gid("sEtaLead").closest(".s-eta"); eta.parentNode.insertBefore(a, et
 }
 if (!capLatLng) { a.style.display = "none"; return; }
 a.style.display = "block";
-a.textContent = tripOn ? "🧭 تتبع الرحلة في تطبيق الملاحة" : "🧭 موقع الكابتن في تطبيق الملاحة";
-a.href = tripOn ? "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + dropoffLat + "," + dropoffLng
-: "https://www.google.com/maps/search/?api=1&query=" + capLatLng[0] + "," + capLatLng[1];
+a.textContent = "🧭 تتبع الكابتن";
+a.dataset.ll = capLatLng[0] + "," + capLatLng[1];
+a.href = "#";
+App.followCaptain = function () { userMovedMap = false; setSheet(true); setTimeout(function () { fitToCaptain(); showFollowBtn(); }, 250); };
 }
 function updateEta(mins, km, approx) {
 const lead = gid("sEtaLead"), min = gid("sEtaMin"), unit = gid("sEtaUnit");
