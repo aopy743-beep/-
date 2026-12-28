@@ -1130,6 +1130,8 @@ followBtn.onclick = function () { userMovedMap = false; fitToCaptain(); showFoll
 sh.parentNode.appendChild(followBtn);
 })();
 /* ===== الكباتن القريبون على الخريطة ===== */
+const cellOf = (a, b) => Math.floor(a / 0.06) + "_" + Math.floor(b / 0.06); // مربع بنحو 6 كم
+const cellsAround = (a, b) => [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => cellOf(a + i * 0.06, b + j * 0.06)));
 const nearCars = {};
 let nearAt = 0, nearPill = null;
 function clearNear() {
@@ -1166,11 +1168,11 @@ nearPill.textContent = count ? "🚕 كباتن قريبون: " + count + " · �
 setInterval(function () {
 const view = gid("sareeCustomerScreen"), db = getDb();
 if (!view || !view.classList.contains("active") || !sMap || !db || rideWasAccepted || savedAccepted) { clearNear(); nearAt = 0; return; }
-if (document.hidden || Date.now() - nearAt < 15000) return;
+if (document.hidden || Date.now() - nearAt < 30000) return;
 nearAt = Date.now();
-db.collection("captain_locations").where("lastUpdated", ">", Date.now() - 180000).get().then(function (snap) {
+db.collection("captain_locations").where("cell", "in", cellsAround(pickupLat, pickupLng)).get().then(function (snap) {
 if (rideWasAccepted) return;
-drawNear(snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }));
+drawNear(snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).filter(function (c) { return Date.now() - c.lastUpdated < 180000; }));
 }).catch(function () {});
 }, 2000);
 
@@ -1761,6 +1763,7 @@ fillSearchSummary();
 setStep("searching");
 App.toast("جاري البحث عن أقرب سائق سريع...");
 const pMain = db.collection("طلبات_الركوب").doc(rid).set(mainData);
+rideData.cell = cellOf(pickupLat, pickupLng); // لا يستلمه إلا الكباتن القريبون
 const pRides = db.collection("rides").doc(rid).set(rideData).catch(function (e2) {
 App.toast("تعذر إشعار الكباتن: " + ((e2 && (e2.code || e2.message)) || "خطأ"));
 });
