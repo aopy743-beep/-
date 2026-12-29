@@ -1413,7 +1413,7 @@ const db = getDb();
 if (!db) return Promise.reject(new Error("offline"));
 return Promise.all([
 db.collection("طلبات_الركوب").doc(id).update(Object.assign({ "الحالة": "ملغي", status: "cancelled", "المرحلة": "cancelled" }, info)),
-db.collection("rides").doc(id).set(Object.assign({ status: "cancelled", updatedAt: Date.now() }, info), { merge: true })
+db.collection("rides").doc(id).set(Object.assign({ status: "cancelled", updatedAt: Date.now() }, info), { merge: true }).then(function () { if (window.SareePush) SareePush.send("ride_cancelled", id); })
 ]).then(function () { try { localStorage.removeItem(PENDING_CANCEL); } catch (_) {} });
 }
 setTimeout(function () {
@@ -1606,7 +1606,7 @@ autoCancelling = true;
 const info = { cancelledBy: "customer", cancelReason: "إلغاء تلقائي: مرّت 30 دقيقة دون قبول الطلب", cancelReasonKey: "auto_timeout", cancelNote: "", cancelledAt: Date.now(), cancelledWhileStatus: "pending" };
 try {
 await db.collection("طلبات_الركوب").doc(id).update(Object.assign({ "الحالة": "ملغي", status: "cancelled", "المرحلة": "cancelled" }, info));
-db.collection("rides").doc(id).set(Object.assign({ status: "cancelled", updatedAt: Date.now() }, info), { merge: true }).catch(function () {});
+db.collection("rides").doc(id).set(Object.assign({ status: "cancelled", updatedAt: Date.now() }, info), { merge: true }).then(function () { if (window.SareePush) SareePush.send("ride_cancelled", id); }).catch(function () {});
 finishRide();
 App.toast("أُلغي طلبك تلقائياً لأنه بقي 30 دقيقة دون قبول");
 if (App.notify) App.notify("⌛ أُلغي طلبك تلقائياً", "مرّت 30 دقيقة دون قبول. اطلب من جديد متى شئت.", id + ":autocancel");
@@ -1767,6 +1767,7 @@ rideData.cell = cellOf(pickupLat, pickupLng); // لا يستلمه إلا الك
 const pRides = db.collection("rides").doc(rid).set(rideData).catch(function (e2) {
 App.toast("تعذر إشعار الكباتن: " + ((e2 && (e2.code || e2.message)) || "خطأ"));
 });
+pRides.then(function () { if (window.SareePush) SareePush.send("ride_new", rid); });
 Promise.all([pMain, pRides]).then(function () {
 if (activeRideId === rid) attachRideListener(rid);
 ordering = false;
