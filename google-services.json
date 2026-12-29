@@ -1,0 +1,68 @@
+{
+  "project_info": {
+    "project_number": "502855369020",
+    "firebase_url": "https://taxi-saree-d1227-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "taxi-saree-d1227",
+    "storage_bucket": "taxi-saree-d1227.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:502855369020:android:240a443432a827446d9e39",
+        "android_client_info": {
+          "package_name": "com.saree.taxi"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB_vgU0zb6tZy76w-2X_WT3OJfz8aTa0sg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:502855369020:android:40fde7239ceeab076d9e39",
+        "android_client_info": {
+          "package_name": "com.taxisaree.captain"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB_vgU0zb6tZy76w-2X_WT3OJfz8aTa0sg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:502855369020:android:29e8c991263580ac6d9e39",
+        "android_client_info": {
+          "package_name": "taxi.saree.com"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB_vgU0zb6tZy76w-2X_WT3OJfz8aTa0sg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
