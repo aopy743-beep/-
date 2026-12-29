@@ -1124,7 +1124,9 @@
     // ضع مفتاح Geoapify هنا (من myprojects.geoapify.com). اتركه فارغاً لاستخدام الخوادم العامة
     window.SAREE_MAPS = { geoapifyKey: "df1ba562c4f94cef8b1a515a07e5e6a2" };
   </script>
-  <script src="saree-customer.js?v=32"></script>
+  <script src="saree-push.js?v=1"></script>
+<script>SareePush.init(function(){return localStorage.getItem("saree_cid")||""})</script>
+<script src="saree-customer.js?v=33"></script>
   <script src="saree-notfiy.js?v=3"></script>
   <script src="saree-home.js?v=3"></script>
   <script src="saree-gate.js?v=5"></script>
