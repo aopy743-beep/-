@@ -1574,8 +1574,6 @@ let reg = {}; try { reg = JSON.parse(localStorage.getItem("saree_customer_reg") 
 if (!reg.phone || Number(localStorage.getItem("saree_rides_done") || 0) > 0) { App.firstRideEligible = false; try { calcFares(); } catch (_) {} return; }
 const db = getDb(); if (!db) return;
 const cid = reg.cid || localStorage.getItem("saree_cid") || "";
-const q1 = db.collection("rides").where("customerPhone", "==", reg.phone).where("status", "==", "completed").limit(1).get();
-const q2 = cid ? db.collection("rides").where("customerCid", "==", cid).where("status", "==", "completed").limit(1).get() : Promise.resolve({ empty: true });
 const q3 = cid ? db.collection("customers").doc(cid).get() : Promise.resolve(null);
 if (cid && App.blockCid !== cid) {
 App.blockCid = cid;
@@ -1583,9 +1581,9 @@ db.collection("customers").doc(cid).onSnapshot(function (s) { App.blockedUser = 
 }
 App.firstRideEligible = false; // لا خصم حتى يكتمل التحقق
 try { calcFares(); } catch (_) {}
-Promise.all([q1, q2, q3]).then(function (res) {
-const used = !!(res[2] && res[2].exists && res[2].data().firstRideUsed);
-App.firstRideEligible = !used && res[0].empty && res[1].empty;
+Promise.all([q3]).then(function (res) {
+const used = !!(res[0] && res[0].exists && res[0].data().firstRideUsed);
+App.firstRideEligible = !used;
 try { calcFares(); } catch (_) {}
 }).catch(function () {});
 };
@@ -1746,7 +1744,7 @@ const mainData = {
 "تم إنشاؤه في": new Date().toLocaleString("ar-IQ"), "الطابع الزمني": Date.now()
 };
 const rideData = {
-status: "pending", alive: Date.now(), customerCid: reg.cid || localStorage.getItem("saree_cid") || "", createdAt: Date.now(),
+status: "pending", alive: Date.now(), customerUid: (firebase.auth && firebase.auth().currentUser || {}).uid || "", customerCid: reg.cid || localStorage.getItem("saree_cid") || "", createdAt: Date.now(),
 pickupAddress: pickupAddr, dropoffAddress: dropoffAddr,
 pickupLat: pickupLat, pickupLng: pickupLng, dropoffLat: dropoffLat, dropoffLng: dropoffLng,
 fare: fare, distanceKm: km ? Math.round(km * 10) / 10 : null, etaMin: km ? Math.max(3, Math.round(km * 2.5)) : null,
