@@ -1,7 +1,7 @@
 /* إشعارات سريع: يحفظ رمز الجهاز ويبلّغ الخادم بالأحداث */
 (function () {
   "use strict";
-  var SERVER = ""; // ضع هنا رابط الـ Worker مثل https://saree-push.NAME.workers.dev
+  var SERVER = "https://saree-push.netlify.app/.netlify/functions/push";
   var token = "", saved = "", duty = true, owner = function () { return ""; };
 
   function save() {
@@ -21,7 +21,27 @@
       .catch(function () {});
   }
 
+  // تنبيها «وصل الكابتن» و«بدأت الرحلة» يُرسلان عند حفظ وقتهما في الرحلة
+  var hooked = false;
+  function hook() {
+    var D = window.firebase && firebase.firestore && firebase.firestore.DocumentReference;
+    if (hooked || !D) return;
+    hooked = true;
+    var update = D.prototype.update;
+    D.prototype.update = function (data) {
+      var ref = this;
+      return update.apply(ref, arguments).then(function (v) {
+        if (data && ref.parent.id === "rides") {
+          if (data.arrivedAt) send("ride_arrived", ref.id);
+          if (data.startedAt) send("ride_started", ref.id);
+        }
+        return v;
+      });
+    };
+  }
+
   function init(getOwner) {
+    hook();
     owner = getOwner;
     var P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications;
     if (!P) return; // المتصفح العادي: لا إشعارات أصلية
