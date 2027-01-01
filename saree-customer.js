@@ -1601,6 +1601,12 @@ if (autoCancelling || !id || id !== activeRideId || rideWasAccepted) return;
 if (!createdAt || Date.now() - createdAt < STALE_MS) return;
 const db = getDb(); if (!db) return;
 autoCancelling = true;
+// نتأكد من الخادم أن الطلب ما زال معلقاً، حتى لا تُلغى رحلة قُبلت أو اكتملت
+try {
+const snap = await db.collection("rides").doc(id).get({ source: "server" });
+const cur = snap.exists ? snap.data() : null;
+if (!cur || cur.status !== "pending" || cur.captainId) { autoCancelling = false; return; }
+} catch (_) { autoCancelling = false; return; }
 const info = { cancelledBy: "customer", cancelReason: "إلغاء تلقائي: مرّت 30 دقيقة دون قبول الطلب", cancelReasonKey: "auto_timeout", cancelNote: "", cancelledAt: Date.now(), cancelledWhileStatus: "pending" };
 try {
 await db.collection("طلبات_الركوب").doc(id).update(Object.assign({ "الحالة": "ملغي", status: "cancelled", "المرحلة": "cancelled" }, info));
