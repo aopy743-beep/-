@@ -1,6 +1,14 @@
 /* إشعارات سريع: يحفظ رمز الجهاز ويبلّغ الخادم بالأحداث */
 (function () {
   "use strict";
+  // شريط تشخيص مؤقت أعلى الشاشة
+  function note(text) {
+    var d = document.createElement("div");
+    d.textContent = text;
+    d.style.cssText = "position:fixed;left:8px;right:8px;top:90px;z-index:99999;background:#111827;color:#fff;padding:12px;border-radius:12px;font-size:14px;text-align:center;direction:rtl";
+    (document.body || document.documentElement).appendChild(d);
+    setTimeout(function () { d.remove(); }, 9000);
+  }
   var SERVER = "https://saree-push.netlify.app/.netlify/functions/push";
   var token = "", saved = "", duty = true, owner = function () { return ""; };
 
@@ -45,8 +53,13 @@
     owner = getOwner;
     var P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications;
     if (!P) return; // المتصفح العادي: لا إشعارات أصلية
+    P.addListener("registrationError", function (e) { note("فشل تسجيل الإشعارات: " + ((e && e.error) || "")); });
+    P.addListener("pushNotificationReceived", function (n) { note("📩 استلم التطبيق: " + ((n && n.title) || "")); });
+    if (P.createChannel) Promise.resolve(P.createChannel({ id: "saree", name: "تنبيهات سريع", importance: 5, visibility: 1, vibration: true })).catch(function () {});
+    var perm = "؟";
+    setTimeout(function () { note("إشعارات: الإذن " + perm + " · الرمز " + (token ? "موجود" : "غير موجود")); }, 6000);
     P.addListener("registration", function (t) { token = t.value; save(); });
-    P.requestPermissions().then(function (r) { if (r.receive === "granted") P.register(); });
+    P.requestPermissions().then(function (r) { perm = r.receive; if (r.receive === "granted") P.register(); }).catch(function () { perm = "خطأ"; });
     setInterval(save, 5000);
   }
 
