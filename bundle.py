@@ -81,3 +81,37 @@ for path, old, new in ((index, "if(exitArm){history.back();return}", "if(exitArm
 html, n = re.subn(r"<body[^>]*>", lambda m: m.group(0) + back, read(index), count=1)
 assert n == 1
 write(index, html)
+
+# 5) خريطة الكابتن: تبقى OpenFreeMap حتى لو تأخرت، والاحتياطية مؤقتة فقط
+text = read(index)
+for old, new in (
+    ("const timer=setTimeout(()=>{if(!glReady)rasterFallback()},15000);",
+     "const timer=setTimeout(()=>{if(!glReady&&!map.hasLayer(tiles))tiles.addTo(map)},15000);"),
+    ("clearTimeout(timer);glReady=true;", "clearTimeout(timer);glReady=true;if(map.hasLayer(tiles))map.removeLayer(tiles);"),
+    ("خرائط وتوجيه Geoapify · © مساهمو OpenStreetMap", "خرائط OpenFreeMap © OpenMapTiles<br>بيانات OpenStreetMap · توجيه Geoapify"),
+):
+    if old in text: text = text.replace(old, new)
+write(index, text)
+
+# 6) الخدمة داخل بغداد فقط (حدود تقريبية، عدّل الأرقام الأربعة لتوسيعها)
+SOUTH, NORTH, WEST, EAST = 32.90, 33.70, 43.95, 44.75
+area = ('<script>window.sareeInBaghdad=function(a,b){a=+a;b=+b;return a>=%s&&a<=%s&&b>=%s&&b<=%s}</script>' % (SOUTH, NORTH, WEST, EAST))
+
+def must(path, old, new):
+    text = read(path)
+    assert text.count(old) == 1, "area check: text not found in " + path
+    write(path, text.replace(old, new))
+
+if os.path.exists(APP + "/saree-customer.js"):  # الزبون
+    line = 'if (!db) { App.toast("تعذر الاتصال بالخدمة، تحقق من الإنترنت وحاول مجدداً"); return; }'
+    must(APP + "/saree-customer.js", line, line + '\nif (!sareeInBaghdad(pickupLat, pickupLng) || !sareeInBaghdad(dropoffLat, dropoffLng)) { App.toast("خدمة سريع داخل بغداد فقط"); return; }')
+else:  # الكابتن
+    must(index, "if(!S.online&&!gpsOn())return quickGps(toggle);",
+         "if(!S.online&&!gpsOn())return quickGps(toggle); if(!S.online&&!sareeInBaghdad(pos[0],pos[1]))return toast('العمل داخل بغداد فقط');")
+    must(index, "if(req||active||accepting||!gpsOn())return false;",
+         "if(req||active||accepting||!gpsOn()||!sareeInBaghdad(pos[0],pos[1]))return false;")
+    area += ('<style>#chGov{display:none!important}</style>'
+             '<script>try{var s=JSON.parse(localStorage.getItem("cap2_state"));if(s&&s.gov){s.gov=null;localStorage.setItem("cap2_state",JSON.stringify(s))}}catch(e){}</script>')
+html, n = re.subn(r"<head[^>]*>", lambda m: m.group(0) + area, read(index), count=1)
+assert n == 1
+write(index, html)
