@@ -68,3 +68,16 @@ if "saree-home.js" in html:
     html, n = re.subn(r"<body[^>]*>", lambda m: m.group(0) + cover, html, count=1)
     assert n == 1
     write(index, html)
+
+# 4) زر رجوع الهاتف: يرجع صفحة صفحة ثم يخرج (يحتاج إضافة @capacitor/app)
+back = ('<script>(function(){function app(){return window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.App}'
+        'window.sareeExit=function(){var a=app();if(a)a.exitApp();else history.back()};'
+        'if(app())app().addListener("backButton",function(e){if(e.canGoBack)history.back();else window.sareeExit()})})()</script>')
+for path, old, new in ((index, "if(exitArm){history.back();return}", "if(exitArm){sareeExit();return}"),
+                       (APP + "/saree-back.js", "{ try { history.back(); } catch (_) {} return; }", "{ sareeExit(); return; }")):
+    if os.path.exists(path):
+        text = read(path)
+        if old in text: write(path, text.replace(old, new))
+html, n = re.subn(r"<body[^>]*>", lambda m: m.group(0) + back, read(index), count=1)
+assert n == 1
+write(index, html)
